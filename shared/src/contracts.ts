@@ -744,6 +744,10 @@ export const AiModelForecastSchema = z.object({
   weight: z.number().min(0).max(1),
   latencyMs: z.number().nonnegative(),
   summary: z.string(),
+  backtestMae: z.number().nonnegative().optional(),
+  backtestRmse: z.number().nonnegative().optional(),
+  skillVsPersistencePct: z.number().optional(),
+  bestInCity: z.boolean().optional(),
 });
 export type AiModelForecast = z.infer<typeof AiModelForecastSchema>;
 
@@ -754,6 +758,57 @@ export const AiAttentionWeightSchema = z.object({
 });
 export type AiAttentionWeight = z.infer<typeof AiAttentionWeightSchema>;
 
+export const History72PointSchema = z.object({
+  label: z.string(),
+  pm25: z.number().nullable(),
+  aod550: z.number().nullable(),
+});
+
+export const History72Schema = z.object({
+  avgPm25: z.number().nullable(),
+  minPm25: z.number().nullable(),
+  maxPm25: z.number().nullable(),
+  anomalyPct: z.number().nullable(),
+  points: z.array(History72PointSchema),
+});
+
+export const SourceBreakdownItemSchema = z.object({
+  source: z.string(),
+  sharePct: z.number().min(0).max(100),
+  evidence: z.string(),
+});
+
+export const SourceFingerprintSchema = z.object({
+  primaryDiagnosis: z.string(),
+  explanation: z.string(),
+  fineFractionPct: z.number().nullable(),
+  aod550: z.number().nullable(),
+  elevationM: z.number().nullable(),
+  breakdown: z.array(SourceBreakdownItemSchema),
+});
+
+export const LungDoseSchema = z.object({
+  ventilationLMin: z.number().positive(),
+  doseNowUg: z.number().nullable(),
+  doseWorstHourUg: z.number().nullable(),
+  doseBestWindowUg: z.number().nullable(),
+  microgramsSavedUg: z.number().nullable(),
+  n95ProtectedDoseUg: z.number().nullable(),
+  berkeleyEarthCigEqDay: z.number().nullable(),
+  note: z.string(),
+});
+
+export const NasaHazardSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  category: z.string(),
+  distanceKm: z.number().nonnegative(),
+  latitude: z.number(),
+  longitude: z.number(),
+  dateIso: z.string(),
+  link: z.string().nullable(),
+});
+
 export const GlobalHourSlotSchema = z.object({
   hourLocal: z.number().int().min(0).max(23),
   dayOffset: z.number().int().min(0).max(1).optional().default(0),
@@ -763,6 +818,7 @@ export const GlobalHourSlotSchema = z.object({
   no2: z.number().nullable().optional(),
   o3: z.number().nullable().optional(),
   dust: z.number().nullable().optional(),
+  aod550: z.number().nullable().optional(),
   usAqi: z.number().nullable(),
   tempC: z.number().nullable(),
   humidityPct: z.number().nullable().optional(),
@@ -790,6 +846,9 @@ export const GlobalExploreResponseSchema = z.object({
     so2: z.number().nullable().optional(),
     co: z.number().nullable().optional(),
     dust: z.number().nullable().optional(),
+    aod550: z.number().nullable().optional(),
+    methaneUgm3: z.number().nullable().optional(),
+    elevationM: z.number().nullable().optional(),
     usAqi: z.number().nullable(),
     europeanAqi: z.number().nullable().optional(),
     tempC: z.number().nullable(),
@@ -821,6 +880,10 @@ export const GlobalExploreResponseSchema = z.object({
   }),
   hourly: z.array(GlobalHourSlotSchema),
   hourly48: z.array(GlobalHourSlotSchema).optional(),
+  history72: History72Schema.optional(),
+  sourceFingerprint: SourceFingerprintSchema.optional(),
+  lungDose: LungDoseSchema.optional(),
+  nasaHazards: z.array(NasaHazardSchema).optional(),
   aiEnsemble: z
     .object({
       consensusPm25: z.number(),

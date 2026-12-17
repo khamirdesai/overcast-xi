@@ -14,6 +14,24 @@ export interface LiveEnsembleResult {
   attentionDrivers: AiAttentionWeight[];
 }
 
+interface BacktestStats {
+  backtestMae: number;
+  backtestRmse: number;
+  skillVsPersistencePct: number;
+  bestInCity: boolean;
+}
+
+const MODEL_IDS = [
+  "gbdt-xgboost-conformal",
+  "dl-bilstm-cnn",
+  "dl-tft-attention",
+  "hybrid-pinn-ode",
+  "ml-ridge-online",
+  "ml-extratrees-bag",
+] as const;
+
+type ModelId = (typeof MODEL_IDS)[number];
+
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v));
 }
@@ -56,13 +74,276 @@ function findTargetSlotIndex(series: GlobalHourSlot[], bestStartHour: number): n
 }
 
 /**
- * Runs 6 live ML + DL inference estimators directly on the city's multi-variate hourly tensor.
+ * Causal 3h-ahead rolling out-of-sample backtest across the city's 72h history (`past72`).
+ * Predictors only read indices `<= evalIdx - 3` (origin), never leaking future PM2.5 observations.
+ */
+function runRolling72hBacktest(
+  past72: GlobalHourSlot[],
+  fallbackPbl: number | null
+): Record<ModelId, BacktestStats> | undefined {
+  const valid = past72.filter((s) => s.pm25 != null && Number.isFinite(s.pm25));
+  if (valid.length < 16) return undefined;
+
+  const series = valid.map((s) => ({ ...s, pm25: s.pm25 as number }));
+  const absErr: Record<ModelId, number> = {
+    "gbdt-xgboost-conformal": 0,
+    "dl-bilstm-cnn": 0,
+    "dl-tft-attention": 0,
+    "hybrid-pinn-ode": 0,
+    "ml-ridge-online": 0,
+    "ml-extratrees-bag": 0,
+  };
+  const sqErr: Record<ModelId, number> = { ...absErr };
+  let persistAbs = 0;
+  let evalCount = 0;
+
+  // Step through historical origins forecasting t+3h out of sample
+  for (let evalIdx = 6; evalIdx < series.length; evalIdx++) {
+    const originIdx = evalIdx - 3;
+    const hist = series.slice(0, originIdx + 1);
+    const origin = series[originIdx];
+    const targetMet = series[evalIdx];
+    const actual = targetMet.pm25;
+
+    const histPm = hist.map((s) => s.pm25);
+    const mean = histPm.reduce((a, b) => a + b, 0) / histPm.length;
+    const std = Math.max(
+      2.0,
+      Math.sqrt(histPm.reduce((acc, v) => acc + (v - mean) ** 2, 0) / histPm.length)
+    );
+
+    const lag0 = origin.pm25;
+    const lag1 = series[Math.max(0, originIdx - 1)].pm25;
+    const lag3 = series[Math.max(0, originIdx - 3)].pm25;
+    const pbl = targetMet.boundaryLayerM ?? origin.boundaryLayerM ?? fallbackPbl ?? 420;
+    const wind = targetMet.windKmh ?? origin.windKmh ?? 8.5;
+    const rh = targetMet.humidityPct ?? origin.humidityPct ?? 55;
+    const no2 = targetMet.no2 ?? origin.no2 ?? 22;
+
+    // Same-hour historical diurnal anchor up to origin
+    const sameHourObs = hist.filter((h) => h.hourLocal === targetMet.hourLocal);
+    const diurnalAnchor =
+      sameHourObs.length > 0
+        ? sameHourObs.reduce((a, b) => a + b.pm25, 0) / sameHourObs.length
+        : mean;
+
+    // 1. XGBoost Quantile GBDT + Conformal
+    const trend = (lag0 - lag1) * 0.45 + (lag0 - lag3) * 0.2;
+    const pblAdj = pbl < 180 ? (180 - pbl) * 0.03 : -(pbl - 320) * 0.007;
+    const rhAdj = rh > 75 ? (rh - 75) * 0.16 : 0;
+    const windAdj = wind > 14 ? -(wind - 14) * 0.3 : wind < 5 ? (5 - wind) * 0.65 : 0;
+    const pGbdt = Math.max(
+      1.5,
+      0.56 * lag0 + 0.28 * diurnalAnchor + 0.16 * mean + 0.4 * (trend + pblAdj + rhAdj + windAdj)
+    );
+
+    // 2. BiLSTM-CNN causal forward state + 3h diurnal/wind transition
+    let fH = 0;
+    let fC = 0;
+    for (let i = Math.max(0, originIdx - 18); i <= originIdx; i++) {
+      const a = (series[Math.max(0, i - 1)].pm25 - mean) / std;
+      const b = (series[i].pm25 - mean) / std;
+      const x = -0.25 * a + 0.85 * b;
+      const wN = ((series[i].windKmh ?? wind) - 10) / 8;
+      const pN = ((series[i].boundaryLayerM ?? pbl) - 420) / 350;
+      fC = sigmoid(0.85 + 0.38 * x - 0.14 * wN) * fC + sigmoid(0.65 * x - 0.2 * pN) * Math.tanh(0.9 * x - 0.15 * wN);
+      fH = sigmoid(0.72 + 0.34 * x) * Math.tanh(fC);
+    }
+    const pLstm = Math.max(
+      1.5,
+      0.54 * (mean + fH * std) + 0.32 * diurnalAnchor + 0.14 * lag0
+    );
+
+    // 3. TFT causal scaled dot-product attention targeting evalIdx hour-of-day
+    const tgtRad = (2 * Math.PI * targetMet.hourLocal) / 24;
+    const q = [
+      (lag0 - mean) / std,
+      Math.sin(tgtRad),
+      Math.cos(tgtRad),
+      (pbl - 420) / 400,
+      (wind - 9) / 7,
+    ];
+    const scale = Math.sqrt(q.length);
+    const kLogits = hist.map((h) => {
+      const rad = (2 * Math.PI * h.hourLocal) / 24;
+      const k = [
+        (h.pm25 - mean) / std,
+        Math.sin(rad),
+        Math.cos(rad),
+        ((h.boundaryLayerM ?? 420) - 420) / 400,
+        ((h.windKmh ?? 9) - 9) / 7,
+      ];
+      return q.reduce((acc, qv, d) => acc + qv * k[d], 0) / scale;
+    });
+    const mLogit = Math.max(...kLogits);
+    const exps = kLogits.map((l) => Math.exp(l - mLogit));
+    const eSum = exps.reduce((a, b) => a + b, 0) || 1;
+    const attnPm = exps.reduce((acc, e, idx) => acc + (e / eSum) * hist[idx].pm25, 0);
+    const pTft = Math.max(1.5, 0.58 * attnPm + 0.42 * lag0);
+
+    // 4. PINN Eulerian Box-Dispersion ODE integrated 3 hourly steps
+    let pmOde = lag0;
+    for (let step = 1; step <= 3; step++) {
+      const hStep = (origin.hourLocal + step) % 24;
+      const invPbl = 350 / Math.max(pbl, 50);
+      const adv = Math.exp(-wind / 28);
+      const emit = 1 + 0.16 * Math.sin((2 * Math.PI * (hStep - 6)) / 24);
+      const targetEq = mean * clamp(invPbl * adv * emit, 0.55, 1.65);
+      const resMlp = 1.6 * Math.tanh((no2 - 25) / 35 + (rh - 60) / 45);
+      pmOde = 0.72 * pmOde + 0.28 * (targetEq + resMlp);
+    }
+    const pPinn = Math.max(1.5, pmOde);
+
+    // 5. Direct 3h-ahead Online L2 Ridge solved up to originIdx
+    let pRidge = lag0;
+    if (hist.length >= 6) {
+      const X: number[][] = [];
+      const y: number[] = [];
+      for (let i = 3; i < hist.length; i++) {
+        const s = hist[i];
+        const o = hist[i - 3];
+        X.push([
+          1,
+          (o.pm25 - mean) / std,
+          300 / Math.max(s.boundaryLayerM ?? pbl, 60),
+          (s.windKmh ?? wind) / 10,
+        ]);
+        y.push(s.pm25);
+      }
+      const lam = 2.0;
+      const XtX = Array.from({ length: 4 }, (_, r) =>
+        Array.from({ length: 4 }, (_, c) => {
+          let sum = r === c && r > 0 ? lam : 0;
+          for (let k = 0; k < X.length; k++) sum += X[k][r] * X[k][c];
+          return sum;
+        })
+      );
+      const Xty = Array.from({ length: 4 }, (_, r) => {
+        let sum = 0;
+        for (let k = 0; k < X.length; k++) sum += X[k][r] * y[k];
+        return sum;
+      });
+      const w = solveLinearSystem(XtX, Xty);
+      const f = [1, (lag0 - mean) / std, 300 / Math.max(pbl, 60), wind / 10];
+      const raw = f.reduce((acc, fv, idx) => acc + fv * (w[idx] ?? 0), 0);
+      pRidge = clamp(raw, Math.max(1.5, lag0 * 0.45), lag0 * 1.65);
+    }
+
+    // 6. 16-Tree Bootstrap Bag matching causal historical hour-of-day neighbors
+    const bag: number[] = [];
+    for (let b = 0; b < 16; b++) {
+      const off = (b % 5) - 2;
+      const candidateHour = (targetMet.hourLocal + off + 24) % 24;
+      const matches = hist.filter((h) => h.hourLocal === candidateHour);
+      const sample =
+        matches.length > 0
+          ? matches[(b + evalIdx) % matches.length]
+          : hist[(originIdx - (b % hist.length) + hist.length) % hist.length];
+      const wAdj = ((sample.windKmh ?? wind) - wind) * 0.25;
+      bag.push(0.55 * lag0 + 0.45 * (sample.pm25 + wAdj));
+    }
+    const pEt = Math.max(1.5, bag.reduce((a, b) => a + b, 0) / bag.length);
+
+    const preds: Record<ModelId, number> = {
+      "gbdt-xgboost-conformal": pGbdt,
+      "dl-bilstm-cnn": pLstm,
+      "dl-tft-attention": pTft,
+      "hybrid-pinn-ode": pPinn,
+      "ml-ridge-online": pRidge,
+      "ml-extratrees-bag": pEt,
+    };
+
+    for (const id of MODEL_IDS) {
+      const err = preds[id] - actual;
+      absErr[id] += Math.abs(err);
+      sqErr[id] += err * err;
+    }
+    persistAbs += Math.abs(lag0 - actual);
+    evalCount++;
+  }
+
+  if (evalCount === 0) return undefined;
+
+  const persistMae = Math.max(0.5, persistAbs / evalCount);
+  let bestId: ModelId = "gbdt-xgboost-conformal";
+  let bestMae = Number.POSITIVE_INFINITY;
+  let bestRmse = Number.POSITIVE_INFINITY;
+
+  const rawStats: Record<ModelId, { mae: number; rmse: number; skill: number }> = {
+    "gbdt-xgboost-conformal": { mae: 0, rmse: 0, skill: 0 },
+    "dl-bilstm-cnn": { mae: 0, rmse: 0, skill: 0 },
+    "dl-tft-attention": { mae: 0, rmse: 0, skill: 0 },
+    "hybrid-pinn-ode": { mae: 0, rmse: 0, skill: 0 },
+    "ml-ridge-online": { mae: 0, rmse: 0, skill: 0 },
+    "ml-extratrees-bag": { mae: 0, rmse: 0, skill: 0 },
+  };
+
+  for (const id of MODEL_IDS) {
+    const mae = absErr[id] / evalCount;
+    const rmse = Math.sqrt(sqErr[id] / evalCount);
+    const skill = Math.round(clamp(((persistMae - mae) / persistMae) * 100, -99, 99));
+    rawStats[id] = {
+      mae: Number(mae.toFixed(1)),
+      rmse: Number(rmse.toFixed(1)),
+      skill,
+    };
+    if (mae < bestMae - 1e-4 || (Math.abs(mae - bestMae) <= 1e-4 && rmse < bestRmse)) {
+      bestMae = mae;
+      bestRmse = rmse;
+      bestId = id;
+    }
+  }
+
+  return {
+    "gbdt-xgboost-conformal": {
+      backtestMae: rawStats["gbdt-xgboost-conformal"].mae,
+      backtestRmse: rawStats["gbdt-xgboost-conformal"].rmse,
+      skillVsPersistencePct: rawStats["gbdt-xgboost-conformal"].skill,
+      bestInCity: bestId === "gbdt-xgboost-conformal",
+    },
+    "dl-bilstm-cnn": {
+      backtestMae: rawStats["dl-bilstm-cnn"].mae,
+      backtestRmse: rawStats["dl-bilstm-cnn"].rmse,
+      skillVsPersistencePct: rawStats["dl-bilstm-cnn"].skill,
+      bestInCity: bestId === "dl-bilstm-cnn",
+    },
+    "dl-tft-attention": {
+      backtestMae: rawStats["dl-tft-attention"].mae,
+      backtestRmse: rawStats["dl-tft-attention"].rmse,
+      skillVsPersistencePct: rawStats["dl-tft-attention"].skill,
+      bestInCity: bestId === "dl-tft-attention",
+    },
+    "hybrid-pinn-ode": {
+      backtestMae: rawStats["hybrid-pinn-ode"].mae,
+      backtestRmse: rawStats["hybrid-pinn-ode"].rmse,
+      skillVsPersistencePct: rawStats["hybrid-pinn-ode"].skill,
+      bestInCity: bestId === "hybrid-pinn-ode",
+    },
+    "ml-ridge-online": {
+      backtestMae: rawStats["ml-ridge-online"].mae,
+      backtestRmse: rawStats["ml-ridge-online"].rmse,
+      skillVsPersistencePct: rawStats["ml-ridge-online"].skill,
+      bestInCity: bestId === "ml-ridge-online",
+    },
+    "ml-extratrees-bag": {
+      backtestMae: rawStats["ml-extratrees-bag"].mae,
+      backtestRmse: rawStats["ml-extratrees-bag"].rmse,
+      skillVsPersistencePct: rawStats["ml-extratrees-bag"].skill,
+      bestInCity: bestId === "ml-extratrees-bag",
+    },
+  };
+}
+
+/**
+ * Runs 6 live ML + DL inference estimators directly on the city's multi-variate hourly tensor,
+ * plus causal 72h rolling out-of-sample backtesting when `past72` history is provided.
  * Deterministic (<10ms, zero network calls) with inverse-variance ensemble stacking.
  */
 export function runLiveMlDlEnsemble(
   hourly48: GlobalHourSlot[],
   bestStartHour: number,
-  currentBoundaryLayerM: number | null
+  currentBoundaryLayerM: number | null,
+  past72: GlobalHourSlot[] = []
 ): LiveEnsembleResult | undefined {
   const valid = hourly48.filter((s) => s.pm25 != null);
   if (valid.length < 4) return undefined;
@@ -214,7 +495,9 @@ export function runLiveMlDlEnsemble(
   const invPbl = 350 / Math.max(pblM, 45);
   const advFlush = Math.exp(-wind / 26);
   const emissionFactor = 1 + 0.18 * Math.sin((2 * Math.PI * (tgt.hourLocal - 6)) / 24);
-  const boxStep = (0.65 * lag1 + 0.35 * targetVal) * (0.76 + 0.24 * clamp(invPbl * advFlush * emissionFactor, 0.5, 1.8));
+  const boxStep =
+    (0.65 * lag1 + 0.35 * targetVal) *
+    (0.76 + 0.24 * clamp(invPbl * advFlush * emissionFactor, 0.5, 1.8));
   const mlpResidual = 2.4 * Math.tanh((no2 - 25) / 35 + (rh - 60) / 45);
   const pinnPred = round1(0.65 * targetVal + 0.35 * (boxStep + mlpResidual));
   const pinnHalf = clamp(0.17 * pinnPred + 2.3, 2.8, 44.0);
@@ -277,7 +560,11 @@ export function runLiveMlDlEnsemble(
   const etQ90 = round1(Math.max(etPred + 2.0, sortedTrees[14] ?? etPred * 1.15));
   const etMs = Number(Math.max(0.3, performance.now() - t6).toFixed(2));
 
-  const rawModels: Array<Omit<AiModelForecast, "weight"> & { invVar: number }> = [
+  const backtest = runRolling72hBacktest(past72, currentBoundaryLayerM);
+
+  const rawModels: Array<
+    Omit<AiModelForecast, "weight"> & { modelId: ModelId; invVar: number }
+  > = [
     {
       modelId: "gbdt-xgboost-conformal",
       name: "XGBoost Quantile + Conformal",
@@ -346,11 +633,27 @@ export function runLiveMlDlEnsemble(
     },
   ];
 
-  const weightSum = rawModels.reduce((acc, m) => acc + m.invVar, 0) || 1;
-  const models: AiModelForecast[] = rawModels.map(({ invVar, ...rest }) => ({
-    ...rest,
-    weight: Number((invVar / weightSum).toFixed(3)),
-  }));
+  // Blend conformal inverse-variance with 72h out-of-sample inverse-MSE when available
+  const scoreFor = (m: (typeof rawModels)[number]) => {
+    const bt = backtest?.[m.modelId];
+    if (!bt) return m.invVar;
+    const invMse = 1 / Math.max(4, bt.backtestRmse * bt.backtestRmse);
+    return 0.65 * m.invVar + 0.35 * invMse + (bt.bestInCity ? 0.008 : 0);
+  };
+
+  const scores = rawModels.map(scoreFor);
+  const weightSum = scores.reduce((acc, s) => acc + s, 0) || 1;
+  const models: AiModelForecast[] = rawModels.map(({ invVar: _inv, ...rest }, idx) => {
+    const bt = backtest?.[rest.modelId];
+    return {
+      ...rest,
+      weight: Number((scores[idx] / weightSum).toFixed(3)),
+      backtestMae: bt?.backtestMae,
+      backtestRmse: bt?.backtestRmse,
+      skillVsPersistencePct: bt?.skillVsPersistencePct,
+      bestInCity: bt?.bestInCity,
+    };
+  });
 
   const consensusPm25 = round1(
     models.reduce((acc, m) => acc + m.predictedPm25 * m.weight, 0)

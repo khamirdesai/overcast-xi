@@ -138,8 +138,74 @@ const ACTIVITY_META: Record<
   },
 };
 
+const NASA_EONET_TTL_MS = 30 * 60 * 1000;
+
+interface CachedNasaEvent {
+  id: string;
+  title: string;
+  category: string;
+  latitude: number;
+  longitude: number;
+  dateIso: string;
+  link: string | null;
+}
+
+let nasaEonetCache: { expiresAt: number; events: CachedNasaEvent[] } | null = null;
+
+async function fetchNasaEonetHazards(
+  lat: number,
+  lon: number,
+  fetchImpl: typeof fetch
+): Promise<NonNullable<GlobalExploreResponse["nasaHazards"]>> {
+  try {
+    const now = Date.now();
+    if (!nasaEonetCache || nasaEonetCache.expiresAt <= now) {
+      const resp = await fetchImpl(
+        "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=25&days=14",
+        { signal: AbortSignal.timeout(2500) }
+      );
+      if (!resp.ok) return [];
+      const payload = (await resp.json()) as {
+        events?: Array<{
+          id?: string;
+          title?: string;
+          link?: string;
+          categories?: Array<{ title?: string; id?: string }>;
+          geometry?: Array<{ date?: string; coordinates?: unknown }>;
+        }>;
+      };
+      const parsed: CachedNasaEvent[] = [];
+      for (const ev of payload.events ?? []) {
+        const g = ev.geometry?.[ev.geometry.length - 1];
+        const coords = Array.isArray(g?.coordinates) ? g?.coordinates : [];
+        if (typeof coords[0] !== "number" || typeof coords[1] !== "number") continue;
+        parsed.push({
+          id: ev.id ?? randomUUID(),
+          title: ev.title ?? "Active Earth Event",
+          category: ev.categories?.[0]?.title ?? ev.categories?.[0]?.id ?? "Natural Event",
+          longitude: coords[0],
+          latitude: coords[1],
+          dateIso: g?.date ?? new Date().toISOString(),
+          link: ev.link ?? null,
+        });
+      }
+      nasaEonetCache = { expiresAt: now + NASA_EONET_TTL_MS, events: parsed };
+    }
+    return nasaEonetCache.events
+      .map((ev) => ({
+        ...ev,
+        distanceKm: Math.round(haversineKm(lat, lon, ev.latitude, ev.longitude)),
+      }))
+      .sort((a, b) => a.distanceKm - b.distanceKm)
+      .slice(0, 3);
+  } catch {
+    return [];
+  }
+}
+
 export function clearLiveCachesForTest(): void {
   liveCache = null;
+  nasaEonetCache = null;
   routeCache.clear();
   geocodeCache.clear();
   exploreCache.clear();
@@ -422,6 +488,27 @@ function fmtHourLabel(h: number): string {
   return `${String(h).padStart(2, "0")}:00`;
 }
 
+const VENTILATION_L_MIN: Record<ActivityProfileId, number> = {
+  running: 55,
+  team_sports: 42,
+  kids_play: 24,
+  commute: 20,
+  senior_walk: 16,
+  asthma_care: 14,
+};
+
+function normalizeShares(parts: Array<{ source: string; score: number; evidence: string }>) {
+  const sum = parts.reduce((acc, p) => acc + Math.max(0.05, p.score), 0) || 1;
+  const rounded = parts.map((p) => ({
+    source: p.source,
+    sharePct: Math.round((Math.max(0.05, p.score) / sum) * 100),
+    evidence: p.evidence,
+  }));
+  const drift = 100 - rounded.reduce((a, b) => a + b.sharePct, 0);
+  if (rounded[0]) rounded[0].sharePct = Math.max(1, rounded[0].sharePct + drift);
+  return rounded.sort((a, b) => b.sharePct - a.sharePct);
+}
+
 async function fetchGlobalExplore(
   place: GeoPlace,
   activity: ActivityProfileId,
@@ -432,17 +519,18 @@ async function fetchGlobalExplore(
   const aqUrl =
     `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${place.latitude.toFixed(4)}` +
     `&longitude=${place.longitude.toFixed(4)}` +
-    `&current=pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide,dust,us_aqi,european_aqi,uv_index` +
-    `&hourly=pm2_5,pm10,nitrogen_dioxide,ozone,dust,us_aqi,uv_index&forecast_days=2&timezone=auto`;
+    `&current=pm2_5,pm10,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide,dust,aerosol_optical_depth,methane,us_aqi,european_aqi,uv_index` +
+    `&hourly=pm2_5,pm10,nitrogen_dioxide,ozone,dust,aerosol_optical_depth,us_aqi,uv_index&past_days=3&forecast_days=2&timezone=auto`;
   const wxUrl =
     `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude.toFixed(4)}` +
     `&longitude=${place.longitude.toFixed(4)}` +
     `&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,surface_pressure` +
-    `&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,boundary_layer_height,precipitation_probability,visibility&forecast_days=2&timezone=auto`;
+    `&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,boundary_layer_height,precipitation_probability,visibility&past_days=3&forecast_days=2&timezone=auto`;
 
-  const [aqResp, wxResp] = await Promise.all([
+  const [aqResp, wxResp, nasaHazards] = await Promise.all([
     fetchImpl(aqUrl, { signal: AbortSignal.timeout(4500) }),
     fetchImpl(wxUrl, { signal: AbortSignal.timeout(4500) }),
+    fetchNasaEonetHazards(place.latitude, place.longitude, fetchImpl),
   ]);
   if (!aqResp.ok) throw new Error(`Open-Meteo Air HTTP ${aqResp.status}`);
 
@@ -456,6 +544,8 @@ async function fetchGlobalExplore(
       sulphur_dioxide?: number;
       carbon_monoxide?: number;
       dust?: number;
+      aerosol_optical_depth?: number;
+      methane?: number;
       us_aqi?: number;
       european_aqi?: number;
       uv_index?: number;
@@ -468,12 +558,14 @@ async function fetchGlobalExplore(
       nitrogen_dioxide?: Array<number | null>;
       ozone?: Array<number | null>;
       dust?: Array<number | null>;
+      aerosol_optical_depth?: Array<number | null>;
       us_aqi?: Array<number | null>;
       uv_index?: Array<number | null>;
     };
   };
   const wx = wxResp.ok
     ? ((await wxResp.json()) as {
+        elevation?: number;
         current?: {
           temperature_2m?: number;
           apparent_temperature?: number;
@@ -495,16 +587,19 @@ async function fetchGlobalExplore(
       })
     : {};
 
-  const hourly48: GlobalHourSlot[] = [];
   const times = aq.hourly?.time ?? [];
-  for (let i = 0; i < Math.min(48, times.length); i++) {
+  const hasPast72 = times.length > 60;
+  const forecastOffset = hasPast72 ? Math.max(0, times.length - 48) : 0;
+
+  const parseSlot = (i: number, dayOffset: 0 | 1): GlobalHourSlot | null => {
     const hr = Number(times[i]?.slice(11, 13));
-    if (!Number.isFinite(hr)) continue;
+    if (!Number.isFinite(hr)) return null;
     const pm25 = aq.hourly?.pm2_5?.[i] ?? null;
     const pm10 = aq.hourly?.pm10?.[i] ?? null;
     const no2 = aq.hourly?.nitrogen_dioxide?.[i] ?? null;
     const o3 = aq.hourly?.ozone?.[i] ?? null;
     const dust = aq.hourly?.dust?.[i] ?? null;
+    const aod550 = aq.hourly?.aerosol_optical_depth?.[i] ?? null;
     const usAqi = aq.hourly?.us_aqi?.[i] ?? null;
     const uvIndex = aq.hourly?.uv_index?.[i] ?? null;
     const tempC = wx.hourly?.temperature_2m?.[i] ?? null;
@@ -514,15 +609,16 @@ async function fetchGlobalExplore(
     const boundaryLayerM = wx.hourly?.boundary_layer_height?.[i] ?? null;
     const precipProbPct = wx.hourly?.precipitation_probability?.[i] ?? null;
     const visM = wx.hourly?.visibility?.[i] ?? null;
-    hourly48.push({
+    return {
       hourLocal: hr,
-      dayOffset: i < 24 ? 0 : 1,
+      dayOffset,
       timeLabel: fmtHourLabel(hr),
       pm25: pm25 != null ? Number(pm25.toFixed(1)) : null,
       pm10: pm10 != null ? Number(pm10.toFixed(1)) : null,
       no2: no2 != null ? Number(no2.toFixed(1)) : null,
       o3: o3 != null ? Number(o3.toFixed(1)) : null,
       dust: dust != null ? Number(dust.toFixed(1)) : null,
+      aod550: aod550 != null ? Number(aod550.toFixed(2)) : null,
       usAqi: usAqi != null ? Math.round(usAqi) : null,
       tempC: tempC != null ? Number(tempC.toFixed(1)) : null,
       humidityPct: humidityPct != null ? Math.round(humidityPct) : null,
@@ -533,7 +629,21 @@ async function fetchGlobalExplore(
       precipProbPct: precipProbPct != null ? Math.round(precipProbPct) : null,
       uvIndex: uvIndex != null ? Number(uvIndex.toFixed(1)) : null,
       suitability: slotSuitability(pm25, uvIndex, activity),
-    });
+    };
+  };
+
+  const past72: GlobalHourSlot[] = [];
+  if (hasPast72) {
+    for (let i = 0; i < forecastOffset; i++) {
+      const s = parseSlot(i, 0);
+      if (s) past72.push(s);
+    }
+  }
+
+  const hourly48: GlobalHourSlot[] = [];
+  for (let i = forecastOffset; i < Math.min(forecastOffset + 48, times.length); i++) {
+    const s = parseSlot(i, i - forecastOffset < 24 ? 0 : 1);
+    if (s) hourly48.push(s);
   }
   const hourly = hourly48.filter((h) => (h.dayOffset ?? 0) === 0);
 
@@ -573,11 +683,18 @@ async function fetchGlobalExplore(
 
   const endHour = Math.min(23, bestStart + 2);
   const currentPm = aq.current?.pm2_5 ?? daytime[0]?.pm25 ?? null;
+  const currentPm10 = aq.current?.pm10 ?? hourly[0]?.pm10 ?? null;
   const currentNo2 = aq.current?.nitrogen_dioxide ?? hourly[0]?.no2 ?? null;
   const currentO3 = aq.current?.ozone ?? hourly[0]?.o3 ?? null;
+  const currentDust = aq.current?.dust ?? hourly[0]?.dust ?? null;
+  const currentAod = aq.current?.aerosol_optical_depth ?? hourly[0]?.aod550 ?? null;
+  const currentMethane = aq.current?.methane ?? null;
+  const elevationM = typeof wx.elevation === "number" ? Math.round(wx.elevation) : null;
   const currentPbl =
     hourly[0]?.boundaryLayerM ??
-    (wx.hourly?.boundary_layer_height?.find((v) => typeof v === "number") ?? null);
+    (wx.hourly?.boundary_layer_height?.[forecastOffset] ??
+      wx.hourly?.boundary_layer_height?.find((v) => typeof v === "number") ??
+      null);
   const currentVisKm = hourly[0]?.visibilityKm ?? null;
   const inversionState: "TRAPPED_INVERSION" | "MODERATE_MIXING" | "ACTIVE_VENTILATION" =
     currentPbl == null
@@ -609,20 +726,113 @@ async function fetchGlobalExplore(
       ? `Scheduling ${meta.label.toLowerCase()} in this window cuts PM2.5 exposure by ~${reductionPct}% vs peak hour (${fmtHourLabel(worstHour)} at ${worstPm25?.toFixed(1)} µg/m³).`
       : `${place.name} air stays fairly steady today (${pmCategory(avgOut)}). ${meta.tip}`;
 
-  const aiEnsemble = runLiveMlDlEnsemble(hourly48, bestStart, currentPbl);
+  const aiEnsemble = runLiveMlDlEnsemble(hourly48, bestStart, currentPbl, past72);
 
+  // 72h Rolling History Summary + 24 downsampled points
+  const pastPmVals = past72.map((p) => p.pm25).filter((v): v is number => v != null);
+  const histAvg = pastPmVals.length
+    ? Number((pastPmVals.reduce((a, b) => a + b, 0) / pastPmVals.length).toFixed(1))
+    : null;
+  const history72: GlobalExploreResponse["history72"] =
+    pastPmVals.length > 0
+      ? {
+          avgPm25: histAvg,
+          minPm25: Number(Math.min(...pastPmVals).toFixed(1)),
+          maxPm25: Number(Math.max(...pastPmVals).toFixed(1)),
+          anomalyPct:
+            histAvg && currentPm != null ? Math.round(((currentPm - histAvg) / histAvg) * 100) : null,
+          points: past72
+            .filter((_, idx) => idx % 3 === 0)
+            .slice(-24)
+            .map((p, idx) => ({
+              label: `-${(24 - idx) * 3}h`,
+              pm25: p.pm25,
+              aod550: p.aod550 ?? null,
+            })),
+        }
+      : undefined;
+
+  // Source Attribution Fingerprinting from real gas/aerosol ratios
+  const fineFractionPct =
+    currentPm != null && currentPm10 != null && currentPm10 > 0
+      ? Math.min(100, Math.round((currentPm / currentPm10) * 100))
+      : null;
+  const trafficScore = Math.max(0.15, (currentNo2 ?? 18) / 28 + (aq.current?.carbon_monoxide ?? 350) / 1400);
+  const regionalAodScore = Math.max(0.15, (currentAod ?? 0.2) * 2.1 + (fineFractionPct ?? 65) / 100);
+  const dustScore = Math.max(0.08, (currentDust ?? 4) / 25 + Math.max(0, 100 - (fineFractionPct ?? 70)) / 90);
+  const photoScore = Math.max(0.1, (currentO3 ?? 45) / 95);
+  const breakdown = normalizeShares([
+    {
+      source: "Combustion & Traffic Exhaust",
+      score: trafficScore,
+      evidence: `NO₂ ${currentNo2?.toFixed(1) ?? "—"} µg/m³ · CO ${aq.current?.carbon_monoxide != null ? Math.round(aq.current.carbon_monoxide) : "—"}`,
+    },
+    {
+      source: "Regional Fine Aerosol Column (AOD)",
+      score: regionalAodScore,
+      evidence: `AOD ${currentAod?.toFixed(2) ?? "—"} · Fine fraction ${fineFractionPct ?? "—"}%`,
+    },
+    {
+      source: "Resuspended / Mineral Dust",
+      score: dustScore,
+      evidence: `Dust ${currentDust?.toFixed(1) ?? "—"} µg/m³ · PM10 ${currentPm10?.toFixed(1) ?? "—"}`,
+    },
+    {
+      source: "Photochemical Ozone Coupling",
+      score: photoScore,
+      evidence: `O₃ ${currentO3?.toFixed(1) ?? "—"} µg/m³ · UV ${aq.current?.uv_index ?? "—"}`,
+    },
+  ]);
+  const primaryDiagnosis =
+    currentPbl != null && currentPbl < 250 && trafficScore >= dustScore
+      ? "Shallow Boundary-Layer Trapped Combustion Plume"
+      : dustScore > trafficScore * 1.15
+      ? "Coarse Mineral Dust & Construction Resuspension"
+      : fineFractionPct != null && fineFractionPct >= 75
+      ? "Fine Secondary Aerosol & Combustion Accumulation"
+      : "Mixed Urban Exhaust & Regional Dispersion";
+  const sourceFingerprint: GlobalExploreResponse["sourceFingerprint"] = {
+    primaryDiagnosis,
+    explanation: `${breakdown[0].source} (${breakdown[0].sharePct}%) leads today’s plume under a ${currentPbl != null ? `${Math.round(currentPbl)}m PBL ceiling` : "live mixing profile"} at ${elevationM != null ? `${elevationM}m elevation` : "city surface"}.`,
+    fineFractionPct,
+    aod550: currentAod != null ? Number(currentAod.toFixed(2)) : null,
+    elevationM,
+    breakdown,
+  };
+
+  // Physiological 60-Min Lung Dose (L/min -> m³/h * 0.62 alveolar deposition)
+  const ventLMin = VENTILATION_L_MIN[activity];
+  const m3PerHr = ventLMin * 0.06;
+  const dep = 0.62;
+  const toUg = (conc: number | null) =>
+    conc != null ? Number((conc * m3PerHr * dep).toFixed(1)) : null;
+  const doseNowUg = toUg(currentPm);
+  const doseWorstHourUg = toUg(worstPm25);
+  const doseBestWindowUg = toUg(avgOut);
+  const microgramsSavedUg =
+    doseWorstHourUg != null && doseBestWindowUg != null
+      ? Number(Math.max(0, doseWorstHourUg - doseBestWindowUg).toFixed(1))
+      : null;
+  const lungDose: GlobalExploreResponse["lungDose"] = {
+    ventilationLMin: ventLMin,
+    doseNowUg,
+    doseWorstHourUg,
+    doseBestWindowUg,
+    microgramsSavedUg,
+    n95ProtectedDoseUg: doseBestWindowUg != null ? Number((doseBestWindowUg * 0.1).toFixed(1)) : null,
+    berkeleyEarthCigEqDay: currentPm != null ? Number((currentPm / 22).toFixed(2)) : null,
+    note: `Estimated at ${ventLMin} L/min (${meta.label}) with ~62% fine PM2.5 respiratory deposition.`,
+  };
+
+  const winnerModel = aiEnsemble?.models.find((m) => m.bestInCity);
   const guidance = [
     meta.tip,
     curSuit === "AVOID" || curSuit === "CAUTION"
-      ? `Current conditions (${pmCategory(currentPm)}${whoRatio != null ? `, ${whoRatio}× WHO 24h limit` : ""}) suggest timing exertion for ${fmtHourLabel(bestStart)} or moving indoors.`
+      ? `Current conditions (${pmCategory(currentPm)}${whoRatio != null ? `, ${whoRatio}× WHO 24h limit` : ""}) suggest timing exertion for ${fmtHourLabel(bestStart)} (${microgramsSavedUg != null ? `saves ${microgramsSavedUg} µg inhaled PM2.5/hr` : "cleaner window"}).`
       : `Current conditions (${pmCategory(currentPm)}) are favorable for outdoor ${meta.label.toLowerCase()}.`,
-    currentPbl != null
-      ? `Boundary layer ceiling is ~${Math.round(currentPbl)} m (${inversionState === "TRAPPED_INVERSION" ? "shallow inversion traps street exhaust" : inversionState === "ACTIVE_VENTILATION" ? "deep mixing disperses plumes" : "moderate vertical mixing"}), with ${wx.current?.wind_speed_10m != null ? `${wx.current.wind_speed_10m.toFixed(1)} km/h wind.` : "surface wind."}`
-      : wx.current?.wind_speed_10m != null
-      ? `Surface wind ${wx.current.wind_speed_10m.toFixed(1)} km/h helps disperse stagnant street-level exhaust.`
-      : "Monitor live wind shifts before heading outdoors.",
+    sourceFingerprint.explanation,
     aiEnsemble
-      ? `6-Model ML/DL consensus predicts ${aiEnsemble.consensusPm25} µg/m³ (${aiEnsemble.consensusPct}% agreement; top driver: ${aiEnsemble.attentionDrivers[0]?.feature ?? "PBL & Wind"}).`
+      ? `6-Model ML/DL consensus predicts ${aiEnsemble.consensusPm25} µg/m³ (${aiEnsemble.consensusPct}% agreement${winnerModel?.backtestMae != null ? `; 72h backtest leader ${winnerModel.name} MAE ${winnerModel.backtestMae} µg/m³` : ""}).`
       : "Hourly model resolution: ~11–40 km Open-Meteo CAMS grid (city proxy).",
   ];
 
@@ -634,12 +844,15 @@ async function fetchGlobalExplore(
     fetchedAtIso: new Date().toISOString(),
     current: {
       pm25: currentPm != null ? Number(currentPm.toFixed(1)) : null,
-      pm10: aq.current?.pm10 != null ? Number(aq.current.pm10.toFixed(1)) : null,
+      pm10: currentPm10 != null ? Number(currentPm10.toFixed(1)) : null,
       no2: currentNo2 != null ? Number(currentNo2.toFixed(1)) : null,
       o3: currentO3 != null ? Number(currentO3.toFixed(1)) : null,
       so2: aq.current?.sulphur_dioxide != null ? Number(aq.current.sulphur_dioxide.toFixed(1)) : null,
       co: aq.current?.carbon_monoxide != null ? Math.round(aq.current.carbon_monoxide) : null,
-      dust: aq.current?.dust != null ? Number(aq.current.dust.toFixed(1)) : null,
+      dust: currentDust != null ? Number(currentDust.toFixed(1)) : null,
+      aod550: currentAod != null ? Number(currentAod.toFixed(2)) : null,
+      methaneUgm3: currentMethane != null ? Math.round(currentMethane) : null,
+      elevationM,
       usAqi: aq.current?.us_aqi != null ? Math.round(aq.current.us_aqi) : null,
       europeanAqi: aq.current?.european_aqi != null ? Math.round(aq.current.european_aqi) : null,
       tempC: wx.current?.temperature_2m != null ? Number(wx.current.temperature_2m.toFixed(1)) : null,
@@ -670,10 +883,14 @@ async function fetchGlobalExplore(
     },
     hourly,
     hourly48,
+    history72,
+    sourceFingerprint,
+    lungDose,
+    nasaHazards,
     aiEnsemble,
     guidance,
     cacheStatus: "MISS",
-    sourceAttribution: "Open-Meteo Global CAMS Air Quality, PBL Meteorology & 6-Model ML/DL Stack",
+    sourceAttribution: "Open-Meteo 120h CAMS/ECMWF + Satellite AOD + NASA EONET + 6-Model ML/DL Stack",
   });
 }
 

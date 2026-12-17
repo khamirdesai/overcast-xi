@@ -10,23 +10,23 @@
 
 ## What Overcast XI Does
 
-1. **Global Clean-Air Window, 48h Multi-Pollutant Physics & 6-Model ML/DL (`Explore`):** Search any city worldwide, save pinned cities, compare two cities side-by-side, inspect real-time **PM2.5, PM10, NO₂, O₃, SO₂, CO, Dust, Visibility & Planetary Boundary-Layer (PBL) Inversion** metrics across Today (`0–24h`) and Tomorrow (`24–48h`), export one-click `.ics` windows, and inspect live ensemble inference from **6 genuine ML & DL models** (`XGBoost Quantile Conformal`, `BiLSTM-CNN`, `TFT Multi-Head Attention` with physical driver weights, `Physics-Informed PINN ODE`, `Online L2 Ridge Solver`, and `16-Tree Bootstrap`) plus **English (`en-IN` Generative)** / **Hindi (`hi-IN` Neural)** voice briefings.
-2. **Always-On JEV Autonomous AI Co-Pilot (`JEV AI` Orb):** Available on every screen to fly the 3D map directly to global landmarks (`Marine Drive`, `Shibuya`, `Sydney Opera House`, etc.), compare cities, explain live ML/DL & TFT drivers, run AWS Step Functions + SNS briefings in Hindi/English, and speak via Amazon Polly.
+1. **Global Clean-Air Window, Multi-Source Satellite Telemetry & 72h Causal ML/DL Arena (`Explore`):** Search any city worldwide, save pinned cities, compare two cities side-by-side, inspect real-time **PM2.5, PM10, NO₂, O₃, SO₂, CO, Dust, Satellite Aerosol Optical Depth (`AOD 550nm`), Methane (`CH₄`), Terrain Elevation, Visibility & Planetary Boundary-Layer (PBL) Inversion** metrics across Today (`0–24h`), Tomorrow (`24–48h`), and **Past 72h History** (`past_days=3`). Features an activity-specific **60-Minute Inhaled Lung Dose & N95 Protection Calculator** (`Berkeley Earth cig/day eq`), **Source Attribution Fingerprint**, live **NASA EONET Earth Observatory Hazard Watch** (wildfires, dust, volcanic plumes), one-click `.ics` export, live out-of-sample rolling 3h-ahead backtesting (`MAE`, `RMSE`, skill vs persistence, `72h CITY WINNER ★`) across **6 genuine ML & DL models** (`XGBoost Quantile Conformal`, `BiLSTM-CNN`, `TFT Multi-Head Attention`, `Physics-Informed PINN ODE`, `Online L2 Ridge Solver`, `16-Tree Bootstrap`), plus **English (`en-IN`)** / **Hindi (`hi-IN`)** Amazon Polly briefings.
+2. **Always-On JEV Autonomous AI Co-Pilot (`JEV AI` Orb):** Available on every screen to fly the 3D map directly to global landmarks (`Marine Drive`, `Shibuya`, `Sydney Opera House`, etc.), compare cities, diagnose pollution sources & satellite AOD (`Why This Pollution?`), compute 60-minute lung dose & 72h model winners + NASA EONET hazards (`Lung Dose & 72h Winner`), explain live ML/DL drivers, run AWS Step Functions + SNS briefings in Hindi/English, and speak via Amazon Polly.
 3. **Bilingual Multi-Agent Voice & SNS Dispatch (`Team & Voice`):** Four coordinated agents (`SensorScoutAgent`, `OpenSourceModelJudgeAgent`, `LogisticsDispatchAgent`, `VoicePhoneAgent`) verify live global or 09:00 IST causal CPCB telemetry, benchmark open-source estimators, execute **AWS Step Functions Express (`OvercastAgentWorkflow`)**, publish **Amazon SNS** alerts, persist state to **Amazon DynamoDB**, and place a live audio briefing on an interactive squad iPhone desk via **Amazon Polly**.
-4. **Blended Volumetric 3D Air Map & Landmarks (`3D Map`):** MapLibre GL JS 3D city twin with full building extrusions (`minzoom 11.8`), MapLibre v5 atmospheric sky/fog blending, downwind dispersion heatmaps, translucent 3D landmark plume columns (`Marine Drive`, `BKC`, `Hyde Park`, `Central Park`, `Shibuya`, etc., or auto-synthesized 4-sector zones anywhere), layer toggles (`3D Buildings`, `Air Plume`, `Wind Streams`, `360° Orbit`), and a one-click switcher back to the **NW Delhi CPCB Pilot**.
+4. **Blended Volumetric 3D Air Map & 24h Dispersion Scrubber (`3D Map`):** MapLibre GL JS 3D city twin with full building extrusions (`minzoom 11.8`), MapLibre v5 atmospheric sky/fog blending, a **24h Global Dispersion Scrubber (`Play 24h Dispersion`)** animating downwind heatmaps, translucent 3D landmark plume columns (`Marine Drive`, `BKC`, `Hyde Park`, `Central Park`, `Shibuya`, or auto-synthesized 4-sector zones), wind stream advection, and diurnal sun lighting, plus a one-click switcher back to the **NW Delhi CPCB Pilot**.
 5. **Scientific Holdout Rigor (`Science`):** On `28/31` sealed December 2024 mornings across north-west Delhi (`Pitampura`, `Major Dhyan Chand Sports Complex`, `Rohini Sec 14`), calibrated XGBoost quantile Model `D` (conformal threshold `T = 122.79 µg/m³ + 5.0 µg/m³` practical margin) enforced `0` harmful switches, while `CompareLambda` vs `RevealLambda` prefix isolation prevents any future truth leakage via explicit IAM `Deny` rules.
 
 ---
 
 ## Visual Product Tour (Captured Live from AWS Deployment)
 
-| Global Explore + 6-Model ML/DL (`Explore`) | Bilingual Voice Agents & SNS (`Team & Voice`) |
+| Lung Load, Source Fingerprint & NASA Watch (`Explore`) | 72h Backtest Winner & 6-Model ML/DL Arena (`Explore`) |
 |---|---|
-| ![Global Explore & 6-Model ML/DL View](docs/screenshots/explore-global.png) | ![Voice Agents & Hindi Polly View](docs/screenshots/voice-agents-hindi.png) |
-| **Volumetric 3D Places & Plumes (`3D Map`)** | **JEV Co-Pilot Over Marine Drive 3D (`JEV AI`)** |
-| ![Volumetric 3D Map View](docs/screenshots/3d-world-global.png) | ![JEV Co-Pilot 3D View](docs/screenshots/jev-copilot-3d.png) |
-| **AWS Serverless Telemetry (`Platform`)** | |
-| ![AWS Platform Telemetry View](docs/screenshots/platform-aws.png) | |
+| ![Explore Lung Dose & Source Fingerprint](docs/screenshots/explore-global.png) | ![72h Trend & 6-Model ML/DL Winner](docs/screenshots/explore-arena-72h.png) |
+| **Volumetric 3D Places & 24h Scrubber (`3D Map`)** | **Bilingual Voice Agents & SNS (`Team & Voice`)** |
+| ![Volumetric 3D Map View](docs/screenshots/3d-world-global.png) | ![Voice Agents & Hindi Polly View](docs/screenshots/voice-agents-hindi.png) |
+| **JEV Co-Pilot Over Marine Drive 3D (`JEV AI`)** | **AWS Serverless Telemetry (`Platform`)** |
+| ![JEV Co-Pilot 3D View](docs/screenshots/jev-copilot-3d.png) | ![AWS Platform Telemetry View](docs/screenshots/platform-aws.png) |
 
 ---
 
@@ -40,7 +40,7 @@ flowchart LR
   WebShell -->|"No-cache index.html + gzip"| WebS3["S3 WebAssetsBucket"]
 
   APIGW -->|"/api/geocode, /api/explore, /api/live, /api/route"| LiveProxy["LiveProxyLambda"]
-  LiveProxy -->|"Open-Meteo CAMS + OSRM"| External["Open-Meteo & OSRM"]
+  LiveProxy -->|"Open-Meteo CAMS + Elevation + NASA EONET + OSRM"| External["Open-Meteo, NASA EONET & OSRM"]
 
   APIGW -->|"/api/compare, /api/snapshots, /api/evaluation, /api/spatial, /api/system"| Compare["CompareLambda"]
   APIGW -->|"/api/reveal/*"| Reveal["RevealLambda"]

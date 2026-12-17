@@ -149,6 +149,10 @@ export const DelhiMap: React.FC<Props> = ({
   const [showAirPlume, setShowAirPlume] = useState<boolean>(true);
   const [showWindStreams, setShowWindStreams] = useState<boolean>(true);
   const [activeLandmarkId, setActiveLandmarkId] = useState<string | null>(null);
+  const [globalSimHour, setGlobalSimHour] = useState<number>(() => new Date().getHours());
+  const [globalPlaying, setGlobalPlaying] = useState<boolean>(false);
+  const globalBadgeLabelRef = useRef<HTMLSpanElement | null>(null);
+  const landmarkChipRefs = useRef<Array<{ lm: GlobalPlaceLandmark; el: HTMLButtonElement }>>([]);
   const globalLandmarks = useMemo<GlobalPlaceLandmark[]>(
     () => (activeGeoPlace ? getLandmarksForPlace(activeGeoPlace) : []),
     [activeGeoPlace?.name, activeGeoPlace?.latitude, activeGeoPlace?.longitude]
@@ -178,9 +182,27 @@ export const DelhiMap: React.FC<Props> = ({
  const [playing,play]=useState(false)
  const [tour,orbit]=useState(false)
  const {dataMode,liveData,origin,destination,routes}=planner
+ const globalDaySlots = useMemo(() => {
+   const src = exploreData?.hourly48?.filter((s) => (s.dayOffset ?? 0) === 0);
+   return src?.length ? src : exploreData?.hourly ?? [];
+ }, [exploreData]);
+ const activeGlobalSlot =
+   worldScope === "global" && globalDaySlots.length > 0
+     ? globalDaySlots.find((s) => s.hourLocal === globalSimHour) ??
+       globalDaySlots[globalSimHour % globalDaySlots.length]
+     : null;
+
+ useEffect(() => {
+   if (!globalPlaying || worldScope !== "global") return;
+   const id = window.setInterval(() => {
+     setGlobalSimHour((h) => (h + 1) % 24);
+   }, 750);
+   return () => window.clearInterval(id);
+ }, [globalPlaying, worldScope]);
+
  windDegRef.current =
    worldScope === "global" && exploreData
-     ? exploreData.current.windDirDeg ?? 295
+     ? activeGlobalSlot?.windDirDeg ?? exploreData.current.windDirDeg ?? 295
      : liveData?.weather.windDirDeg ?? 295;
  windCenterRef.current =
    worldScope === "global" && activeGeoPlace
@@ -733,6 +755,8 @@ export const DelhiMap: React.FC<Props> = ({
     if (worldScope !== "global" || !activeGeoPlace) {
       if (heatSrc) heatSrc.setData(empty);
       if (towerSrc) towerSrc.setData(empty);
+      landmarkChipRefs.current = [];
+      globalBadgeLabelRef.current = null;
       map.fitBounds(
         [
           [77.108, 28.668],
@@ -749,12 +773,12 @@ export const DelhiMap: React.FC<Props> = ({
       return;
     }
 
-    const pmNum = exploreData?.current.pm25 ?? 28;
+    const pmNum = activeGlobalSlot?.pm25 ?? exploreData?.current.pm25 ?? 28;
     const atmo = buildGlobalAtmosphereGeoJson(
       [activeGeoPlace.longitude, activeGeoPlace.latitude],
       pmNum,
-      exploreData?.current.windDirDeg ?? 295,
-      exploreData?.current.boundaryLayerM ?? 450,
+      activeGlobalSlot?.windDirDeg ?? exploreData?.current.windDirDeg ?? 295,
+      activeGlobalSlot?.boundaryLayerM ?? exploreData?.current.boundaryLayerM ?? 450,
       globalLandmarks
     );
     if (heatSrc) heatSrc.setData(atmo.heat);
@@ -762,7 +786,7 @@ export const DelhiMap: React.FC<Props> = ({
 
     const startHr = exploreData ? String(exploreData.bestWindow.startHour).padStart(2, "0") : "—";
     const endHr = exploreData ? String(exploreData.bestWindow.endHour).padStart(2, "0") : "—";
-    const pmVal = exploreData?.current.pm25 != null ? `${Math.round(exploreData.current.pm25)} µg/m³` : "Live";
+    const pmVal = `${Math.round(pmNum)} µg/m³`;
 
     const btn = document.createElement("button");
     btn.type = "button";
@@ -775,6 +799,7 @@ export const DelhiMap: React.FC<Props> = ({
     label.textContent = exploreData
       ? `${activeGeoPlace.name} · ${pmVal} · Best ${startHr}:00–${endHr}:00`
       : activeGeoPlace.name;
+    globalBadgeLabelRef.current = label;
     btn.append(oval, label);
 
     globalMarkerRef.current = new maplibregl.Marker({
@@ -785,6 +810,7 @@ export const DelhiMap: React.FC<Props> = ({
       .setLngLat([activeGeoPlace.longitude, activeGeoPlace.latitude])
       .addTo(map);
 
+    const chips: Array<{ lm: GlobalPlaceLandmark; el: HTMLButtonElement }> = [];
     for (const lm of globalLandmarks) {
       const chip = document.createElement("button");
       chip.type = "button";
@@ -804,7 +830,9 @@ export const DelhiMap: React.FC<Props> = ({
         .setLngLat([lm.lon, lm.lat])
         .addTo(map);
       landmarkMarkersRef.current.push(mk);
+      chips.push({ lm, el: chip });
     }
+    landmarkChipRefs.current = chips;
 
     map.flyTo({
       center: focusLandmark ? [focusLandmark.lon, focusLandmark.lat] : [activeGeoPlace.longitude, activeGeoPlace.latitude],
@@ -817,6 +845,8 @@ export const DelhiMap: React.FC<Props> = ({
     return () => {
       globalMarkerRef.current?.remove();
       globalMarkerRef.current = null;
+      globalBadgeLabelRef.current = null;
+      landmarkChipRefs.current = [];
       landmarkMarkersRef.current.forEach((m) => m.remove());
       landmarkMarkersRef.current = [];
     };
@@ -828,15 +858,51 @@ export const DelhiMap: React.FC<Props> = ({
     activeGeoPlace?.name,
     activeGeoPlace?.latitude,
     activeGeoPlace?.longitude,
-    exploreData?.current.pm25,
-    exploreData?.current.windDirDeg,
-    exploreData?.current.boundaryLayerM,
-    exploreData?.bestWindow.startHour,
-    exploreData?.bestWindow.endHour,
     globalLandmarks,
     focusLandmark?.name,
     focusLandmark?.lat,
     focusLandmark?.lon,
+  ]);
+
+  // Smoothly animate 24h global dispersion towers, heatmap, beacon readouts, light & sky on scrub
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || ready !== map || mapMode === "Plot" || worldScope !== "global" || !activeGeoPlace) return;
+    const pmNum = activeGlobalSlot?.pm25 ?? exploreData?.current.pm25 ?? 28;
+    const pblM = activeGlobalSlot?.boundaryLayerM ?? exploreData?.current.boundaryLayerM ?? 450;
+    const wDir = activeGlobalSlot?.windDirDeg ?? exploreData?.current.windDirDeg ?? 295;
+    const atmo = buildGlobalAtmosphereGeoJson(
+      [activeGeoPlace.longitude, activeGeoPlace.latitude],
+      pmNum,
+      wDir,
+      pblM,
+      globalLandmarks
+    );
+    (map.getSource("global-plume-heat") as maplibregl.GeoJSONSource | undefined)?.setData(atmo.heat);
+    (map.getSource("global-plume-towers") as maplibregl.GeoJSONSource | undefined)?.setData(atmo.towers);
+    map.setLight(light(globalSimHour));
+    if (globalBadgeLabelRef.current) {
+      const startHr = exploreData ? String(exploreData.bestWindow.startHour).padStart(2, "0") : "—";
+      const endHr = exploreData ? String(exploreData.bestWindow.endHour).padStart(2, "0") : "—";
+      const hrLabel = String(globalSimHour).padStart(2, "0");
+      globalBadgeLabelRef.current.textContent = exploreData
+        ? `${activeGeoPlace.name} · ${hrLabel}:00 · ${Math.round(pmNum)} µg/m³ · Best ${startHr}:00–${endHr}:00`
+        : activeGeoPlace.name;
+    }
+    for (const item of landmarkChipRefs.current) {
+      item.el.textContent = `${item.lm.name} · ${Math.round(pmNum * item.lm.pmFactor)}`;
+    }
+  }, [
+    ready,
+    mapMode,
+    worldScope,
+    globalSimHour,
+    activeGlobalSlot,
+    activeGeoPlace?.name,
+    activeGeoPlace?.latitude,
+    activeGeoPlace?.longitude,
+    exploreData,
+    globalLandmarks,
   ]);
 
   // Sync blended 3D layers & atmospheric sky haze
@@ -871,7 +937,10 @@ export const DelhiMap: React.FC<Props> = ({
         showWindStreams ? "visible" : "none"
       );
     }
-    const pm = exploreData?.current.pm25 ?? 28;
+    const pm =
+      worldScope === "global"
+        ? activeGlobalSlot?.pm25 ?? exploreData?.current.pm25 ?? 28
+        : exploreData?.current.pm25 ?? 28;
     if (typeof (map as unknown as { setSky?: (sky: Record<string, unknown>) => void }).setSky === "function") {
       try {
         const horizon = day
@@ -904,6 +973,7 @@ export const DelhiMap: React.FC<Props> = ({
     showAirPlume,
     showWindStreams,
     exploreData?.current.pm25,
+    activeGlobalSlot?.pm25,
   ]);
 
   const resetCamera = () => {
@@ -1158,13 +1228,44 @@ export const DelhiMap: React.FC<Props> = ({
 
       {/* Bottom Morning Timeline Dock + Attribution */}
       <div className="map-hud-bottom">
-{mapMode!=='Plot'&&<span className="map-status-pill"><b style={{color:'#146C43'}}>Road route</b> · <b className="text-mint">Proxy beam</b> · Traffic (illustrative)</span>}
- <MorningChart hour={simHour} points={(live?liveData?.hourlyCurve.map(o=>({...o,value:o.pm25Ugm3})):reveal?.hourlyTimeline?.map(o=>({...o,value:o.valueUgm3})))?.filter(o=>!compare.links.some(l=>l.stationId===o.stationId&&l.simulatedOffline))??[]}/>
- <div className="scrub controls">
- <button type="button" onClick={togglePlay}>{playing?<Pause size={12}/>:<Play size={12}/>}{playing?'Pause':'Play Morning'}</button>
- <input aria-label="Morning time IST" type="range" min={360} max={840} value={minutes} onChange={e=>{play(false);setHour(+e.target.value/60)}}/>
- <b>{clock} IST</b>
- <button type="button" disabled={reducedMotion||mapMode==='Plot'} aria-pressed={tour} onClick={()=>orbit(!tour)}>Tour</button></div>
+        {worldScope === "global" && globalDaySlots.length > 0 ? (
+          <div className="scrub controls" role="group" aria-label="Global 24-hour 3D dispersion scrubber">
+            <button type="button" onClick={() => setGlobalPlaying((p) => !p)}>
+              {globalPlaying ? <Pause size={12} /> : <Play size={12} />}
+              {globalPlaying ? "Pause 24h" : "Play 24h Dispersion"}
+            </button>
+            <input
+              aria-label="Global 24h dispersion hour"
+              type="range"
+              min={0}
+              max={23}
+              value={globalSimHour}
+              onChange={(e) => {
+                setGlobalPlaying(false);
+                setGlobalSimHour(Number(e.target.value));
+              }}
+            />
+            <b className="mono">
+              {String(globalSimHour).padStart(2, "0")}:00 ·{" "}
+              {Math.round(activeGlobalSlot?.pm25 ?? exploreData?.current.pm25 ?? 0)} µg/m³ · PBL{" "}
+              {Math.round(activeGlobalSlot?.boundaryLayerM ?? exploreData?.current.boundaryLayerM ?? 450)}m
+            </b>
+            <button type="button" disabled={reducedMotion || mapMode === "Plot"} aria-pressed={tour} onClick={() => orbit(!tour)}>
+              {tour ? "Stop Orbit" : "360° Orbit"}
+            </button>
+          </div>
+        ) : (
+          <>
+            {mapMode!=='Plot'&&<span className="map-status-pill"><b style={{color:'#146C43'}}>Road route</b> · <b className="text-mint">Proxy beam</b> · Traffic (illustrative)</span>}
+            <MorningChart hour={simHour} points={(live?liveData?.hourlyCurve.map(o=>({...o,value:o.pm25Ugm3})):reveal?.hourlyTimeline?.map(o=>({...o,value:o.valueUgm3})))?.filter(o=>!compare.links.some(l=>l.stationId===o.stationId&&l.simulatedOffline))??[]}/>
+            <div className="scrub controls">
+              <button type="button" onClick={togglePlay}>{playing?<Pause size={12}/>:<Play size={12}/>}{playing?'Pause':'Play Morning'}</button>
+              <input aria-label="Morning time IST" type="range" min={360} max={840} value={minutes} onChange={e=>{play(false);setHour(+e.target.value/60)}}/>
+              <b>{clock} IST</b>
+              <button type="button" disabled={reducedMotion||mapMode==='Plot'} aria-pressed={tour} onClick={()=>orbit(!tour)}>Tour</button>
+            </div>
+          </>
+        )}
         <div className="timeline-dock" role="group" aria-label="Morning decision sequence">
           <div className="timeline-step">
             <span className="mono-time">{snapshot.modelInputCutoff.slice(11, 16)}</span>

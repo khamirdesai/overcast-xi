@@ -7,6 +7,7 @@ import {
   Bookmark,
   CalendarPlus,
   Cpu,
+  Flame,
   HeartPulse,
   Layers,
   MapPin,
@@ -523,6 +524,9 @@ export const ExploreView: React.FC<Props> = ({
             <span>SO₂: <b>{exploreData.current.so2 ?? "—"}</b> µg/m³</span>
             <span>CO: <b>{exploreData.current.co ?? "—"}</b> µg/m³</span>
             <span>Dust: <b>{exploreData.current.dust ?? "—"}</b> µg/m³</span>
+            <span>AOD 550nm: <b>{exploreData.current.aod550 ?? "—"}</b></span>
+            <span>CH₄: <b>{exploreData.current.methaneUgm3 ?? "—"}</b> µg/m³</span>
+            <span>Elev: <b>{exploreData.current.elevationM ?? "—"}</b> m</span>
             <span>Pressure: <b>{exploreData.current.pressureHpa ?? "—"}</b> hPa</span>
           </div>
         )}
@@ -614,6 +618,153 @@ export const ExploreView: React.FC<Props> = ({
         )}
       </section>
 
+      {/* Physiological 60-Min Lung Dose & Protection */}
+      {exploreData?.lungDose && (
+        <section className="panel-card explore-dose-card" aria-label="60-minute physiological lung dose">
+          <div className="explore-chart-hdr">
+            <div>
+              <span className="mono-tag">
+                PHYSIOLOGICAL INHALED DOSE (60 MIN) · VENTILATION {exploreData.lungDose.ventilationLMin} L/MIN
+              </span>
+              <h2>Inhaled PM2.5 Lung Load &amp; Protection</h2>
+              <p>{exploreData.lungDose.note}</p>
+            </div>
+            {exploreData.lungDose.berkeleyEarthCigEqDay != null && (
+              <div className="explore-hover-pill mono">
+                <strong>≈ {exploreData.lungDose.berkeleyEarthCigEqDay} cig/day eq</strong>
+                <span>Berkeley Earth 22 µg/m³ scale</span>
+              </div>
+            )}
+          </div>
+
+          <div className="dose-metrics-grid">
+            <div className="dose-tile dose-tile--warn">
+              <span>Worst Hour Dose</span>
+              <strong className="mono">{exploreData.lungDose.doseWorstHourUg ?? "—"} µg</strong>
+              <small>Unprotected peak hour</small>
+            </div>
+            <div className="dose-tile">
+              <span>Right Now</span>
+              <strong className="mono">{exploreData.lungDose.doseNowUg ?? "—"} µg</strong>
+              <small>Current ambient 60m load</small>
+            </div>
+            <div className="dose-tile dose-tile--good">
+              <span>Cleanest Window</span>
+              <strong className="mono">{exploreData.lungDose.doseBestWindowUg ?? "—"} µg</strong>
+              <small>
+                {exploreData.lungDose.microgramsSavedUg != null
+                  ? `Saves ${exploreData.lungDose.microgramsSavedUg} µg vs worst`
+                  : "Best 2h window"}
+              </small>
+            </div>
+            <div className="dose-tile">
+              <span>With N95 Respirator</span>
+              <strong className="mono">{exploreData.lungDose.n95ProtectedDoseUg ?? "—"} µg</strong>
+              <small>95% particle filtration</small>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Source Attribution + 72h Trend + NASA EONET Live Hazard Watch */}
+      {(exploreData?.sourceFingerprint || exploreData?.history72 || exploreData?.nasaHazards) && (
+        <section className="explore-science-grid" aria-label="Pollution source attribution and satellite watch">
+          <article className="panel-card explore-science-card">
+            <span className="mono-tag">
+              SOURCE ATTRIBUTION FINGERPRINT · FINE FRACTION {exploreData.sourceFingerprint?.fineFractionPct ?? "—"}%
+            </span>
+            <h2>{exploreData.sourceFingerprint?.primaryDiagnosis ?? "Atmospheric Source Breakdown"}</h2>
+            <p className="explore-advice">
+              {exploreData.sourceFingerprint?.explanation ??
+                "Combustion, crustal dust, and secondary photochemical aerosols scored from live ratios."}
+            </p>
+
+            {exploreData.sourceFingerprint?.breakdown && (
+              <div className="source-bars">
+                {exploreData.sourceFingerprint.breakdown.map((b) => (
+                  <div key={b.source} className="source-bar-item">
+                    <div className="source-bar-hdr">
+                      <strong>{b.source}</strong>
+                      <span className="mono">{b.sharePct}%</span>
+                    </div>
+                    <div className="ai-attn-track">
+                      <div className="ai-attn-fill" style={{ width: `${Math.min(100, b.sharePct)}%` }} />
+                    </div>
+                    <small>{b.evidence}</small>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {exploreData.history72 && exploreData.history72.points.length > 2 && (() => {
+              const pts = exploreData.history72.points;
+              const vals = pts.map((p) => p.pm25 ?? exploreData.history72?.avgPm25 ?? 15);
+              const hi = Math.max(15, ...vals);
+              const poly = vals
+                .map((v, idx) => {
+                  const x = Math.round((idx / Math.max(1, vals.length - 1)) * 420);
+                  const y = Math.round(58 - (v / hi) * 48);
+                  return `${x},${y}`;
+                })
+                .join(" ");
+              const anom = exploreData.history72.anomalyPct;
+              return (
+                <div className="history72-box">
+                  <div className="history72-hdr mono">
+                    <span>PAST 72H TREND · AVG {exploreData.history72.avgPm25 ?? "—"} µg/m³ (MIN {exploreData.history72.minPm25 ?? "—"} / MAX {exploreData.history72.maxPm25 ?? "—"})</span>
+                    {anom != null && (
+                      <b style={{ color: anom > 10 ? "#C2591A" : "#146C43" }}>
+                        {anom >= 0 ? `+${anom}%` : `${anom}%`} vs 72h avg
+                      </b>
+                    )}
+                  </div>
+                  <svg viewBox="0 0 420 66" className="history72-svg" role="img" aria-label="72 hour PM2.5 trend sparkline">
+                    <polyline fill="none" stroke="#146C43" strokeWidth="2.5" strokeLinejoin="round" points={poly} />
+                  </svg>
+                </div>
+              );
+            })()}
+          </article>
+
+          <article className="panel-card explore-science-card" aria-label="NASA EONET live hazard watch">
+            <span className="mono-tag">
+              <Flame size={12} style={{ verticalAlign: "middle", marginRight: 4 }} />
+              NASA EARTH OBSERVATORY (EONET) · LIVE SATELLITE HAZARD WATCH
+            </span>
+            <h2>Nearby Wildfires, Dust &amp; Smoke Plumes</h2>
+            <p className="explore-advice">
+              Cross-checking active NASA EONET open Earth-observing events (last 14 days) against {place.name}&apos;s wind corridor.
+            </p>
+            {exploreData.nasaHazards && exploreData.nasaHazards.length > 0 ? (
+              <ul className="nasa-hazard-list">
+                {exploreData.nasaHazards.map((h) => (
+                  <li key={h.id} className="nasa-hazard-item">
+                    <div>
+                      <strong>{h.title}</strong>
+                      <small className="mono">
+                        {h.category} · {Math.round(h.distanceKm)} km away · {h.dateIso.slice(0, 10)}
+                      </small>
+                    </div>
+                    {h.link && (
+                      <a href={h.link} target="_blank" rel="noreferrer" className="explore-chip">
+                        NASA EONET →
+                      </a>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="nasa-clear-box">
+                <strong className="mono">ALL CLEAR WITHIN REGIONAL CORRIDOR</strong>
+                <p>
+                  No active NASA EONET wildfires, severe dust storms, or volcanic smoke events detected near {place.name} in the past 14 days.
+                </p>
+              </div>
+            )}
+          </article>
+        </section>
+      )}
+
       {/* Live 6-Model ML + DL Forecasting Arena */}
       {ensemble && (
         <section className="panel-card explore-ai-card" aria-label="Live 6-model ML and Deep Learning ensemble">
@@ -627,7 +778,7 @@ export const ExploreView: React.FC<Props> = ({
                 6-Model ML &amp; Deep Learning Forecast Arena
               </h2>
               <p>
-                Every city runs all 6 estimators over its real 48-hour pollutant + boundary-layer sequence.
+                Every city runs all 6 estimators over its 48-hour forecast + 72-hour causal rolling backtest.
               </p>
             </div>
             <div className="explore-hover-pill mono">
@@ -645,10 +796,14 @@ export const ExploreView: React.FC<Props> = ({
               const widthPct = Math.max(8, ((m.q90 - m.q10) / maxBand) * 100);
               const pointPct = Math.min(96, Math.max(6, (m.predictedPm25 / maxBand) * 100));
               return (
-                <article key={m.modelId} className="ai-model-card">
+                <article key={m.modelId} className={`ai-model-card ${m.bestInCity ? "is-winner" : ""}`}>
                   <header>
                     <span className="ai-paradigm-badge mono">{paradigmLabel(m.paradigm)}</span>
-                    <span className="mono">{Math.round(m.weight * 100)}% wt · {m.latencyMs} ms</span>
+                    {m.bestInCity ? (
+                      <span className="ai-winner-badge mono">72h CITY WINNER ★</span>
+                    ) : (
+                      <span className="mono">{Math.round(m.weight * 100)}% wt · {m.latencyMs} ms</span>
+                    )}
                   </header>
                   <strong>{m.name}</strong>
                   <div className="ai-model-num mono">
@@ -662,6 +817,14 @@ export const ExploreView: React.FC<Props> = ({
                     />
                     <span className="ai-band-dot" style={{ left: `${pointPct}%` }} />
                   </div>
+                  {m.backtestMae != null && (
+                    <div className="ai-backtest-line mono">
+                      72h Backtest: MAE {m.backtestMae} · RMSE {m.backtestRmse ?? "—"}
+                      {m.skillVsPersistencePct != null
+                        ? ` (${m.skillVsPersistencePct >= 0 ? "+" : ""}${m.skillVsPersistencePct}% vs persistence)`
+                        : ""}
+                    </div>
+                  )}
                   <p>{m.summary}</p>
                 </article>
               );

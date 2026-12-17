@@ -138,7 +138,11 @@ export function interpolate(points:{hourIst:number,value:number|null}[],hour:num
  return left.value!+(right.value!-left.value!)*(hour-left.hourIst)/(right.hourIst-left.hourIst||1)
 }
 export function light(hour:number){
- const t=hour<=9?(hour-6)/3:Math.min(1,(hour-9)/4.5)
- const [a,b]=hour<=9?[[255,179,107],[203,213,225]]:[[203,213,225],[234,244,255]]
- return {anchor:'map' as const,position:[1.5,90+(hour-6)*12,Math.max(18,78-(hour-6)*8)] as [number,number,number],color:'#'+a.map((v,i)=>Math.round(v+(b[i]-v)*t).toString(16).padStart(2,'0')).join(''),intensity:.48}
+ const h=((hour%24)+24)%24
+ const t=h<6?0:h<=9?(h-6)/3:h<=17?1:h<=21?Math.max(0,1-(h-17)/4):0
+ const [a,b]=h<=9?[[148,163,184],[255,196,132]]:[[203,213,225],[234,244,255]]
+ const hex=a.map((v,i)=>Math.max(0,Math.min(255,Math.round(v+(b[i]-v)*t))).toString(16).padStart(2,'0')).join('')
+ const alt=Math.max(18,Math.min(82,78-Math.abs(h-12)*4))
+ const azi=(90+(h-6)*15+360)%360
+ return {anchor:'map' as const,position:[1.5,azi,alt] as [number,number,number],color:'#'+hex,intensity:.48}
 }

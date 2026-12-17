@@ -54,11 +54,12 @@ interface SpeechRecognitionLike {
 }
 
 const QUICK_PROMPTS = [
+  "Why This Pollution?",
+  "Lung Dose & 72h Winner",
   "Fly 3D: Marine Drive",
   "Explain 6 ML & DL Models",
   "Compare Mumbai vs Sydney",
   "Hindi Brief + AWS SNS",
-  "Wazirpur Outage Check",
 ];
 
 function detectActivity(q: string): ActivityProfileId | null {
@@ -232,6 +233,62 @@ export const JevCopilot: React.FC<Props> = ({
         );
         customAudioB64 = res.voice?.audioBase64 ?? "";
         reply = res.spokenBrief;
+      }
+
+      // 2b. Source Attribution & Satellite AOD
+      if (!reply && /why|source|cause|aod|dust|traffic|fingerprint|pollution|smoke/.test(q)) {
+        const sf = exploreData?.sourceFingerprint;
+        if (sf && exploreData) {
+          tools.push("✓ source_fingerprint", "✓ cams_satellite_aod");
+          const top = sf.breakdown[0];
+          const second = sf.breakdown[1];
+          reply = `${exploreData.place.name}: ${sf.primaryDiagnosis}. Top driver is ${top?.source ?? "combustion"} (${top?.sharePct ?? "—"}%), followed by ${second?.source ?? "regional dust"} (${second?.sharePct ?? "—"}%). Fine fraction PM2.5/PM10 is ${sf.fineFractionPct ?? "—"}%, satellite AOD is ${exploreData.current.aod550 ?? "—"}, CH4 is ${exploreData.current.methaneUgm3 ?? "—"} µg/m³, at ${exploreData.current.elevationM ?? "—"} m elevation.`;
+        } else {
+          reply = "Pick or search any city on Explore to compute its satellite AOD & pollution source fingerprint.";
+        }
+      }
+
+      // 2c. Physiological 60-Min Lung Dose & Protection (optionally + 72h Winner / NASA EONET)
+      if (!reply && /lung|dose|breath|mask|n95|cigarette|inhale|microgram/.test(q)) {
+        const ld = exploreData?.lungDose;
+        if (ld && exploreData) {
+          tools.push("✓ lung_dose_calc");
+          let extra = "";
+          if (/72h|winner|backtest|nasa/.test(q)) {
+            tools.push("✓ live_72h_backtest", "✓ nasa_eonet");
+            const winner = exploreData.aiEnsemble?.models.find((m) => m.bestInCity) ?? exploreData.aiEnsemble?.models[0];
+            const hz = exploreData.nasaHazards ?? [];
+            const hzText = hz.length > 0 ? `${hz.length} NASA EONET hazard(s) nearby (${hz[0].title}).` : "0 nearby NASA EONET hazards.";
+            if (winner) {
+              extra = ` 72h city winner is ${winner.name} (MAE ${winner.backtestMae ?? "—"} µg/m³, ${winner.skillVsPersistencePct != null ? `${winner.skillVsPersistencePct >= 0 ? "+" : ""}${winner.skillVsPersistencePct}% vs persistence` : ""}); ${hzText}`;
+            }
+          }
+          reply = `For ${exploreData.activityLabel} in ${exploreData.place.name} (${ld.ventilationLMin} L/min ventilation), 60 min outdoors inhales ${ld.doseNowUg ?? "—"} µg right now vs ${ld.doseBestWindowUg ?? "—"} µg during your cleanest window (${ld.microgramsSavedUg ?? 0} µg saved vs worst hour ${ld.doseWorstHourUg ?? "—"} µg). An N95 respirator drops that load to ${ld.n95ProtectedDoseUg ?? "—"} µg (Berkeley Earth ≈ ${ld.berkeleyEarthCigEqDay ?? "—"} cig/day).${extra}`;
+        } else {
+          reply = "Select an activity and city on Explore first to compute your 60-minute lung dose.";
+        }
+      }
+
+      // 2d. 72h Out-of-Sample Winner + NASA EONET Live Hazards
+      if (!reply && /nasa|fire|wildfire|hazard|backtest|winner|mae|history|72h/.test(q)) {
+        if (exploreData) {
+          tools.push("✓ live_72h_backtest", "✓ nasa_eonet");
+          const winner = exploreData.aiEnsemble?.models.find((m) => m.bestInCity) ?? exploreData.aiEnsemble?.models[0];
+          const hz = exploreData.nasaHazards ?? [];
+          const hzText =
+            hz.length > 0
+              ? `NASA EONET detects ${hz.length} active event(s) near ${exploreData.place.name}, closest: ${hz[0].title} (${Math.round(hz[0].distanceKm)} km).`
+              : `NASA EONET reports 0 active wildfire, dust, or volcanic events near ${exploreData.place.name} in the last 14 days.`;
+          const btText = winner
+            ? `72h causal city winner is ${winner.name} (MAE ${winner.backtestMae ?? "—"} µg/m³, RMSE ${winner.backtestRmse ?? "—"}, ${winner.skillVsPersistencePct != null ? `${winner.skillVsPersistencePct >= 0 ? "+" : ""}${winner.skillVsPersistencePct}% vs persistence` : ""}).`
+            : "";
+          const h72Text = exploreData.history72
+            ? `Past 72h avg was ${exploreData.history72.avgPm25 ?? "—"} µg/m³.`
+            : "";
+          reply = `${btText} ${h72Text} ${hzText}`.trim();
+        } else {
+          reply = "Open any city on Explore to inspect its 72-hour rolling backtest winner and NASA EONET hazard feed.";
+        }
       }
 
       // 3. Explain live 6 ML & DL models + TFT attention

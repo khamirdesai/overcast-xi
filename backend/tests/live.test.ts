@@ -167,13 +167,38 @@ describe("Overcast XI LiveProxyLambda (/api/live & /api/route)", () => {
           { status: 200 }
         );
       }
-      if (url.includes("air-quality-api.open-meteo.com")) {
-        const times = Array.from({ length: 48 }, (_, h) =>
-          `2026-12-${h < 24 ? "17" : "18"}T${String(h % 24).padStart(2, "0")}:00`
+      if (url.includes("eonet.gsfc.nasa.gov")) {
+        return new Response(
+          JSON.stringify({
+            events: [
+              {
+                id: "EONET_FAR",
+                title: "Distant Wildfire Alaska",
+                link: "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_FAR",
+                categories: [{ id: "wildfires", title: "Wildfires" }],
+                geometry: [{ date: "2026-12-17T00:00:00Z", coordinates: [-150.0, 64.0] }],
+              },
+              {
+                id: "EONET_NEAR",
+                title: "NSW Bushfire Smoke Plume",
+                link: "https://eonet.gsfc.nasa.gov/api/v3/events/EONET_NEAR",
+                categories: [{ id: "wildfires", title: "Wildfires" }],
+                geometry: [{ date: "2026-12-17T02:00:00Z", coordinates: [150.2, -33.7] }],
+              },
+            ],
+          }),
+          { status: 200 }
         );
+      }
+      if (url.includes("air-quality-api.open-meteo.com")) {
+        const times = Array.from({ length: 120 }, (_, h) => {
+          const day = 14 + Math.floor(h / 24);
+          return `2026-12-${String(day).padStart(2, "0")}T${String(h % 24).padStart(2, "0")}:00`;
+        });
         const pm25 = times.map((_, h) => {
           const hr = h % 24;
-          return hr >= 13 && hr <= 14 ? 8.0 : hr === 8 ? 40.0 : 22.0;
+          const wave = Math.sin(h / 3) * 3.5;
+          return Number((hr >= 13 && hr <= 14 ? 8.0 : hr === 8 ? 40.0 : 22.0 + wave).toFixed(1));
         });
         return new Response(
           JSON.stringify({
@@ -186,6 +211,8 @@ describe("Overcast XI LiveProxyLambda (/api/live & /api/route)", () => {
               sulphur_dioxide: 8.2,
               carbon_monoxide: 410,
               dust: 4.0,
+              aerosol_optical_depth: 0.24,
+              methane: 1580,
               us_aqi: 62,
               european_aqi: 34,
               uv_index: 4.5,
@@ -193,10 +220,11 @@ describe("Overcast XI LiveProxyLambda (/api/live & /api/route)", () => {
             hourly: {
               time: times,
               pm2_5: pm25,
-              pm10: pm25,
+              pm10: pm25.map((v) => v + 6),
               nitrogen_dioxide: times.map(() => 20.0),
               ozone: times.map(() => 58.0),
               dust: times.map(() => 4.0),
+              aerosol_optical_depth: times.map(() => 0.24),
               us_aqi: pm25,
               uv_index: times.map(() => 3),
             },
@@ -206,6 +234,7 @@ describe("Overcast XI LiveProxyLambda (/api/live & /api/route)", () => {
       }
       return new Response(
         JSON.stringify({
+          elevation: 42,
           current: {
             temperature_2m: 23.5,
             apparent_temperature: 23.0,
@@ -216,13 +245,13 @@ describe("Overcast XI LiveProxyLambda (/api/live & /api/route)", () => {
             surface_pressure: 1014,
           },
           hourly: {
-            temperature_2m: Array(48).fill(23.0),
-            relative_humidity_2m: Array(48).fill(58),
-            wind_speed_10m: Array(48).fill(16.0),
-            wind_direction_10m: Array(48).fill(120),
-            boundary_layer_height: Array(48).fill(720),
-            precipitation_probability: Array(48).fill(10),
-            visibility: Array(48).fill(12000),
+            temperature_2m: Array(120).fill(23.0),
+            relative_humidity_2m: Array(120).fill(58),
+            wind_speed_10m: Array(120).fill(16.0),
+            wind_direction_10m: Array(120).fill(120),
+            boundary_layer_height: Array(120).fill(720),
+            precipitation_probability: Array(120).fill(10),
+            visibility: Array(120).fill(12000),
           },
         }),
         { status: 200 }
@@ -257,10 +286,25 @@ describe("Overcast XI LiveProxyLambda (/api/live & /api/route)", () => {
     expect(exp.hourly48).toHaveLength(48);
     expect(exp.current.no2).toBe(21.5);
     expect(exp.current.o3).toBe(64.0);
+    expect(exp.current.aod550).toBe(0.24);
+    expect(exp.current.elevationM).toBe(42);
     expect(exp.current.boundaryLayerM).toBe(720);
     expect(exp.current.inversionState).toBe("ACTIVE_VENTILATION");
+    expect(exp.history72).toBeDefined();
+    expect(exp.history72.points.length).toBeGreaterThanOrEqual(20);
+    expect(exp.sourceFingerprint).toBeDefined();
+    const shareSum = exp.sourceFingerprint.breakdown.reduce(
+      (a: number, b: { sharePct: number }) => a + b.sharePct,
+      0
+    );
+    expect(shareSum).toBe(100);
+    expect(exp.lungDose.doseBestWindowUg).toBeLessThan(exp.lungDose.doseWorstHourUg);
+    expect(exp.lungDose.microgramsSavedUg).toBeGreaterThan(0);
+    expect(exp.nasaHazards).toHaveLength(2);
+    expect(exp.nasaHazards[0].id).toBe("EONET_NEAR");
     expect(exp.aiEnsemble).toBeDefined();
     expect(exp.aiEnsemble.models).toHaveLength(6);
+    expect(exp.aiEnsemble.models.filter((m: { bestInCity?: boolean }) => m.bestInCity)).toHaveLength(1);
     expect(exp.aiEnsemble.models.map((m: { paradigm: string }) => m.paradigm)).toEqual([
       "ML_GBDT",
       "DL_LSTM_CNN",
@@ -271,6 +315,8 @@ describe("Overcast XI LiveProxyLambda (/api/live & /api/route)", () => {
     ]);
     for (const m of exp.aiEnsemble.models) {
       expect(m.predictedPm25).toBeGreaterThan(0);
+      expect(m.backtestMae).toBeGreaterThanOrEqual(0);
+      expect(m.backtestRmse).toBeGreaterThanOrEqual(0);
       expect(m.q10).toBeLessThanOrEqual(m.predictedPm25);
       expect(m.q90).toBeGreaterThanOrEqual(m.predictedPm25);
     }

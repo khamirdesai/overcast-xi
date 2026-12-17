@@ -1940,8 +1940,55 @@ em {color:var(--green)}
 .ai-model-card {
   background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 13px; display: grid; gap: 7px;
 }
-.ai-model-card header { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 10.5px; color: var(--sub); }
+.ai-model-card.is-winner { border-color: #146C43; background: #F2FAF6; box-shadow: 0 6px 18px rgba(20, 108, 67, 0.08); }
+.ai-model-card header { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 10.5px; color: var(--sub); flex-wrap: wrap; }
 .ai-paradigm-badge { background: var(--green-soft); color: var(--green); padding: 2px 7px; border-radius: 10px; font-weight: 700; }
+.ai-winner-badge { background: #146C43; color: #FFFFFF; padding: 2px 8px; border-radius: 10px; font-weight: 700; font-size: 10px; }
+.ai-backtest-line { font-size: 10.5px; color: #146C43; background: #EAF5EE; border-radius: 8px; padding: 4px 8px; font-weight: 600; }
+
+/* Lung Dose, Source Fingerprint & NASA EONET Watch */
+.explore-dose-card { padding: 20px; display: grid; gap: 14px; }
+.dose-metrics-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.dose-tile {
+  background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 13px; display: grid; gap: 4px;
+}
+.dose-tile span { font: 600 11px var(--font-mono); color: var(--sub); }
+.dose-tile strong { font-size: 21px; color: var(--ink); }
+.dose-tile small { font-size: 11.5px; color: var(--sub); }
+.dose-tile--warn { background: #FDF4EE; border-color: #EDC5AB; }
+.dose-tile--warn strong { color: #C2591A; }
+.dose-tile--good { background: #F1FAF4; border-color: #A7D7BA; }
+.dose-tile--good strong { color: #146C43; }
+
+.explore-science-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+.explore-science-card { padding: 20px; display: grid; gap: 12px; align-content: start; }
+.explore-science-card h2 { font: 400 26px/1.15 var(--font-display); color: var(--ink); margin: 0; }
+.source-bars { display: grid; gap: 10px; }
+.source-bar-item { display: grid; gap: 4px; }
+.source-bar-item small { font-size: 11.5px; color: var(--sub); }
+.source-bar-hdr { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--ink); }
+.history72-box { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+.history72-hdr { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 11px; color: var(--sub); }
+.history72-svg { width: 100%; height: 64px; display: block; }
+.nasa-hazard-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 9px; }
+.nasa-hazard-item {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: #FDF6F0; border: 1px solid #EDC5AB; border-radius: 12px; padding: 10px 12px;
+}
+.nasa-hazard-item strong { display: block; font-size: 13px; color: var(--ink); }
+.nasa-hazard-item small { font-size: 11px; color: #973F0C; }
+.nasa-clear-box {
+  background: #F1FAF4; border: 1px solid #B5D7C4; border-radius: 12px; padding: 12px 14px; display: grid; gap: 5px;
+}
+.nasa-clear-box strong { font-size: 11.5px; color: #146C43; }
+.nasa-clear-box p { margin: 0; font-size: 12.5px; color: var(--sub); line-height: 1.45; }
+@media (max-width: 960px) {
+  .explore-science-grid { grid-template-columns: minmax(0, 1fr); }
+  .dose-metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .dose-metrics-grid { grid-template-columns: minmax(0, 1fr); }
+}
 .ai-model-card strong { font-size: 14px; color: var(--ink); }
 .ai-model-card p { margin: 0; font-size: 11.5px; color: var(--sub); line-height: 1.4; }
 .ai-model-num { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
