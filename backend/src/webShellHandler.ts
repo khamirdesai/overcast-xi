@@ -43,8 +43,11 @@ function cacheAsset(key: string, value: CachedAsset): void {
 }
 
 async function fetchFromS3(key: string): Promise<CachedAsset | null> {
-  const existing = assetCache.get(key);
-  if (existing) return existing;
+  const isImmutable = key.startsWith("assets/");
+  if (isImmutable) {
+    const existing = assetCache.get(key);
+    if (existing) return existing;
+  }
 
   try {
     const resp = await s3Client.send(
@@ -62,7 +65,7 @@ async function fetchFromS3(key: string): Promise<CachedAsset | null> {
       : "no-cache";
     const gzippedBytes = COMPRESSIBLE_EXTS.has(ext) ? gzipSync(rawBytes) : undefined;
     const entry: CachedAsset = { rawBytes, gzippedBytes, contentType, cacheControl };
-    cacheAsset(key, entry);
+    if (isImmutable) cacheAsset(key, entry);
     return entry;
   } catch (err) {
     const code = (err as { name?: string; $metadata?: { httpStatusCode?: number } })?.name;

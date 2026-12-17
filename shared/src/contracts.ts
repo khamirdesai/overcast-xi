@@ -662,6 +662,19 @@ export const AgentRunRequestSchema = z.object({
       windKmh: z.number().nullable().optional(),
     })
     .optional(),
+  globalContext: z
+    .object({
+      cityName: z.string().min(1).max(120),
+      country: z.string().max(80).optional(),
+      activityLabel: z.string().min(1).max(80),
+      currentPm25: z.number().nullable().optional(),
+      bestWindowStart: z.number().int().min(0).max(23),
+      bestWindowEnd: z.number().int().min(0).max(24),
+      bestWindowAvgPm25: z.number().nullable().optional(),
+      exposureReductionPct: z.number().int().min(0).max(100).optional(),
+      headline: z.string().min(1).max(240),
+    })
+    .optional(),
 });
 export type AgentRunRequest = z.infer<typeof AgentRunRequestSchema>;
 

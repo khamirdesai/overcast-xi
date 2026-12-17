@@ -25,15 +25,15 @@ export function traffic(time:number):GeoJSON.FeatureCollection{
  })))}
 }
 export const empty:GeoJSON.FeatureCollection={type:'FeatureCollection',features:[]}
-export function windParticles(time:number,windDirDeg=295):GeoJSON.FeatureCollection{
+export function windParticles(time:number,windDirDeg=295,center:[number,number]=[77.149,28.698]):GeoJSON.FeatureCollection{
  const rad=((windDirDeg+180)*Math.PI)/180
  const dx=Math.sin(rad)*.095, dy=Math.cos(rad)*.085
  return {
   type:'FeatureCollection',
   features:Array.from({length:24},(_,i)=>{
    const col=i%6, row=Math.floor(i/6)
-   const baseLon=77.116+col*0.017+(row%2)*0.006
-   const baseLat=28.672+row*0.016
+   const baseLon=(center[0]-0.033)+col*0.017+(row%2)*0.006
+   const baseLat=(center[1]-0.026)+row*0.016
    const prog=((time/6500)+i*0.13)%1
    return {
     type:'Feature' as const,

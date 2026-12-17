@@ -92,8 +92,32 @@ export interface EvaluationBundle {
   operationalMaskSummary: Record<string, unknown>;
 }
 
+const MAX_INFLIGHT = 3;
+let inFlight = 0;
+const waitQueue: Array<() => void> = [];
+
+async function queuedFetch(url: string, init?: RequestInit): Promise<Response> {
+  if (inFlight >= MAX_INFLIGHT) {
+    await new Promise<void>((resolve) => waitQueue.push(resolve));
+  }
+  inFlight += 1;
+  try {
+    const delays = [350, 800];
+    let resp = await fetch(url, init);
+    for (let attempt = 0; attempt < delays.length && (resp.status === 503 || resp.status === 429); attempt += 1) {
+      await new Promise<void>((r) => setTimeout(r, delays[attempt]));
+      resp = await fetch(url, init);
+    }
+    return resp;
+  } finally {
+    inFlight -= 1;
+    const next = waitQueue.shift();
+    if (next) next();
+  }
+}
+
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const resp = await fetch(url, init);
+  const resp = await queuedFetch(url, init);
   if (!resp.ok) {
     const text = await resp.text();
     throw new Error(`HTTP ${resp.status}: ${text}`);
@@ -110,7 +134,7 @@ export function fetchSnapshot(snapshotId: string): Promise<Snapshot> {
 }
 
 export async function postCompare(req: CompareRequest): Promise<CompareResultWithMeta> {
-  const resp = await fetch(`${API_BASE}/compare`, {
+  const resp = await queuedFetch(`${API_BASE}/compare`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(req),

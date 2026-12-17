@@ -118,7 +118,11 @@ export const VoiceAgentStudio: React.FC<Props> = ({
   reducedMotion,
   onJump3D,
 }) => {
-  const [prompt, setPrompt] = useState<string>(PRESET_MISSIONS[0].prompt);
+  const [prompt, setPrompt] = useState<string>(() =>
+    exploreData
+      ? `Find the cleanest ${exploreData.activityLabel} slot for ${exploreData.place.name}, check open-source models, and brief by voice.`
+      : PRESET_MISSIONS[0].prompt
+  );
   const [voiceId, setVoiceId] = useState<VoiceId>("Arjun");
   const [language, setLanguage] = useState<VoiceLanguage>("en-IN");
   const [snsEmail, setSnsEmail] = useState<string>("");
@@ -229,6 +233,20 @@ export const VoiceAgentStudio: React.FC<Props> = ({
               windKmh: planner.liveData?.weather.windSpeedKmh ?? null,
             }
           : undefined,
+        globalContext:
+          exploreData && !opts?.outage && !opts?.tie
+            ? {
+                cityName: exploreData.place.name,
+                country: exploreData.place.country,
+                activityLabel: exploreData.activityLabel,
+                currentPm25: exploreData.current.pm25,
+                bestWindowStart: exploreData.bestWindow.startHour,
+                bestWindowEnd: exploreData.bestWindow.endHour,
+                bestWindowAvgPm25: exploreData.bestWindow.avgPm25,
+                exposureReductionPct: exploreData.bestWindow.exposureReductionPct,
+                headline: exploreData.bestWindow.headline,
+              }
+            : undefined,
       });
       window.clearInterval(ticker);
       setActiveAnimStep(3);
@@ -247,12 +265,30 @@ export const VoiceAgentStudio: React.FC<Props> = ({
   useEffect(() => {
     if (bootRanRef.current) return;
     bootRanRef.current = true;
-    void executeMission(PRESET_MISSIONS[0].prompt, { mode: "replay", autoPlay: false });
+    const initialPrompt = exploreData
+      ? `Find the cleanest ${exploreData.activityLabel} slot for ${exploreData.place.name}, check open-source models, and brief by voice.`
+      : PRESET_MISSIONS[0].prompt;
+    void executeMission(initialPrompt, { mode: "replay", autoPlay: false });
     return () => {
       stopVoicePlayback();
       recogRef.current?.stop();
     };
   }, []);
+
+  const lastSyncedCityRef = useRef<string | undefined>(exploreData?.place.name);
+  useEffect(() => {
+    if (!exploreData) return;
+    const keyName = `${exploreData.place.name}:${exploreData.activity}`;
+    if (lastSyncedCityRef.current === keyName) return;
+    lastSyncedCityRef.current = keyName;
+    const nextPrompt = `Find the cleanest ${exploreData.activityLabel} slot for ${exploreData.place.name}, check open-source models, and brief by voice.`;
+    setPrompt((prev) =>
+      prev === PRESET_MISSIONS[0].prompt || prev.startsWith("Find the cleanest ") ? nextPrompt : prev
+    );
+    if (!running) {
+      void executeMission(nextPrompt, { mode: planner.dataMode, autoPlay: false });
+    }
+  }, [exploreData?.place.name, exploreData?.activity]);
 
   function toggleMic() {
     if (listening) {
@@ -445,28 +481,38 @@ export const VoiceAgentStudio: React.FC<Props> = ({
         </div>
 
         <div className="agent-presets">
-          {PRESET_MISSIONS.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              className="agent-preset-chip"
-              disabled={running}
-              onClick={() => {
-                setPrompt(p.prompt);
-                const m = p.id === "live" ? "live" : "replay";
-                planner.setMode(m);
-                void executeMission(p.prompt, {
-                  mode: m,
-                  outage: p.outage,
-                  tie: p.tie,
-                  autoPlay: true,
-                });
-              }}
-            >
-              <Play size={11} />
-              <span>{p.label}</span>
-            </button>
-          ))}
+          {PRESET_MISSIONS.map((p, idx) => {
+            const chipLabel =
+              idx === 0 && exploreData
+                ? `Brief ${exploreData.place.name} (${exploreData.activityLabel}) & Call`
+                : p.label;
+            const chipPrompt =
+              idx === 0 && exploreData
+                ? `Find the cleanest ${exploreData.activityLabel} slot for ${exploreData.place.name}, check open-source models, and brief by voice.`
+                : p.prompt;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                className="agent-preset-chip"
+                disabled={running}
+                onClick={() => {
+                  setPrompt(chipPrompt);
+                  const m = p.id === "live" ? "live" : "replay";
+                  planner.setMode(m);
+                  void executeMission(chipPrompt, {
+                    mode: m,
+                    outage: p.outage,
+                    tie: p.tie,
+                    autoPlay: true,
+                  });
+                }}
+              >
+                <Play size={11} />
+                <span>{chipLabel}</span>
+              </button>
+            );
+          })}
         </div>
         {errText && <div role="alert" style={{ padding: "8px 12px", borderRadius: 10 }}>{errText}</div>}
       </section>
@@ -628,7 +674,13 @@ export const VoiceAgentStudio: React.FC<Props> = ({
           <header>
             <span>09:00</span>
             <i />
-            <span>{mission?.voice?.source === "AWS_POLLY_GENERATIVE" ? "POLLY GEN" : "5G · AWS"}</span>
+            <span>
+              {mission?.voice?.source === "AWS_POLLY_GENERATIVE"
+                ? "POLLY GEN"
+                : mission?.voice?.source === "AWS_POLLY_NEURAL"
+                ? "POLLY NEURAL"
+                : "5G · AWS"}
+            </span>
           </header>
 
           <div className="phone-call-banner">

@@ -385,6 +385,7 @@ export async function handleAgentEvent(
     const promptLower = req.prompt.toLowerCase();
     const simOutage = req.simulateOutage || /outage|offline|wazirpur down/.test(promptLower);
     const traceTie = req.traceTie || /tie|ashok|shared/.test(promptLower);
+    const globalCtx = !simOutage && !traceTie ? req.globalContext : undefined;
 
     const cmp = evaluateComparison(
       snapshot,
@@ -418,14 +419,24 @@ export async function handleAgentEvent(
       durationMs: Math.max(1, Date.now() - t1),
       summary: simOutage
         ? "Detected Wazirpur (site_1434) offline; disabled linked Pitampura & Ashok Vihar slots and sealed future readings."
+        : globalCtx
+        ? `Ingested live global CAMS forecast for ${globalCtx.cityName}${globalCtx.country ? `, ${globalCtx.country}` : ""} (${globalCtx.activityLabel}) alongside ${activeObs.length} NW Delhi CPCB calibration anchors.`
         : `Ingested ${activeObs.length} causal NW Delhi readings up to 08:00 IST (${cmp.uniqueStationHours.length} unique station-hours after dedupe).`,
-      metrics: [
-        `Cutoff: <= ${snapshot.modelInputCutoff.slice(11, 16)} IST`,
-        `Wazirpur: ${simOutage ? "OFFLINE" : `${wazirObs?.valueUgm3 ?? "—"} µg/m³`}`,
-        `Rohini: ${rohiniObs?.valueUgm3 ?? "—"} µg/m³`,
-      ],
+      metrics: globalCtx
+        ? [
+            `City: ${globalCtx.cityName}`,
+            `Current PM2.5: ${globalCtx.currentPm25 != null ? `${globalCtx.currentPm25} µg/m³` : "—"}`,
+            `Best: ${String(globalCtx.bestWindowStart).padStart(2, "0")}:00–${String(globalCtx.bestWindowEnd).padStart(2, "0")}:00`,
+          ]
+        : [
+            `Cutoff: <= ${snapshot.modelInputCutoff.slice(11, 16)} IST`,
+            `Wazirpur: ${simOutage ? "OFFLINE" : `${wazirObs?.valueUgm3 ?? "—"} µg/m³`}`,
+            `Rohini: ${rohiniObs?.valueUgm3 ?? "—"} µg/m³`,
+          ],
       phoneAction: simOutage
         ? "Flagged Wazirpur link down & blocked unsafe grounds"
+        : globalCtx
+        ? `Synced ${globalCtx.cityName} live telemetry to squad phone`
         : "Verified 60-min causal feed on squad terminal",
     });
 
@@ -434,16 +445,22 @@ export async function handleAgentEvent(
     const isLiveMode = req.mode === "LIVE_MODELLED" && !simOutage && !traceTie;
     const dec = evalSummary.decemberHoldout ?? {};
 
-    const recVenueId = isLiveMode
+    const recVenueId = globalCtx
+      ? globalCtx.cityName
+      : isLiveMode
       ? req.liveSummary?.bestVenueId ?? cmp.action.venueId
       : cmp.action.venueId;
-    const recSlotHour = isLiveMode
+    const recSlotHour = globalCtx
+      ? globalCtx.bestWindowStart
+      : isLiveMode
       ? req.liveSummary?.bestHour ?? cmp.action.slotHour
       : cmp.action.slotHour;
     const recOpt = cmp.options.find(
       (o) => o.venueId === recVenueId && o.slotHour === recSlotHour
     );
-    const liveOrReplayPm = isLiveMode
+    const liveOrReplayPm = globalCtx
+      ? globalCtx.bestWindowAvgPm25 ?? globalCtx.currentPm25 ?? null
+      : isLiveMode
       ? req.liveSummary?.pm25Ugm3 ?? recOpt?.pointEstimate ?? null
       : recOpt?.pointEstimate ?? null;
 
@@ -462,6 +479,8 @@ export async function handleAgentEvent(
         harmfulSwitches: typeof calMetrics.harmfulSwitches === "number" ? calMetrics.harmfulSwitches : 0,
         verdict: simOutage
           ? "Hold · Wazirpur down"
+          : globalCtx
+          ? `Best ${String(globalCtx.bestWindowStart).padStart(2, "0")}:00–${String(globalCtx.bestWindowEnd).padStart(2, "0")}:00`
           : cmp.recommendationState === "SWITCH_RECOMMENDED"
           ? `Switch -> ${recSlotHour}:00`
           : `Keep ${venueLabel(req.incumbentGround).split(" ")[0]} @ ${req.incumbentHour}:00`,
@@ -499,7 +518,9 @@ export async function handleAgentEvent(
       },
     ];
 
-    const finalHeadline = isLiveMode
+    const finalHeadline = globalCtx
+      ? `${globalCtx.cityName} · ${globalCtx.activityLabel} · ${String(globalCtx.bestWindowStart).padStart(2, "0")}:00–${String(globalCtx.bestWindowEnd).padStart(2, "0")}:00`
+      : isLiveMode
       ? `${recSlotHour}:00 IST · ${venueLabel(recVenueId)}`
       : cmp.headline;
 
@@ -527,22 +548,33 @@ export async function handleAgentEvent(
       decisionRecordId = `dec_${randomUUID().slice(0, 10)}`;
     }
 
-    const spokenBrief =
-      req.language === "hi-IN"
-        ? simOutage
-          ? "ओवरकास्ट इलेवन अलर्ट। वज़ीरपुर मॉनिटर ऑफ़लाइन है, इसलिए पीतमपुरा और अशोक विहार स्लॉट सुरक्षित रूप से रोके गए हैं। कृपया रोहिणी सेक्टर 14 जांचें।"
-          : `ओवरकास्ट इलेवन कप्तान अपडेट। ${venueLabel(recVenueId).split(",")[0]} में ${recSlotHour} बजे अभ्यास की अनुशंसा है। ${liveOrReplayPm != null ? `अनुमानित पीएम 2.5 स्तर ${Math.round(liveOrReplayPm)} माइक्रोग्राम प्रति घन मीटर है।` : ""} शून्य हानिकारक स्विच सुरक्षा द्वार सक्रिय है।`
-        : simOutage
-        ? `Captain alert from Overcast Eleven. Wazirpur monitor site 1434 is offline, removing support for Pitampura and Ashok Vihar. Hold practice dispatch until restored or check Rohini Sector 14.`
-        : `Captain update from Overcast Eleven using ${isLiveMode ? "live CAMS dispersion" : "09:00 causal CPCB replay"}. Recommended call: ${finalHeadline}. ${liveOrReplayPm != null ? `Estimated PM2.5 is ${Math.round(liveOrReplayPm)} micrograms per cubic meter.` : ""} Our conformal safety gate keeps harmful switches at zero. Ready for squad RSVP.`;
+    const spokenBrief = globalCtx
+      ? req.language === "hi-IN"
+        ? `ओवरकास्ट अपडेट। ${globalCtx.cityName} में ${globalCtx.activityLabel} के लिए सबसे स्वच्छ समय ${globalCtx.bestWindowStart} बजे से ${globalCtx.bestWindowEnd} बजे तक है। ${liveOrReplayPm != null ? `औसत पीएम 2.5 स्तर लगभग ${Math.round(liveOrReplayPm)} माइक्रोग्राम प्रति घन मीटर है।` : ""} ${globalCtx.exposureReductionPct ? `यह व्यस्त घंटे की तुलना में लगभग ${globalCtx.exposureReductionPct} प्रतिशत कम प्रदूषण है।` : ""}`.trim()
+        : `Overcast live brief for ${globalCtx.cityName}. For ${globalCtx.activityLabel}, the cleanest window is ${String(globalCtx.bestWindowStart).padStart(2, "0")}:00 to ${String(globalCtx.bestWindowEnd).padStart(2, "0")}:00.${liveOrReplayPm != null ? ` Average PM2.5 is around ${Math.round(liveOrReplayPm)} micrograms per cubic meter.` : ""}${globalCtx.exposureReductionPct ? ` That cuts PM2.5 exposure by about ${globalCtx.exposureReductionPct} percent compared to the peak hour.` : ""}`
+      : req.language === "hi-IN"
+      ? simOutage
+        ? "ओवरकास्ट इलेवन अलर्ट। वज़ीरपुर मॉनिटर ऑफ़लाइन है, इसलिए पीतमपुरा और अशोक विहार स्लॉट सुरक्षित रूप से रोके गए हैं। कृपया रोहिणी सेक्टर 14 जांचें।"
+        : `ओवरकास्ट इलेवन कप्तान अपडेट। ${venueLabel(recVenueId).split(",")[0]} में ${recSlotHour} बजे अभ्यास की अनुशंसा है। ${liveOrReplayPm != null ? `अनुमानित पीएम 2.5 स्तर ${Math.round(liveOrReplayPm)} माइक्रोग्राम प्रति घन मीटर है।` : ""} शून्य हानिकारक स्विच सुरक्षा द्वार सक्रिय है।`
+      : simOutage
+      ? `Captain alert from Overcast Eleven. Wazirpur monitor site 1434 is offline, removing support for Pitampura and Ashok Vihar. Hold practice dispatch until restored or check Rohini Sector 14.`
+      : `Captain update from Overcast Eleven using ${isLiveMode ? "live CAMS dispersion" : "09:00 causal CPCB replay"}. Recommended call: ${finalHeadline}. ${liveOrReplayPm != null ? `Estimated PM2.5 is ${Math.round(liveOrReplayPm)} micrograms per cubic meter.` : ""} Our conformal safety gate keeps harmful switches at zero. Ready for squad RSVP.`;
 
-    const whatsappDraft = [
-      `Overcast XI Agent Brief (${isLiveMode ? "LIVE CAMS" : req.snapshotId})`,
-      `Call: ${finalHeadline}`,
-      `PM2.5 est: ${liveOrReplayPm != null ? `${liveOrReplayPm.toFixed(1)} µg/m³` : "Unavailable"} · Origin: ${req.originLabel}`,
-      `Models: XGBoost Calibrated D + Conformal 127.8 µg/m³ (0 harmful Dec switches)`,
-      `Audit: ${runId}`,
-    ].join("\n");
+    const whatsappDraft = globalCtx
+      ? [
+          `Overcast Global Agent Brief (${globalCtx.cityName}${globalCtx.country ? `, ${globalCtx.country}` : ""})`,
+          globalCtx.headline,
+          `Current PM2.5: ${globalCtx.currentPm25 != null ? `${globalCtx.currentPm25.toFixed(1)} µg/m³` : "—"} · Best window avg: ${liveOrReplayPm != null ? `${liveOrReplayPm.toFixed(1)} µg/m³` : "—"}`,
+          `Models: Open-Meteo CAMS + Overcast Conformal Guardrails`,
+          `Audit: ${runId}`,
+        ].join("\n")
+      : [
+          `Overcast XI Agent Brief (${isLiveMode ? "LIVE CAMS" : req.snapshotId})`,
+          `Call: ${finalHeadline}`,
+          `PM2.5 est: ${liveOrReplayPm != null ? `${liveOrReplayPm.toFixed(1)} µg/m³` : "Unavailable"} · Origin: ${req.originLabel}`,
+          `Models: XGBoost Calibrated D + Conformal 127.8 µg/m³ (0 harmful Dec switches)`,
+          `Audit: ${runId}`,
+        ].join("\n");
 
     const [stepFunctionsExecutionArn, snsMessageId] = await Promise.all([
       maybeExecuteStepFunctions(

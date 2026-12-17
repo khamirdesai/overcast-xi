@@ -9,7 +9,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Compass, Layers, Radio } from "lucide-react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import type { CompareResponse, Snapshot } from "@overcast-xi/shared";
+import type { CompareResponse, GeoPlace, GlobalExploreResponse, Snapshot } from "@overcast-xi/shared";
 import { createOvercastMapStyle } from "../mapStyle.js";
 import { CoordinatePlotFallback } from "./CoordinatePlotFallback.js";
 import { shortGroundName } from "./PlannerSidebar.js";
@@ -19,13 +19,15 @@ const NW_DELHI_CENTER: [number, number] = [77.149, 28.698];
 export type MapMode = "3D" | "2D" | "Plot";
 
 interface Props {
- planner:Planner;reveal:RevealResponse|null;onReveal:()=>void;
+  planner:Planner;reveal:RevealResponse|null;onReveal:()=>void;
   snapshot: Snapshot;
   compare: CompareResponse;
   activeHour: number;
   mapMode: MapMode;
   traceTie: boolean;
   reducedMotion: boolean;
+  selectedPlace?: GeoPlace;
+  exploreData?: GlobalExploreResponse | null;
   onChangeMode: (mode: MapMode) => void;
   onSelectHour: (hr: number) => void;
   onSelectGround: (venueId: string) => void;
@@ -121,6 +123,8 @@ export const DelhiMap: React.FC<Props> = ({
   mapMode,
   traceTie,
   reducedMotion,
+  selectedPlace,
+  exploreData,
   onChangeMode,
   onSelectHour,
   onSelectGround,
@@ -129,7 +133,18 @@ export const DelhiMap: React.FC<Props> = ({
   const [flyoverIdx, setFlyoverIdx] = useState<number>(-1);
   const [voiceNarration, setVoiceNarration] = useState<boolean>(false);
   const flyAudioRef = useRef<HTMLAudioElement | null>(null);
+  const activeGeoPlace = exploreData?.place ?? selectedPlace;
+  const isOutsideDelhi = Boolean(
+    activeGeoPlace &&
+      (Math.abs(activeGeoPlace.latitude - 28.698) > 0.25 ||
+        Math.abs(activeGeoPlace.longitude - 77.149) > 0.25)
+  );
+  const [worldScope, setWorldScope] = useState<"global" | "delhi">(() =>
+    isOutsideDelhi ? "global" : "delhi"
+  );
   const windDegRef = useRef<number>(295);
+  const windCenterRef = useRef<[number, number]>(NW_DELHI_CENTER);
+  const globalMarkerRef = useRef<maplibregl.Marker | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const tileErrorsRef = useRef<number[]>([]);
@@ -151,7 +166,17 @@ export const DelhiMap: React.FC<Props> = ({
  const [playing,play]=useState(false)
  const [tour,orbit]=useState(false)
  const {dataMode,liveData,origin,destination,routes}=planner
- windDegRef.current = liveData?.weather.windDirDeg ?? 295;
+ windDegRef.current =
+   worldScope === "global" && exploreData
+     ? exploreData.current.windDirDeg ?? 295
+     : liveData?.weather.windDirDeg ?? 295;
+ windCenterRef.current =
+   worldScope === "global" && activeGeoPlace
+     ? [activeGeoPlace.longitude, activeGeoPlace.latitude]
+     : NW_DELHI_CENTER;
+ useEffect(() => {
+   setWorldScope(isOutsideDelhi ? "global" : "delhi");
+ }, [activeGeoPlace?.name, activeGeoPlace?.latitude, activeGeoPlace?.longitude, isOutsideDelhi]);
  const live=dataMode==='live'
  const route=routes[destination]
  const labels=useRef(new Map<string,HTMLSpanElement>())
@@ -353,7 +378,7 @@ export const DelhiMap: React.FC<Props> = ({
       const now = Date.now();
       tileErrorsRef.current = tileErrorsRef.current.filter((t) => now - t < 10_000);
       tileErrorsRef.current.push(now);
-      if (tileErrorsRef.current.length >= 4) {
+      if (tileErrorsRef.current.length >= 10) {
         setFallbackReason("Vector tiles unreachable — showing offline WGS84 plot");
         onChangeMode("Plot");
       }
@@ -373,6 +398,8 @@ export const DelhiMap: React.FC<Props> = ({
 
     return () => {
       setReady(null);tileErrorsRef.current=[];ro.disconnect();
+      globalMarkerRef.current?.remove();
+      globalMarkerRef.current = null;
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
       mapRef.current = null;
@@ -575,7 +602,7 @@ export const DelhiMap: React.FC<Props> = ({
  if(sample&&van)van.setLngLat(sample(((now+9500)%26000)/26000))
  if(now-last>55){
  map.getSource<maplibregl.GeoJSONSource>('traffic')?.setData(traffic(now))
- map.getSource<maplibregl.GeoJSONSource>('wind')?.setData(windParticles(now, windDegRef.current))
+ map.getSource<maplibregl.GeoJSONSource>('wind')?.setData(windParticles(now, windDegRef.current, windCenterRef.current))
  if (map.getLayer('overcast-pm25-rings')) {
   map.setPaintProperty('overcast-pm25-rings','circle-radius',23+6*Math.sin(now/440))
  }
@@ -677,9 +704,92 @@ export const DelhiMap: React.FC<Props> = ({
     };
   }, [pulseCount, reducedMotion, mapMode]);
 
+  // Fly MapLibre 3D camera + pulsing beacon to global searched city when worldScope === "global"
+  useEffect(() => {
+    const map = mapRef.current;
+    globalMarkerRef.current?.remove();
+    globalMarkerRef.current = null;
+    if (!map || ready !== map || mapMode === "Plot") return;
+    if (worldScope !== "global" || !activeGeoPlace) {
+      map.fitBounds(
+        [
+          [77.108, 28.668],
+          [77.219, 28.753],
+        ],
+        {
+          padding: window.innerWidth <= 720
+            ? { top: 46, bottom: 26, left: 30, right: 30 }
+            : { top: 54, bottom: 160, left: 86, right: 86 },
+          duration: reducedMotion ? 0 : 750,
+          maxZoom: window.innerWidth <= 720 ? 11.7 : 12.6,
+        }
+      );
+      return;
+    }
+
+    const startHr = exploreData ? String(exploreData.bestWindow.startHour).padStart(2, "0") : "—";
+    const endHr = exploreData ? String(exploreData.bestWindow.endHour).padStart(2, "0") : "—";
+    const pmVal = exploreData?.current.pm25 != null ? `${Math.round(exploreData.current.pm25)} µg/m³` : "Live";
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "map-pin map-pin--ground map-pin--selected";
+    btn.setAttribute("aria-label", `${activeGeoPlace.name} clean air beacon`);
+    const oval = document.createElement("span");
+    oval.className = "pin-oval";
+    const label = document.createElement("span");
+    label.className = "pin-label pin-label--ground";
+    label.textContent = exploreData
+      ? `${activeGeoPlace.name} · ${pmVal} · Best ${startHr}:00–${endHr}:00`
+      : activeGeoPlace.name;
+    btn.append(oval, label);
+
+    globalMarkerRef.current = new maplibregl.Marker({
+      element: btn,
+      anchor: "bottom",
+      offset: [0, -8],
+    })
+      .setLngLat([activeGeoPlace.longitude, activeGeoPlace.latitude])
+      .addTo(map);
+
+    map.flyTo({
+      center: [activeGeoPlace.longitude, activeGeoPlace.latitude],
+      zoom: 12.6,
+      pitch: mapMode === "3D" && !reducedMotion ? 56 : 0,
+      bearing: mapMode === "3D" && !reducedMotion ? -18 : 0,
+      duration: reducedMotion ? 0 : 1200,
+    });
+
+    return () => {
+      globalMarkerRef.current?.remove();
+      globalMarkerRef.current = null;
+    };
+  }, [
+    ready,
+    mapMode,
+    worldScope,
+    reducedMotion,
+    activeGeoPlace?.name,
+    activeGeoPlace?.latitude,
+    activeGeoPlace?.longitude,
+    exploreData?.current.pm25,
+    exploreData?.bestWindow.startHour,
+    exploreData?.bestWindow.endHour,
+  ]);
+
   const resetCamera = () => {
     const map = mapRef.current;
     if (!map) return;
+    if (worldScope === "global" && activeGeoPlace) {
+      map.easeTo({
+        center: [activeGeoPlace.longitude, activeGeoPlace.latitude],
+        zoom: 12.6,
+        pitch: mapMode === "3D" && !reducedMotion ? 56 : 0,
+        bearing: mapMode === "3D" && !reducedMotion ? -18 : 0,
+        duration: reducedMotion ? 0 : 650,
+      });
+      return;
+    }
     map.easeTo({
       center: NW_DELHI_CENTER,
       zoom: window.innerWidth <= 720 ? 12.1 : 12.7,
@@ -691,6 +801,43 @@ export const DelhiMap: React.FC<Props> = ({
 
   return (
     <div className="map-stage">
+      {isOutsideDelhi && activeGeoPlace && (
+        <div className="map-scope-bar">
+          <span className="map-status-pill">
+            <Radio size={13} className="text-mint" />
+            <span>
+              {worldScope === "global" && exploreData
+                ? `${exploreData.place.name} (${exploreData.place.country}) · ${exploreData.current.pm25} µg/m³ · Wind ${exploreData.current.windKmh} km/h`
+                : "NW Delhi CPCB Pilot · 4 Stations"}
+            </span>
+          </span>
+          <div className="segmented-control" role="group" aria-label="3D Map city scope">
+            <button
+              type="button"
+              aria-pressed={worldScope === "global"}
+              className={`seg-btn ${worldScope === "global" ? "seg-btn--active" : ""}`}
+              onClick={() => {
+                setFlyoverIdx(-1);
+                setFallbackReason(null);
+                if (mapMode === "Plot") onChangeMode("3D");
+                setWorldScope("global");
+              }}
+            >
+              {activeGeoPlace.name} (Global 3D)
+            </button>
+            <button
+              type="button"
+              aria-pressed={worldScope === "delhi"}
+              className={`seg-btn ${worldScope === "delhi" ? "seg-btn--active" : ""}`}
+              onClick={() => setWorldScope("delhi")}
+            >
+              NW Delhi CPCB Pilot
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="map-viewport-wrap">
       {mapMode === "Plot" ? (
         <CoordinatePlotFallback
           pulse={pulseCount}
@@ -712,7 +859,17 @@ export const DelhiMap: React.FC<Props> = ({
       <div className="map-hud-tl">
         <span className="map-status-pill">
           <Radio size={13} className="text-mint" />
-          <span>{live?(liveData?weatherText(liveData):'CAMS model'):(reveal?'CPCB replay':compare.uniqueStationHours.length+' unique station-hours · Issue readings')}</span>
+          <span>
+            {worldScope === "global" && exploreData
+              ? `${exploreData.place.name} (${exploreData.place.country}) · ${exploreData.current.pm25} µg/m³ · Wind ${exploreData.current.windKmh} km/h`
+              : live
+              ? liveData
+                ? weatherText(liveData)
+                : "CAMS model"
+              : reveal
+              ? "CPCB replay"
+              : compare.uniqueStationHours.length + " unique station-hours · Issue readings"}
+          </span>
         </span>
         {fallbackReason && <span className="map-status-pill map-status-pill--warn">{fallbackReason}</span>}
         {flyoverIdx >= 0 && (
@@ -783,6 +940,7 @@ export const DelhiMap: React.FC<Props> = ({
                   flyAudioRef.current?.pause();
                   setFlyoverIdx(-1);
                 } else {
+                  setWorldScope("delhi");
                   setFlyoverIdx(0);
                 }
               }}
@@ -858,6 +1016,7 @@ export const DelhiMap: React.FC<Props> = ({
           </a>
           {" · DDA · Approx. 3D heights"}
         </div>
+      </div>
       </div>
     </div>
   );

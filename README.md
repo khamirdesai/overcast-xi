@@ -1,18 +1,79 @@
-# Overcast XI — Clear Air Window
+# Overcast XI — Global Clean-Air Window & Multi-Agent Voice Platform
 
-**“Would changing our hour help more than changing our ground?”**
+> **Know the cleanest hours to go outside — anywhere on Earth — backed by real AWS Step Functions orchestration, bilingual Amazon Polly voice briefings, Amazon SNS alerts, and leak-free conformal ML guardrails.**
 
-Overcast XI is an access-aware practice planner for a Delhi campus cricket captain deciding at 09:00 IST which one-hour net session (`11:00`, `12:00`, or `13:00` IST) and ground to use during winter smog. Built for **WeMakeDevs × AWS Winter Hacks (Bharat Builds Tour Event 03, Dec 17–20, 2026)**.
-
----
-
-## Abstract
-
-During winter smog in Delhi, campus cricket captains need to decide whether moving practice changes the evidence. Overcast XI compares three north-west Delhi DDA sports complexes (Pitampura, Rohini Sector 14, and Major Dhyan Chand Sports Complex, Ashok Vihar) across three one-hour starts (`11:00`, `12:00`, and `13:00` IST), showing how far each CPCB monitor is (`1.60–2.60 km`) and when it reported. AWS Lambda checks the available observations and flags shared (`site_1434` Wazirpur serving both Pitampura and Ashok Vihar) or stale (`> 120 min`) evidence. On `28/31` held-out December 2024 mornings, calibrated XGBoost quantile Model `D` (withheld by November's `T = 122.79 µg/m³` + `5.0 µg/m³` overstatement screen) produced `66.3 µg/m³` mean regret with `0` switches and `0` harmful switches against frozen `unchanged` (`66.3 µg/m³`), while post-hoc Rule `B` (21-day same-hour median) achieved `2.6 µg/m³` regret (`28` switches, `1` harmful) despite `134.2 µg/m³` MAE. No switch was justified under the pre-registered calibration screen due to November-to-December distribution shift (80% interval coverage dropped from `90.2%` in October to `58.0%` in December). The comparison uses monitor readings and cannot establish conditions at a pitch.
+- **Live Deployed App (`ap-southeast-2`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com
+- **Live CloudWatch Ops Dashboard:** [OvercastXiOpsDashboard (`ap-southeast-2`)](https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#dashboards:name=OvercastXiOpsDashboard)
+- **Built for:** WeMakeDevs × AWS Winter Hacks (Bharat Builds Tour Event 03)
 
 ---
 
-## Key Verified Findings
+## What Overcast XI Does
+
+1. **Global Clean-Air Window & Activity Planner (`Explore`):** Search any city worldwide (or use GPS), choose from **6 everyday activity profiles** (`Running & Cycling`, `Team Sports`, `Kids & School`, `Senior Walk`, `Outdoor Commute`, `Asthma / Sensitive`), score the full 24-hour Open-Meteo CAMS PM2.5 / US AQI / UV / wind dispersion curve, identify the optimal 2-hour daytime outdoor window with percentage exposure reduction, and play an instant **English (`en-IN` Generative)** or **Hindi (`hi-IN` Neural)** voice briefing.
+2. **Bilingual Multi-Agent Voice & SNS Dispatch (`Team & Voice`):** Four coordinated agents (`SensorScoutAgent`, `OpenSourceModelJudgeAgent`, `LogisticsDispatchAgent`, `VoicePhoneAgent`) verify live global or 09:00 IST causal CPCB telemetry, benchmark 4 open-source statistical & gradient-boosted estimators, execute **AWS Step Functions Express (`OvercastAgentWorkflow`)**, publish **Amazon SNS** email/squad alerts, persist state to **Amazon DynamoDB**, and place a live audio briefing on an interactive squad iPhone desk via **Amazon Polly**.
+3. **Interactive Global & Pilot 3D Air Map (`3D Map`):** MapLibre GL JS 3D city twin that automatically flies to whichever global city you searched — rendering real-time wind dispersion streams and a pulsing clean-air beacon — alongside a one-click switcher back to the **NW Delhi CPCB Pilot** (3 DDA complexes, 4 CPCB station towers, Pitampura 235m TV tower, street-following OSRM team routing, `06:00 → 14:00 IST` scrubbable replay, and an accessible WGS84 SVG fallback).
+4. **Scientific Holdout Rigor (`Science`):** On `28/31` sealed December 2024 mornings across north-west Delhi (`Pitampura`, `Major Dhyan Chand Sports Complex`, `Rohini Sec 14`), calibrated XGBoost quantile Model `D` (conformal threshold `T = 122.79 µg/m³ + 5.0 µg/m³` practical margin) enforced `0` harmful switches, while `CompareLambda` vs `RevealLambda` prefix isolation prevents any future truth leakage via explicit IAM `Deny` rules.
+
+---
+
+## Visual Product Tour (Captured Live from AWS Deployment)
+
+| Global Clean-Air Planner (`Explore`) | Bilingual Voice Agents & Open-Source ML (`Team & Voice`) |
+|---|---|
+| ![Global Explore View](docs/screenshots/explore-global.png) | ![Voice Agents & Hindi Polly View](docs/screenshots/voice-agents-hindi.png) |
+| **Global 3D Air Map (`3D Map`)** | **AWS Serverless Telemetry (`Platform`)** |
+| ![Global 3D Map View](docs/screenshots/3d-world-global.png) | ![AWS Platform Telemetry View](docs/screenshots/platform-aws.png) |
+
+---
+
+## Live AWS Serverless Architecture (10 Services in `ap-southeast-2`)
+
+```mermaid
+flowchart LR
+  User["Browser / Mobile App"] -->|"HTTPS"| APIGW["Amazon API Gateway HTTP API v2"]
+
+  APIGW -->|"/ , /assets/*"| WebShell["WebShellLambda"]
+  WebShell -->|"No-cache index.html + gzip"| WebS3["S3 WebAssetsBucket"]
+
+  APIGW -->|"/api/geocode, /api/explore, /api/live, /api/route"| LiveProxy["LiveProxyLambda"]
+  LiveProxy -->|"Open-Meteo CAMS + OSRM"| External["Open-Meteo & OSRM"]
+
+  APIGW -->|"/api/compare, /api/snapshots, /api/evaluation, /api/spatial, /api/system"| Compare["CompareLambda"]
+  APIGW -->|"/api/reveal/*"| Reveal["RevealLambda"]
+  Compare -->|"ALLOW snapshots/*, eval/* · DENY outcomes/*"| DataS3["S3 DataArtifactsBucket"]
+  Reveal -->|"ALLOW outcomes/* · DENY snapshots/*, eval/*"| DataS3
+
+  APIGW -->|"/api/captain/*"| Captain["CaptainLambda"]
+  Captain -->|"JWT Auth"| Cognito["Amazon Cognito UserPool"]
+  Captain -->|"Profiles & RSVPs"| DDBState["DynamoDB CaptainStateTable"]
+  APIGW -->|"/api/coach"| Coach["CoachLambda"]
+
+  APIGW -->|"/api/voice"| Voice["VoiceAgentLambda"]
+  Voice -->|"Arjun/Kiara en-IN Gen + Kajal hi-IN Neural"| Polly["Amazon Polly"]
+
+  APIGW -->|"/api/agent/run, /api/agent/subscribe"| Agent["AgentOrchestratorLambda"]
+  Agent -->|"StartSyncExecution"| SFN["AWS Step Functions Express"]
+  Agent -->|"Publish / Subscribe"| SNS["Amazon SNS SquadAlertsTopic"]
+  Agent -->|"Audit Run"| DDBState
+  Agent -->|"Voice Synthesis"| Polly
+
+  EB["EventBridge Hourly Schedule"] -->|"Every 1h"| Ingest["IngestLambda + SQS DLQ"]
+  Ingest -->|"Immutable Digest"| DataS3
+  Ingest -->|"Conditional CAS Write"| DDBPtr["DynamoDB CityPointerTable"]
+
+  APIGW -.->|"EMF + Metrics"| CW["Amazon CloudWatch OvercastXiOpsDashboard"]
+```
+
+### Architectural & Safety Highlights
+
+* **Zero Hindsight Leakage (`CompareLambda` vs `RevealLambda`):** `CompareLambda` has explicit IAM `DENY` on `outcomes/*`, while `RevealLambda` has explicit IAM `DENY` on `snapshots/*` and `eval/*` in [infra/lib/overcast-xi-stack.ts](infra/lib/overcast-xi-stack.ts).
+* **Decoupled Ingestion & Monotonic CAS Pointers:** EventBridge triggers `IngestLambda` hourly to write immutable CAMS snapshots to S3 and advance `DynamoDB CityPointerTable` only when `attribute_not_exists(issueEpoch) OR issueEpoch < :newIssueEpoch`.
+* **Fresh Asset Delivery + Free-Tier Resilience:** `WebShellLambda` caches immutable content-hashed `assets/*` in memory while always reading fresh `index.html` from S3, and the client API layer enforces a bounded request queue (`MAX_INFLIGHT = 3`) with backoff retries on transient `503`/`429` bursts.
+
+---
+
+## Key Verified Scientific Findings (NW Delhi 2024 Pilot)
 
 | Metric / Test | Measured Result | Reference File |
 |---|---|---|
@@ -26,68 +87,35 @@ During winter smog in Delhi, campus cricket captains need to decide whether movi
 
 ---
 
-## Architecture & AWS Isolation
-
-```
-Offline / Scheduled Ingest (Python)
-  └─> Private S3 Data Bucket
-        ├── snapshots/*   <── Read-only CompareLambda (explicit DENY on outcomes/*)
-        ├── eval/*        <── Read-only CompareLambda
-        └── outcomes/*    <── Read-only RevealLambda  (explicit DENY on snapshots/*)
-
-Browser (React + TypeScript + MapLibre GL JS 3D + WGS84 SVG Plot Fallback)
-  ├── Static Shell ── CloudFront + OAC ── Private S3 Web Bucket (Editorial Daylight Design System — DESIGN.md)
-  ├── Six Views: Home · Live Demo (Captain <-> Player iPhone RSVP) · 3D Studio (Day/Night) · Models · Rules · AWS
-  ├── /api/compare, /api/snapshots, /api/evaluation, /api/spatial, /api/system ── CompareLambda
-  ├── /api/reveal/{id} ── RevealLambda (bounded actuals + 06:00–14:00 replay timeline)
-  ├── /api/live, /api/route ── LiveProxyLambda (cached Open-Meteo CAMS + OSRM Delhi driving routes)
-  ├── /api/captain/* ── CaptainLambda (Amazon Cognito + DynamoDB CaptainStateTable: profiles, .ics & squad RSVPs)
-  └── /api/coach ── CoachLambda (Amazon Bedrock Converse API / grounded deterministic policy explainer)
-```
-
-- **Autonomous Live + Morning Replay Modes**: On load, the frontend autonomously fetches `GET /api/live` (Open-Meteo CAMS/ECMWF atmospheric model + live NW Delhi wind/temperature, clearly labelled `LIVE MODELLED`, distinct from calibrated CPCB sensors) alongside `GET /api/route` (street-following OSRM driving routes with animated team routing and optional browser geolocation). Switching to `REPLAY · 2024 CPCB` runs causal 09:00 IST decision comparisons and lets the captain scrub/play the morning `06:00 → 14:00 IST` CPCB evolution across 3D extruded PM2.5 station towers, Pitampura TV Tower (`235m`), cricket stadium bowls, and diurnal sun lighting.
-- **Compare vs Reveal Isolation**: `CompareLambda` (`backend/src/compareHandler.ts`) can never read `outcomes/*`, enforced by explicit IAM `Deny` statements in both [infra/lib/overcast-xi-stack.ts](infra/lib/overcast-xi-stack.ts) and [infra/template.yaml](infra/template.yaml). Future outcomes are never shipped in snapshot payloads or prefetched on load.
-- **Zero-WebGL / Zero-Tile Fallback**: [DelhiMap.tsx](web/src/components/DelhiMap.tsx) renders over OpenFreeMap vector tiles with no political boundaries and automatic/manual fallback to [CoordinatePlotFallback.tsx](web/src/components/CoordinatePlotFallback.tsx), keeping every comparison and accessibility control accessible.
-
----
-
-## Redacted Decision Example (`2024-12-05` at `09:00 IST`)
-
-- **Snapshot**: `delhi-2024-12-05-0900ist` (`REPLAY`, simulated 60-min publication delay, cutoff `08:00 IST`)
-- **Incumbent**: `Pitampura Sports Complex` at `11:00–12:00 IST` → `site_1434` (Wazirpur, `1.60 km`, obs `89.0 µg/m³`, `60 min` old, `D` estimate `114.67 µg/m³`, 80% band `74.69–170.06`)
-- **Shared Monitor Tie**: `Ashok Vihar (MDCSC)` at `11:00 IST` also maps to `site_1434` (`1.78 km`) → `SHARED_MONITOR` tie (`0.0 µg/m³` gain). Toggling `"Check another station"` compares runner-up `site_1420` (`Ashok Vihar`, `1.93 km`, obs `73.0 µg/m³`) and flags sensitivity.
-- **Decision**: `No clear reason to change — keep current plan.`
-- **Later Revealed Actuals (`/api/reveal/delhi-2024-12-05-0900ist`)**: Wazirpur `11:00` measured `85.0 µg/m³`, `12:00` `73.0 µg/m³`, `13:00` `58.0 µg/m³`; Rohini `13:00` measured `50.0 µg/m³`.
-
----
-
-## Local Quickstart & Verification
+## Local Quickstart & AWS CDK Deployment (`ap-southeast-2`)
 
 ```bash
 # 1. Python pipeline & integrity tests
 uv venv .venv && uv pip install --python .venv/bin/python -r requirements.lock
 .venv/bin/pytest -v
 
-# 2. Build & test TypeScript workspaces
+# 2. Build & test all TypeScript workspaces
 npm install
 npm run build --workspace=shared
-npm run build --workspace=backend
+npm run test --workspace=backend
 npm run bundle:lambda --workspace=backend
-npm test --workspace=backend
 npm run build --workspace=web
-npm run build --workspace=infra && npm run synth --workspace=infra > /dev/null
 
-# 3. Run local API + Vite UI
+# 3. Run local backend + frontend dev servers
 PORT=8787 LOCAL_DATA_DIR=$PWD/data npm run dev --workspace=backend
 npm run dev --workspace=web -- --host 127.0.0.1 --port 5173
+
+# 4. Deploy full serverless stack & static assets to AWS (selected Region: ap-southeast-2)
+cd infra && npx cdk deploy OvercastXiStack --require-approval never
+aws s3 sync ../web/dist s3://<WebAssetsBucket> --delete --region ap-southeast-2
 ```
 
-See [infra/scripts/deploy_and_teardown.md](infra/scripts/deploy_and_teardown.md) for AWS deployment (`ap-south-1`), rollback, and negative IAM verification (`infra/scripts/verify_iam_isolation.sh`).
+See [infra/scripts/deploy_and_teardown.md](infra/scripts/deploy_and_teardown.md) for deployment notes and IAM isolation checks ([infra/scripts/verify_iam_isolation.sh](infra/scripts/verify_iam_isolation.sh)).
 
 ---
 
 ## Data & License Attributions
 
-- **Air Quality Data**: Ayush Patnaik, *India Air Quality Database*, XKDR Forum, 2026, DOI `10.5281/zenodo.24869180` ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); underlying network **CPCB CAAQM**; autonomous live modelled overlay via **Open-Meteo CAMS/ECMWF** ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
-- **Maps & Routing**: © OpenStreetMap contributors, OpenFreeMap vector tiles, and OSRM street-following routes.
-- **Venue References**: Delhi Development Authority (DDA) Sports Facilities and dated complex brochures (reference only; not live bookings).
+- **Air Quality Data:** Ayush Patnaik, *India Air Quality Database*, XKDR Forum, 2026, DOI `10.5281/zenodo.24869180` ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); underlying network **CPCB CAAQM**; live global atmospheric forecast via **Open-Meteo CAMS / ECMWF** ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+- **Maps & Routing:** © OpenStreetMap contributors, OpenFreeMap vector tiles, and OSRM street-following routes.
+- **Venue References:** Delhi Development Authority (DDA) Sports Facilities and dated complex brochures (reference only; not live bookings).

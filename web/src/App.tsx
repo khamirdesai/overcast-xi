@@ -468,9 +468,9 @@ export const App: React.FC = () => {
                 onToggleReveal={handleToggleReveal}
               />
 
-              <section className="map-pane" aria-label="North-west Delhi 3D spatial map">
+              <section className="map-pane" aria-label="Global 3D spatial air quality map">
                 <div className="mobile-map-bar">
-                  <span className="mono-tag">NW DELHI PROXY MAP</span>
+                  <span className="mono-tag">{selectedPlace.name.toUpperCase()} · 3D AIR MAP</span>
                   <button
                     type="button"
                     className="btn btn--ghost"
@@ -488,6 +488,8 @@ export const App: React.FC = () => {
                     mapMode={mapMode}
                     traceTie={!live&&traceTie}
                     reducedMotion={reducedMotion}
+                    selectedPlace={selectedPlace}
+                    exploreData={exploreData}
                     onChangeMode={setMapMode}
                     onSelectHour={(hr) => {
                       setActiveHour(hr);

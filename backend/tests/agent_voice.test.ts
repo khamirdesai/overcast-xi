@@ -156,4 +156,59 @@ describe("Overcast XI Voice Agent (Polly) & Multi-Agent Orchestrator", () => {
     expect(body.voice.language).toBe("hi-IN");
     expect(body.spokenBrief).toContain("ओवरकास्ट");
   });
+
+  it("adapts globalContext cleanly for Mumbai Hindi brief & SNS alert without mentioning Pitampura", async () => {
+    const store = new LocalArtifactStore(DATA_DIR);
+    const agentStore = new MemoryAgentStore();
+    let publishedMsg = "";
+    const mockPolly: PollyInvoker = {
+      async synthesize({ voiceId, engine, languageCode }) {
+        expect(voiceId).toBe("Kajal");
+        expect(engine).toBe("neural");
+        expect(languageCode).toBe("hi-IN");
+        return Uint8Array.from([73, 68, 51, 7]);
+      },
+    };
+    const mockSns: SnsNotifier = {
+      async publishBrief(_subject, message) {
+        publishedMsg = message;
+        return "sns-msg-mumbai-hi";
+      },
+    };
+
+    const resp = (await handleAgentEvent(
+      makeEvent("POST", "/api/agent/run", {
+        prompt: "Brief Mumbai team in Hindi",
+        mode: "REPLAY",
+        language: "hi-IN",
+        voiceId: "Kajal",
+        globalContext: {
+          cityName: "Mumbai",
+          country: "India",
+          activityLabel: "Running & Cycling",
+          currentPm25: 37,
+          bestWindowStart: 19,
+          bestWindowEnd: 21,
+          bestWindowAvgPm25: 27,
+          exposureReductionPct: 72,
+          headline: "Best window: 19:00–21:00 (27 µg/m³ PM2.5)",
+        },
+      }),
+      store,
+      agentStore,
+      mockPolly,
+      undefined,
+      mockSns
+    )) as APIGatewayProxyStructuredResultV2;
+
+    expect(resp.statusCode).toBe(200);
+    const body = JSON.parse(resp.body ?? "{}");
+    expect(body.finalHeadline).toContain("Mumbai");
+    expect(body.finalHeadline).toContain("19:00–21:00");
+    expect(body.spokenBrief).toContain("Mumbai");
+    expect(body.spokenBrief).not.toContain("Pitampura");
+    expect(body.spokenBrief).not.toContain("पीतमपुरा");
+    expect(publishedMsg).toContain("Mumbai, India");
+    expect(body.snsMessageId).toBe("sns-msg-mumbai-hi");
+  });
 });

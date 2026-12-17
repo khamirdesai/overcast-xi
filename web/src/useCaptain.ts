@@ -50,7 +50,13 @@ export function useCaptain(){
  let saved='',mode=''
  try{saved=localStorage.getItem(key)??'';mode=localStorage.getItem(key+'_mode')??''}catch{}
  if(saved){
- const captain=await api.fetchCaptainProfile(saved).catch(e=>{if(!/^HTTP (401|403)/.test(e.message))throw e})
+ const captain=await api.fetchCaptainProfile(saved).catch(e=>{
+   if(/^HTTP (401|403)/.test(e.message)){
+     try{localStorage.removeItem(key);localStorage.removeItem(key+'_mode')}catch{}
+     return undefined
+   }
+   throw e
+ })
  if(captain)return activate({captain,token:saved,authMode:mode==='AWS_COGNITO_JWT'?'AWS_COGNITO_JWT':'LOCAL_HMAC_SESSION'})
  }
  await activate(await api.captainAuth({action:'demo'}))
