@@ -4,18 +4,22 @@ import { S3Client } from "@aws-sdk/client-s3";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import {
   CompareRequestSchema,
+  type CompareResponse,
   SnapshotIndexSchema,
   SnapshotSchema,
 } from "@overcast-xi/shared";
 import { evaluateComparison, ValidationError } from "./engine.js";
 import { type ArtifactStore, LocalArtifactStore, S3ArtifactStore } from "./storage.js";
+import { LruCache, TelemetryCollector } from "./telemetry.js";
 
 const SNAPSHOT_PREFIX = process.env.SNAPSHOT_PREFIX ?? "snapshots/";
 const EVAL_PREFIX = process.env.EVAL_PREFIX ?? "eval/";
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "*").split(",").map((s) => s.trim());
 
 let cachedStore: ArtifactStore | null = null;
-const memoryCache = new Map<string, string>();
+const artifactCache = new LruCache<string>(128);
+const compareResponseCache = new LruCache<CompareResponse>(256);
+export const telemetry = new TelemetryCollector();
 
 function getDefaultStore(): ArtifactStore {
   if (cachedStore) return cachedStore;
@@ -36,7 +40,10 @@ function resolveDefaultDataDir(): string {
   return resolve(process.cwd(), "data");
 }
 
-function corsHeaders(origin?: string): Record<string, string> {
+function corsHeaders(
+  origin?: string,
+  extra: Record<string, string> = {}
+): Record<string, string> {
   const allowOrigin =
     ALLOWED_ORIGINS.includes("*")
       ? "*"
@@ -48,34 +55,31 @@ function corsHeaders(origin?: string): Record<string, string> {
     "access-control-allow-origin": allowOrigin,
     "access-control-allow-methods": "GET,POST,OPTIONS",
     "access-control-allow-headers": "content-type",
+    "access-control-expose-headers":
+      "x-overcast-request-id,x-overcast-cache,x-overcast-cache-key,x-overcast-handler-ms",
     "cache-control": "no-store",
+    ...extra,
   };
 }
 
 function jsonResponse(
   statusCode: number,
   body: unknown,
-  origin?: string
+  origin?: string,
+  extraHeaders: Record<string, string> = {}
 ): APIGatewayProxyResultV2 {
   return {
     statusCode,
-    headers: corsHeaders(origin),
+    headers: corsHeaders(origin, extraHeaders),
     body: JSON.stringify(body),
   };
 }
 
-function logEvent(fields: Record<string, unknown>): void {
-  // Structured low-cardinality CloudWatch JSON log; zero secrets or PII
-  console.log(JSON.stringify({ service: "overcast-xi-compare", ...fields }));
-}
-
 async function readCached(store: ArtifactStore, key: string): Promise<string> {
-  const hit = memoryCache.get(key);
+  const hit = artifactCache.get(key);
   if (hit !== undefined) return hit;
   const text = await store.readText(key);
-  if (memoryCache.size < 64) {
-    memoryCache.set(key, text);
-  }
+  artifactCache.set(key, text);
   return text;
 }
 
@@ -96,17 +100,63 @@ export async function handleCompareEvent(
   const store = storeOverride ?? getDefaultStore();
 
   try {
+    if (method === "GET" && (path === "/api/system" || path === "/system")) {
+      const handlerMs = Date.now() - startedMs;
+      const snapshotPayload = telemetry.snapshot(
+        compareResponseCache.size,
+        compareResponseCache.capacity
+      );
+      return jsonResponse(200, snapshotPayload, origin, {
+        "x-overcast-request-id": requestId,
+        "x-overcast-cache": "BYPASS",
+        "x-overcast-handler-ms": String(handlerMs),
+      });
+    }
+
+    if (method === "GET" && (path === "/api/spatial" || path === "/spatial")) {
+      const raw = await readCached(store, `${EVAL_PREFIX}spatial_test.json`);
+      const parsed = JSON.parse(raw);
+      const handlerMs = Date.now() - startedMs;
+      telemetry.record({
+        timestampUtc: new Date().toISOString(),
+        requestId,
+        route: "GET /spatial",
+        snapshotId: null,
+        cacheKey: null,
+        cacheStatus: "BYPASS",
+        status: 200,
+        handlerMs,
+        uniqueEvidenceCount: null,
+        recommendationState: null,
+        reasonCodes: [],
+      });
+      return jsonResponse(200, parsed, origin, {
+        "x-overcast-request-id": requestId,
+        "x-overcast-handler-ms": String(handlerMs),
+      });
+    }
+
     if (method === "GET" && (path === "/api/snapshots" || path === "/snapshots")) {
       const raw = await readCached(store, `${SNAPSHOT_PREFIX}index.json`);
       const index = SnapshotIndexSchema.parse(JSON.parse(raw));
-      logEvent({
+      const handlerMs = Date.now() - startedMs;
+      telemetry.record({
+        timestampUtc: new Date().toISOString(),
         requestId,
         route: "GET /snapshots",
+        snapshotId: null,
+        cacheKey: null,
+        cacheStatus: "BYPASS",
         status: 200,
-        handlerMs: Date.now() - startedMs,
-        snapshotCount: index.snapshots.length,
+        handlerMs,
+        uniqueEvidenceCount: null,
+        recommendationState: null,
+        reasonCodes: [],
       });
-      return jsonResponse(200, index, origin);
+      return jsonResponse(200, index, origin, {
+        "x-overcast-request-id": requestId,
+        "x-overcast-handler-ms": String(handlerMs),
+      });
     }
 
     if (
@@ -119,26 +169,47 @@ export async function handleCompareEvent(
       }
       const raw = await readCached(store, `${SNAPSHOT_PREFIX}${id}.json`);
       const snapshot = SnapshotSchema.parse(JSON.parse(raw));
-      logEvent({
+      const handlerMs = Date.now() - startedMs;
+      telemetry.record({
+        timestampUtc: new Date().toISOString(),
         requestId,
         route: "GET /snapshots/{id}",
         snapshotId: id,
+        cacheKey: null,
+        cacheStatus: "BYPASS",
         status: 200,
-        handlerMs: Date.now() - startedMs,
+        handlerMs,
+        uniqueEvidenceCount: null,
+        recommendationState: null,
+        reasonCodes: [],
       });
-      return jsonResponse(200, snapshot, origin);
+      return jsonResponse(200, snapshot, origin, {
+        "x-overcast-request-id": requestId,
+        "x-overcast-handler-ms": String(handlerMs),
+      });
     }
 
     if (method === "GET" && (path === "/api/evaluation" || path === "/evaluation")) {
       const raw = await readCached(store, `${EVAL_PREFIX}summary.json`);
       const parsed = JSON.parse(raw);
-      logEvent({
+      const handlerMs = Date.now() - startedMs;
+      telemetry.record({
+        timestampUtc: new Date().toISOString(),
         requestId,
         route: "GET /evaluation",
+        snapshotId: null,
+        cacheKey: null,
+        cacheStatus: "BYPASS",
         status: 200,
-        handlerMs: Date.now() - startedMs,
+        handlerMs,
+        uniqueEvidenceCount: null,
+        recommendationState: null,
+        reasonCodes: [],
       });
-      return jsonResponse(200, parsed, origin);
+      return jsonResponse(200, parsed, origin, {
+        "x-overcast-request-id": requestId,
+        "x-overcast-handler-ms": String(handlerMs),
+      });
     }
 
     if (method === "POST" && (path === "/api/compare" || path === "/compare")) {
@@ -167,48 +238,74 @@ export async function handleCompareEvent(
         `${SNAPSHOT_PREFIX}${reqParsed.data.snapshotId}.json`
       );
       const snapshot = SnapshotSchema.parse(JSON.parse(snapRaw));
-      const result = evaluateComparison(snapshot, reqParsed.data, requestId);
 
-      const ages = result.options
-        .map((o) => o.latestObsAgeMin)
-        .filter((a): a is number => a !== null);
-      const maxAge = ages.length > 0 ? Math.max(...ages) : null;
+      // Evaluate or serve warm LRU cache keyed by full normalized inputs
+      const computed = evaluateComparison(snapshot, reqParsed.data, requestId);
+      const cached = compareResponseCache.get(computed.cacheKey);
+      const cacheStatus: "HIT" | "MISS" = cached ? "HIT" : "MISS";
+      const result: CompareResponse = cached
+        ? { ...cached, requestId, clientRequestId: reqParsed.data.clientRequestId ?? null }
+        : computed;
+      if (!cached) {
+        compareResponseCache.set(computed.cacheKey, computed);
+      }
 
-      logEvent({
+      const handlerMs = Date.now() - startedMs;
+      telemetry.record({
+        timestampUtc: new Date().toISOString(),
         requestId,
         route: "POST /compare",
         snapshotId: result.snapshotId,
         cacheKey: result.cacheKey,
+        cacheStatus,
         status: 200,
-        handlerMs: Date.now() - startedMs,
-        sourceAgeMin: maxAge,
+        handlerMs,
         uniqueEvidenceCount: result.uniqueStationHours.length,
         recommendationState: result.recommendationState,
         reasonCodes: result.statusReasonCodes,
       });
-      return jsonResponse(200, result, origin);
+
+      return jsonResponse(200, result, origin, {
+        "x-overcast-request-id": requestId,
+        "x-overcast-cache": cacheStatus,
+        "x-overcast-cache-key": result.cacheKey,
+        "x-overcast-handler-ms": String(handlerMs),
+      });
     }
 
     return jsonResponse(404, { error: "Route not found", requestId }, origin);
   } catch (err) {
+    const handlerMs = Date.now() - startedMs;
     if (err instanceof ValidationError) {
-      logEvent({
+      telemetry.record({
+        timestampUtc: new Date().toISOString(),
         requestId,
         route: `${method} ${path}`,
+        snapshotId: null,
+        cacheKey: null,
+        cacheStatus: "BYPASS",
         status: 400,
-        handlerMs: Date.now() - startedMs,
-        error: err.message,
+        handlerMs,
+        uniqueEvidenceCount: null,
+        recommendationState: null,
+        reasonCodes: [],
       });
       return jsonResponse(400, { error: err.message, requestId }, origin);
     }
     const msg = err instanceof Error ? err.message : "Internal error";
     const status = /ENOENT|NoSuchKey|not found/i.test(msg) ? 404 : 500;
-    logEvent({
+    telemetry.record({
+      timestampUtc: new Date().toISOString(),
       requestId,
       route: `${method} ${path}`,
+      snapshotId: null,
+      cacheKey: null,
+      cacheStatus: "BYPASS",
       status,
-      handlerMs: Date.now() - startedMs,
-      errorType: err instanceof Error ? err.name : "UnknownError",
+      handlerMs,
+      uniqueEvidenceCount: null,
+      recommendationState: null,
+      reasonCodes: [],
     });
     return jsonResponse(
       status,

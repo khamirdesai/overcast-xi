@@ -5,10 +5,14 @@ import * as integrations from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
+import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
+import * as events from "aws-cdk-lib/aws-events";
+import * as targets from "aws-cdk-lib/aws-events-targets";
 import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
+import * as sqs from "aws-cdk-lib/aws-sqs";
 import { Construct } from "constructs";
 
 export class OvercastXiStack extends cdk.Stack {
@@ -39,7 +43,21 @@ export class OvercastXiStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.RETAIN,
     });
 
-    // 3. CloudFront with Origin Access Control (OAC) over private web S3 bucket
+    // 3. DynamoDB CAS City Pointer table (PAY_PER_REQUEST, monotonic issueEpoch conditional writes)
+    const cityPointerTable = new dynamodb.Table(this, "CityPointerTable", {
+      partitionKey: { name: "cityId", type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      encryption: dynamodb.TableEncryption.AWS_MANAGED,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    // 4. SQS Dead Letter Queue for failed hourly ingestion cycles
+    const ingestDlq = new sqs.Queue(this, "IngestDeadLetterQueue", {
+      retentionPeriod: cdk.Duration.days(14),
+      encryption: sqs.QueueEncryption.SQS_MANAGED,
+    });
+
+    // 5. CloudFront with Origin Access Control (OAC) over private web S3 bucket
     const s3Origin = origins.S3BucketOrigin.withOriginAccessControl(webBucket);
 
     const tileResponseHeaders = new cloudfront.ResponseHeadersPolicy(
@@ -87,7 +105,7 @@ export class OvercastXiStack extends cdk.Stack {
 
     const backendBundlePath = resolve(process.cwd(), "../backend/dist-lambda");
 
-    // 4. Isolated Compare Lambda (snapshots/* and eval/* ONLY; explicit Deny on outcomes/*)
+    // 6. Isolated Compare Lambda (snapshots/* and eval/* ONLY; explicit Deny on outcomes/*)
     const compareLogGroup = new logs.LogGroup(this, "CompareLogGroup", {
       retention: logs.RetentionDays.ONE_WEEK,
       removalPolicy: cdk.RemovalPolicy.DESTROY,
@@ -139,7 +157,7 @@ export class OvercastXiStack extends cdk.Stack {
       },
     });
 
-    // 5. Isolated Reveal Lambda (outcomes/* ONLY; explicit Deny on snapshots/* and eval/*)
+    // 7. Isolated Reveal Lambda (outcomes/* ONLY; explicit Deny on snapshots/* and eval/*)
     const revealLogGroup = new logs.LogGroup(this, "RevealLogGroup", {
       retention: logs.RetentionDays.ONE_WEEK,
       removalPolicy: cdk.RemovalPolicy.DESTROY,
@@ -190,7 +208,76 @@ export class OvercastXiStack extends cdk.Stack {
       },
     });
 
-    // 6. HTTP API Gateway with explicit CORS & bounded throttling
+    // 8. Scheduled Ingest Lambda (disabled by default in replay mode; CAS pointer + DLQ)
+    const ingestLogGroup = new logs.LogGroup(this, "IngestLogGroup", {
+      retention: logs.RetentionDays.ONE_WEEK,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const ingestRole = new iam.Role(this, "IngestLambdaRole", {
+      assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
+      description: "Hourly collector role: writes snapshots/* and CAS pointer only; no outcomes/*.",
+    });
+    ingestRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["logs:CreateLogStream", "logs:PutLogEvents"],
+        resources: [ingestLogGroup.logGroupArn, `${ingestLogGroup.logGroupArn}:*`],
+      })
+    );
+    ingestRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["s3:PutObject"],
+        resources: [`${dataBucket.bucketArn}/snapshots/*`],
+      })
+    );
+    ingestRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["dynamodb:GetItem", "dynamodb:PutItem"],
+        resources: [cityPointerTable.tableArn],
+      })
+    );
+    ingestRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["sqs:SendMessage"],
+        resources: [ingestDlq.queueArn],
+      })
+    );
+    ingestRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.DENY,
+        actions: ["s3:GetObject", "s3:ListBucket", "s3:PutObject"],
+        resources: [`${dataBucket.bucketArn}/outcomes/*`],
+      })
+    );
+
+    const ingestFn = new lambda.Function(this, "IngestLambda", {
+      runtime: lambda.Runtime.NODEJS_22_X,
+      handler: "ingestHandler.handler",
+      code: lambda.Code.fromAsset(backendBundlePath),
+      role: ingestRole,
+      memorySize: 256,
+      timeout: cdk.Duration.seconds(30),
+      reservedConcurrentExecutions: 2,
+      deadLetterQueue: ingestDlq,
+      logGroup: ingestLogGroup,
+      environment: {
+        DATA_BUCKET_NAME: dataBucket.bucketName,
+        CITY_POINTER_TABLE: cityPointerTable.tableName,
+        ENABLE_LIVE_INGEST: "false",
+      },
+    });
+
+    new events.Rule(this, "HourlyIngestSchedule", {
+      schedule: events.Schedule.rate(cdk.Duration.hours(1)),
+      enabled: false, // Enable only when authorised OpenAQ live credentials are provisioned
+      targets: [new targets.LambdaFunction(ingestFn)],
+    });
+
+    // 9. HTTP API Gateway with explicit CORS & bounded throttling
     const httpApi = new apigwv2.HttpApi(this, "OvercastXiHttpApi", {
       corsPreflight: {
         allowHeaders: ["content-type"],
@@ -212,21 +299,19 @@ export class OvercastXiStack extends cdk.Stack {
       revealFn
     );
 
-    httpApi.addRoutes({
-      path: "/api/snapshots",
-      methods: [apigwv2.HttpMethod.GET],
-      integration: compareIntegration,
-    });
-    httpApi.addRoutes({
-      path: "/api/snapshots/{id}",
-      methods: [apigwv2.HttpMethod.GET],
-      integration: compareIntegration,
-    });
-    httpApi.addRoutes({
-      path: "/api/evaluation",
-      methods: [apigwv2.HttpMethod.GET],
-      integration: compareIntegration,
-    });
+    for (const path of [
+      "/api/snapshots",
+      "/api/snapshots/{id}",
+      "/api/evaluation",
+      "/api/spatial",
+      "/api/system",
+    ]) {
+      httpApi.addRoutes({
+        path,
+        methods: [apigwv2.HttpMethod.GET],
+        integration: compareIntegration,
+      });
+    }
     httpApi.addRoutes({
       path: "/api/compare",
       methods: [apigwv2.HttpMethod.POST],
@@ -246,16 +331,23 @@ export class OvercastXiStack extends cdk.Stack {
       };
     }
 
-    // 7. CloudWatch alarms on errors & latency
+    // 10. CloudWatch alarms on errors & DLQ depth
     new cloudwatch.Alarm(this, "CompareErrorsAlarm", {
       metric: compareFn.metricErrors({ period: cdk.Duration.minutes(5) }),
       threshold: 1,
       evaluationPeriods: 1,
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     });
-
     new cloudwatch.Alarm(this, "RevealErrorsAlarm", {
       metric: revealFn.metricErrors({ period: cdk.Duration.minutes(5) }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+    new cloudwatch.Alarm(this, "IngestDlqAlarm", {
+      metric: ingestDlq.metricApproximateNumberOfMessagesVisible({
+        period: cdk.Duration.minutes(5),
+      }),
       threshold: 1,
       evaluationPeriods: 1,
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
@@ -272,6 +364,9 @@ export class OvercastXiStack extends cdk.Stack {
     });
     new cdk.CfnOutput(this, "DataBucketName", {
       value: dataBucket.bucketName,
+    });
+    new cdk.CfnOutput(this, "CityPointerTableName", {
+      value: cityPointerTable.tableName,
     });
     new cdk.CfnOutput(this, "CompareRoleArn", {
       value: compareRole.roleArn,

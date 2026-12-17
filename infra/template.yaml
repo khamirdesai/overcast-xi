@@ -265,6 +265,36 @@ Resources:
       RouteKey: "GET /api/evaluation"
       Target: !Sub "integrations/${CompareIntegration}"
 
+  RouteSpatial:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref OvercastHttpApi
+      RouteKey: "GET /api/spatial"
+      Target: !Sub "integrations/${CompareIntegration}"
+
+  RouteSystem:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref OvercastHttpApi
+      RouteKey: "GET /api/system"
+      Target: !Sub "integrations/${CompareIntegration}"
+
+  CityPointerTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: cityId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: cityId
+          KeyType: HASH
+
+  IngestDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+
   RouteCompare:
     Type: AWS::ApiGatewayV2::Route
     Properties:

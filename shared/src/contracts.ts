@@ -319,3 +319,58 @@ export const RevealResponseSchema = z.object({
   disclaimer: z.string(),
 });
 export type RevealResponse = z.infer<typeof RevealResponseSchema>;
+
+export { CITY_PACKS, CityPackSpecSchema, type CityPackSpec } from "./cityPacks.js";
+import { CityPackSpecSchema } from "./cityPacks.js";
+
+export const RequestTraceEntrySchema = z.object({
+  timestampUtc: z.string(),
+  requestId: z.string(),
+  route: z.string(),
+  snapshotId: z.string().nullable(),
+  cacheKey: z.string().nullable(),
+  cacheStatus: z.enum(["HIT", "MISS", "BYPASS"]),
+  status: z.number().int(),
+  handlerMs: z.number(),
+  uniqueEvidenceCount: z.number().int().nullable(),
+  recommendationState: z.string().nullable(),
+  reasonCodes: z.array(z.string()),
+});
+export type RequestTraceEntry = z.infer<typeof RequestTraceEntrySchema>;
+
+export const SystemTelemetrySchema = z.object({
+  schemaVersion: z.string(),
+  service: z.string(),
+  uptimeSec: z.number().nonnegative(),
+  mode: z.enum(["LOCAL_REPLAY", "AWS_SERVERLESS"]),
+  region: z.string(),
+  totalRequests: z.number().int().nonnegative(),
+  compareRequests: z.number().int().nonnegative(),
+  cacheHits: z.number().int().nonnegative(),
+  cacheMisses: z.number().int().nonnegative(),
+  cacheHitRatePct: z.number().nonnegative(),
+  cacheEntries: z.number().int().nonnegative(),
+  cacheCapacity: z.number().int().positive(),
+  latencyP50Ms: z.number().nonnegative(),
+  latencyP95Ms: z.number().nonnegative(),
+  upstreamCallsPerViewerRequest: z.literal(0),
+  cityPacks: z.array(CityPackSpecSchema),
+  iamIsolation: z.array(
+    z.object({
+      roleName: z.string(),
+      allowedPrefixes: z.array(z.string()),
+      deniedPrefixes: z.array(z.string()),
+      purpose: z.string(),
+    })
+  ),
+  ingestionSpec: z.object({
+    schedule: z.string(),
+    enabledInReplayMode: z.boolean(),
+    upstreamFormula: z.string(),
+    pointerStore: z.string(),
+    conditionalWriteCondition: z.string(),
+    dlqRetentionDays: z.number().int(),
+  }),
+  recentTraces: z.array(RequestTraceEntrySchema),
+});
+export type SystemTelemetry = z.infer<typeof SystemTelemetrySchema>;
