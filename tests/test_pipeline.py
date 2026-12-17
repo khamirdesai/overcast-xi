@@ -110,6 +110,31 @@ def test_dod_6_future_outcome_mutation_invariance() -> None:
         assert abs(pred_orig["mhs"][mh]["y_true"] - pred_mut["mhs"][mh]["y_true"]) > 400.0
 
 
+def test_dod_6b_hour_boundary_0800_ist_blocked_at_60m_delay() -> None:
+    """Claude review #3: collected_at=08:00 IST ([08:00,09:00)) MUST NOT affect 09:00 issue at delay=60m."""
+    df = pd.read_parquet(REPO_ROOT / "data" / "processed" / "pm25_2024_clean.parquet")
+    store_orig = SeriesStore(df)
+    store_mut = SeriesStore(df)
+
+    h_0800 = dt_to_hour_idx(datetime(2024, 12, 5, 8, 0, 0, tzinfo=IST))
+    h_0900 = dt_to_hour_idx(datetime(2024, 12, 5, 9, 0, 0, tzinfo=IST))
+    # Mutate the [08:00, 09:00) interval (available at 10:00 IST under 60m delay)
+    store_mut.values[("site_1434", h_0800)] = 999.0
+
+    latest_orig_60 = store_orig.get_latest_asof("site_1434", h_0900, delay_min=60)
+    latest_mut_60 = store_mut.get_latest_asof("site_1434", h_0900, delay_min=60)
+    assert latest_orig_60 == latest_mut_60
+    assert latest_orig_60 is not None
+    # Latest eligible start hour at 09:00 IST under 60m delay MUST be 07:00 ([07:00, 08:00))
+    assert latest_orig_60[0] == dt_to_hour_idx(datetime(2024, 12, 5, 7, 0, 0, tzinfo=IST))
+
+    # At delay=0m, [08:00, 09:00) IS eligible at 09:00 IST
+    latest_mut_0 = store_mut.get_latest_asof("site_1434", h_0900, delay_min=0)
+    assert latest_mut_0 is not None
+    assert latest_mut_0[0] == h_0800
+    assert latest_mut_0[1] == 999.0
+
+
 def test_dod_7_qa_edge_cases() -> None:
     """DoD #7: Conflicting duplicates, invalid units, negative values, local midnight, spikes, future time."""
     raw = [
