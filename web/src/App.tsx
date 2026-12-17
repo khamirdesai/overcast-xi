@@ -310,6 +310,7 @@ export const App: React.FC = () => {
       {activeTab==='home'&&<HomeView go={navigate} data={planner.liveData}/>}
       {activeTab==='rules'&&<RulesView/>}
       {activeTab==='demo'&&<LiveDemoView account={account} planner={planner} draft={draft}
+        snapshot={snapshot} compare={compare} evaluation={evaluation} reducedMotion={reducedMotion}
         tie={traceTie} outage={simulateOutage} coach={()=>open('coach')}
         reason={errorMsg||compare?.reasonSummary}
         scenario={(mode,tie,outage)=>{
@@ -408,11 +409,21 @@ export const App: React.FC = () => {
       )}
 
       {activeTab === "holdout" && (
-        <HoldoutView reducedMotion={reducedMotion} evaluation={evaluation} spatial={spatial} />
+        <HoldoutView
+          reducedMotion={reducedMotion}
+          evaluation={evaluation}
+          spatial={spatial}
+          mode={planner.dataMode}
+          liveData={planner.liveData}
+          snapshot={snapshot}
+          compare={compare}
+          tie={traceTie}
+          outage={simulateOutage}
+        />
       )}
 
       {activeTab === "system" && (
-        <SystemView telemetry={telemetry} onRefresh={refreshTelemetry} />
+        <SystemView telemetry={telemetry} onRefresh={refreshTelemetry} reducedMotion={reducedMotion} />
       )}
     </div>
   );

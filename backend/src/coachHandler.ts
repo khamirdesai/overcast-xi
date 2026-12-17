@@ -144,7 +144,7 @@ async function askBedrockConverse(
   requestId: string
 ): Promise<CoachAnswerResponse> {
   const client = new BedrockRuntimeClient({
-    region: process.env.BEDROCK_REGION ?? process.env.AWS_REGION ?? "ap-south-1",
+    region: process.env.BEDROCK_REGION ?? process.env.AWS_REGION ?? "ap-southeast-2",
   });
   const systemText =
     "You are the Overcast XI Cricket Air & Logistics Coach. Answer the captain concisely using ONLY numbers present in the JSON context. Never invent measurements, never claim health safety, and never claim live DDA bookings exist. Return valid JSON ONLY with keys: answer (string), bulletPoints (string[]), whatsappDraft (string).";

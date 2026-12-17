@@ -122,7 +122,7 @@ export class TelemetryCollector {
       service: "overcast-xi-compare",
       uptimeSec: Number(((Date.now() - this.startedAtMs) / 1000).toFixed(1)),
       mode: isAws ? "AWS_SERVERLESS" : "LOCAL_REPLAY",
-      region: process.env.AWS_REGION ?? "ap-south-1",
+      region: process.env.AWS_REGION ?? "ap-southeast-2",
       totalRequests: this.totalRequests,
       compareRequests: this.compareRequests,
       cacheHits: this.cacheHits,

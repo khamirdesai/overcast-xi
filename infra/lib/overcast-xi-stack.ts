@@ -32,7 +32,8 @@ export class OvercastXiStack extends cdk.Stack {
       encryption: s3.BucketEncryption.S3_MANAGED,
       enforceSSL: true,
       versioned: true,
-      removalPolicy: cdk.RemovalPolicy.RETAIN,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
     });
 
     // 2. Separate private versioned S3 bucket for replay snapshots, eval, and sealed outcomes
@@ -41,7 +42,8 @@ export class OvercastXiStack extends cdk.Stack {
       encryption: s3.BucketEncryption.S3_MANAGED,
       enforceSSL: true,
       versioned: true,
-      removalPolicy: cdk.RemovalPolicy.RETAIN,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+      autoDeleteObjects: true,
     });
 
     // 3. DynamoDB CAS City Pointer table (PAY_PER_REQUEST, monotonic issueEpoch conditional writes)
@@ -58,51 +60,55 @@ export class OvercastXiStack extends cdk.Stack {
       encryption: sqs.QueueEncryption.SQS_MANAGED,
     });
 
-    // 5. CloudFront with Origin Access Control (OAC) over private web S3 bucket
-    const s3Origin = origins.S3BucketOrigin.withOriginAccessControl(webBucket);
+    // 5. Optional CloudFront with OAC (enabled via -c enableCloudFront=true after AWS Support verification)
+    const enableCloudFront = this.node.tryGetContext("enableCloudFront") === "true";
+    let distribution: cloudfront.Distribution | undefined;
+    if (enableCloudFront) {
+      const s3Origin = origins.S3BucketOrigin.withOriginAccessControl(webBucket);
 
-    const tileResponseHeaders = new cloudfront.ResponseHeadersPolicy(
-      this,
-      "TileRangeCorsHeaders",
-      {
-        corsBehavior: {
-          accessControlAllowCredentials: false,
-          accessControlAllowHeaders: ["Range", "If-Range"],
-          accessControlAllowMethods: ["GET", "HEAD"],
-          accessControlAllowOrigins: ["*"],
-          accessControlExposeHeaders: ["Accept-Ranges", "Content-Range", "Content-Length", "ETag"],
-          originOverride: true,
-        },
-      }
-    );
+      const tileResponseHeaders = new cloudfront.ResponseHeadersPolicy(
+        this,
+        "TileRangeCorsHeaders",
+        {
+          corsBehavior: {
+            accessControlAllowCredentials: false,
+            accessControlAllowHeaders: ["Range", "If-Range"],
+            accessControlAllowMethods: ["GET", "HEAD"],
+            accessControlAllowOrigins: ["*"],
+            accessControlExposeHeaders: ["Accept-Ranges", "Content-Range", "Content-Length", "ETag"],
+            originOverride: true,
+          },
+        }
+      );
 
-    const distribution = new cloudfront.Distribution(this, "WebDistribution", {
-      defaultRootObject: "index.html",
-      minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
-      defaultBehavior: {
-        origin: s3Origin,
-        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
-      },
-      additionalBehaviors: {
-        "tiles/*": {
+      distribution = new cloudfront.Distribution(this, "WebDistribution", {
+        defaultRootObject: "index.html",
+        minimumProtocolVersion: cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
+        defaultBehavior: {
           origin: s3Origin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-          allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
-          cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD,
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
-          responseHeadersPolicy: tileResponseHeaders,
         },
-      },
-      errorResponses: [
-        {
-          httpStatus: 403,
-          responseHttpStatus: 200,
-          responsePagePath: "/index.html",
-          ttl: cdk.Duration.minutes(5),
+        additionalBehaviors: {
+          "tiles/*": {
+            origin: s3Origin,
+            viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+            allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+            cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD,
+            cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+            responseHeadersPolicy: tileResponseHeaders,
+          },
         },
-      ],
-    });
+        errorResponses: [
+          {
+            httpStatus: 403,
+            responseHttpStatus: 200,
+            responsePagePath: "/index.html",
+            ttl: cdk.Duration.minutes(5),
+          },
+        ],
+      });
+    }
 
     const backendBundlePath = resolve(process.cwd(), "../backend/dist-lambda");
 
@@ -148,7 +154,6 @@ export class OvercastXiStack extends cdk.Stack {
       role: compareRole,
       memorySize: 256,
       timeout: cdk.Duration.seconds(10),
-      reservedConcurrentExecutions: 10,
       logGroup: compareLogGroup,
       environment: {
         DATA_BUCKET_NAME: dataBucket.bucketName,
@@ -200,7 +205,6 @@ export class OvercastXiStack extends cdk.Stack {
       role: revealRole,
       memorySize: 256,
       timeout: cdk.Duration.seconds(10),
-      reservedConcurrentExecutions: 10,
       logGroup: revealLogGroup,
       environment: {
         DATA_BUCKET_NAME: dataBucket.bucketName,
@@ -262,7 +266,6 @@ export class OvercastXiStack extends cdk.Stack {
       role: ingestRole,
       memorySize: 256,
       timeout: cdk.Duration.seconds(30),
-      reservedConcurrentExecutions: 2,
       deadLetterQueue: ingestDlq,
       logGroup: ingestLogGroup,
       environment: {
@@ -303,7 +306,6 @@ export class OvercastXiStack extends cdk.Stack {
       role: liveRole,
       memorySize: 256,
       timeout: cdk.Duration.seconds(5),
-      reservedConcurrentExecutions: 10,
       logGroup: liveLogGroup,
       environment: {
         ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
@@ -373,7 +375,6 @@ export class OvercastXiStack extends cdk.Stack {
       role: captainRole,
       memorySize: 256,
       timeout: cdk.Duration.seconds(10),
-      reservedConcurrentExecutions: 10,
       logGroup: captainLogGroup,
       environment: {
         CAPTAIN_TABLE_NAME: captainStateTable.tableName,
@@ -423,11 +424,10 @@ export class OvercastXiStack extends cdk.Stack {
       role: coachRole,
       memorySize: 256,
       timeout: cdk.Duration.seconds(15),
-      reservedConcurrentExecutions: 10,
       logGroup: coachLogGroup,
       environment: {
         ENABLE_BEDROCK_COACH: "true",
-        BEDROCK_REGION: "ap-south-1",
+        BEDROCK_REGION: this.region,
         BEDROCK_MODEL_ID: "apac.amazon.nova-lite-v1:0",
         ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
       },
@@ -530,12 +530,81 @@ export class OvercastXiStack extends cdk.Stack {
       integration: revealIntegration,
     });
 
+    // 8e. Least-privilege WebShellLambda serving private S3 frontend assets over same-origin HTTP API v2 HTTPS
+    const webShellLogGroup = new logs.LogGroup(this, "WebShellLogGroup", {
+      retention: logs.RetentionDays.ONE_WEEK,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+    const webShellRole = new iam.Role(this, "WebShellLambdaRole", {
+      assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
+      description: "Read-only web shell server from WebAssetsBucket; explicit Deny on DataArtifactsBucket.",
+    });
+    webShellRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["logs:CreateLogStream", "logs:PutLogEvents"],
+        resources: [webShellLogGroup.logGroupArn, `${webShellLogGroup.logGroupArn}:*`],
+      })
+    );
+    webShellRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["s3:GetObject"],
+        resources: [`${webBucket.bucketArn}/*`],
+      })
+    );
+    webShellRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.DENY,
+        actions: ["s3:*"],
+        resources: [dataBucket.bucketArn, `${dataBucket.bucketArn}/*`],
+      })
+    );
+
+    const webShellFn = new lambda.Function(this, "WebShellLambda", {
+      runtime: lambda.Runtime.NODEJS_22_X,
+      handler: "webShellHandler.handler",
+      code: lambda.Code.fromAsset(backendBundlePath),
+      role: webShellRole,
+      memorySize: 256,
+      timeout: cdk.Duration.seconds(10),
+      logGroup: webShellLogGroup,
+      environment: {
+        WEB_BUCKET_NAME: webBucket.bucketName,
+      },
+    });
+
+    const webShellIntegration = new integrations.HttpLambdaIntegration(
+      "WebShellIntegration",
+      webShellFn
+    );
+    for (const path of ["/", "/{proxy+}"]) {
+      httpApi.addRoutes({
+        path,
+        methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.HEAD],
+        integration: webShellIntegration,
+      });
+    }
+
     const defaultStage = httpApi.defaultStage?.node.defaultChild as apigwv2.CfnStage | undefined;
     if (defaultStage) {
       defaultStage.defaultRouteSettings = {
         throttlingBurstLimit: 50,
         throttlingRateLimit: 25,
       };
+    }
+
+    if (distribution) {
+      distribution.addBehavior(
+        "/api/*",
+        new origins.HttpOrigin(`${httpApi.httpApiId}.execute-api.${this.region}.amazonaws.com`),
+        {
+          viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+          allowedMethods: cloudfront.AllowedMethods.ALLOW_ALL,
+          cachePolicy: cloudfront.CachePolicy.CACHING_DISABLED,
+          originRequestPolicy: cloudfront.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
+        }
+      );
     }
 
     // 10. CloudWatch alarms on errors & DLQ depth
@@ -560,8 +629,10 @@ export class OvercastXiStack extends cdk.Stack {
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     });
 
-    new cdk.CfnOutput(this, "CloudFrontUrl", {
-      value: `https://${distribution.distributionDomainName}`,
+    new cdk.CfnOutput(this, "AppUrl", {
+      value: distribution
+        ? `https://${distribution.distributionDomainName}`
+        : httpApi.apiEndpoint,
     });
     new cdk.CfnOutput(this, "HttpApiUrl", {
       value: httpApi.apiEndpoint,

@@ -1,14 +1,36 @@
 import {ModelArenaView} from "./ModelArenaView"
 import React, { useState } from "react";
 import { Activity, AlertCircle, Calendar, MapPin } from "lucide-react";
+import type {
+  CompareResponse,
+  LiveTelemetryResponse,
+  Snapshot,
+} from "@overcast-xi/shared";
 import type { EvaluationBundle, SpatialTestBundle } from "../api.js";
 
-interface Props { reducedMotion:boolean;
+interface Props {
+  reducedMotion: boolean;
   evaluation: EvaluationBundle | null;
   spatial: SpatialTestBundle | null;
+  mode: "live" | "replay";
+  liveData: LiveTelemetryResponse | null;
+  snapshot: Snapshot | null;
+  compare: CompareResponse | null;
+  tie: boolean;
+  outage: boolean;
 }
 
-export const HoldoutView: React.FC<Props> = ({ evaluation, spatial,reducedMotion }) => {
+export const HoldoutView: React.FC<Props> = ({
+  evaluation,
+  spatial,
+  reducedMotion,
+  mode,
+  liveData,
+  snapshot,
+  compare,
+  tie,
+  outage,
+}) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   if (!evaluation) {
@@ -65,7 +87,16 @@ export const HoldoutView: React.FC<Props> = ({ evaluation, spatial,reducedMotion
 
   return (
     <div className="workspace-page">
-<ModelArenaView evaluation={evaluation} reducedMotion={reducedMotion}/>
+      <ModelArenaView
+        evaluation={evaluation}
+        reducedMotion={reducedMotion}
+        mode={mode}
+        liveData={liveData}
+        snapshot={snapshot}
+        compare={compare}
+        tie={tie}
+        outage={outage}
+      />
       <div className="page-header">
         <div>
           <span className="mono-tag">PRE-REGISTERED TEMPORAL EVALUATION · SPEC {evaluation.specHash.slice(0, 12)}</span>

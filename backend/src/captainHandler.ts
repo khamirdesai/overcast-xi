@@ -324,7 +324,7 @@ function getDefaultStore(): CaptainStore {
   const tableName = process.env.CAPTAIN_TABLE_NAME;
   if (tableName) {
     cachedStore = new DynamoCaptainStore(
-      new DynamoDBClient({ region: process.env.AWS_REGION ?? "ap-south-1" }),
+      new DynamoDBClient({ region: process.env.AWS_REGION ?? "ap-southeast-2" }),
       tableName
     );
   } else {

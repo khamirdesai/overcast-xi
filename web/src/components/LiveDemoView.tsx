@@ -1,7 +1,14 @@
 import { useState } from 'react'
-import type { SaveDecisionInput, RsvpSubmit } from '@overcast-xi/shared'
+import type {
+  CompareResponse,
+  RsvpSubmit,
+  SaveDecisionInput,
+  Snapshot,
+} from '@overcast-xi/shared'
+import type { EvaluationBundle } from '../api'
 import type { useCaptain } from '../useCaptain'
 import type { Planner } from '../usePlanner'
+import { ModelPipelineTheater } from './ModelPipelineTheater'
 import { shortGroundName } from './PlannerSidebar'
 import { CalendarPlus, MessageCircle, RotateCcw } from 'lucide-react'
 
@@ -17,6 +24,10 @@ type Props={
  account:ReturnType<typeof useCaptain>
  planner:Planner
  draft?:SaveDecisionInput
+ snapshot:Snapshot|null
+ compare:CompareResponse|null
+ evaluation:EvaluationBundle|null
+ reducedMotion:boolean
  tie:boolean
  outage:boolean
  reason?:string|null
@@ -27,7 +38,7 @@ function travel(d?:SaveDecisionInput,round=false){
  if(d?.routeDistanceKm==null||d.routeDurationMin==null)return 'Route unavailable'
  return d.routeDistanceKm.toFixed(1)+' km · '+(round?Math.ceil(d.routeDurationMin):d.routeDurationMin.toFixed(1))+' min'
 }
-export function LiveDemoView({account:a,planner,draft,tie,outage,reason,coach,scenario}:Props){
+export function LiveDemoView({account:a,planner,draft,snapshot,compare,evaluation,reducedMotion,tie,outage,reason,coach,scenario}:Props){
  const [step,setStep]=useState(0)
  const [id,setId]=useState<string>()
  const active=a.decisions.find(d=>d.decisionId===id)
@@ -100,6 +111,19 @@ export function LiveDemoView({account:a,planner,draft,tie,outage,reason,coach,sc
      </div>
      <button disabled={!alert} onClick={()=>alert&&a.downloadIcs(alert)}><CalendarPlus size={16}/> Add to Calendar (.ics)</button>
     </section>
+   </div>
+   <div style={{marginTop:24}}>
+     <ModelPipelineTheater
+       compact
+       mode={planner.dataMode}
+       liveData={planner.liveData}
+       snapshot={snapshot}
+       compare={compare}
+       evaluation={evaluation}
+       tie={tie}
+       outage={outage}
+       reducedMotion={reducedMotion}
+     />
    </div>
  </main>
 }

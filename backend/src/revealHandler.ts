@@ -16,7 +16,7 @@ function getDefaultStore(): ArtifactStore {
   const bucket = process.env.DATA_BUCKET_NAME;
   if (bucket) {
     cachedStore = new S3ArtifactStore(
-      new S3Client({ region: process.env.AWS_REGION ?? "ap-south-1" }),
+      new S3Client({ region: process.env.AWS_REGION ?? "ap-southeast-2" }),
       bucket,
       OUTCOME_PREFIX
     );

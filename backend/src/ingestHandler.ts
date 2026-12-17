@@ -295,7 +295,7 @@ export async function handler(event: { time?: string; cityId?: string }): Promis
   if (process.env.ENABLE_LIVE_INGEST !== "true") {
     throw new Error("Live ingestion is disabled in replay mode (ENABLE_LIVE_INGEST != true).");
   }
-  const region = process.env.AWS_REGION ?? "ap-south-1";
+  const region = process.env.AWS_REGION ?? "ap-southeast-2";
   const bucket = process.env.DATA_BUCKET_NAME;
   const tableName = process.env.CITY_POINTER_TABLE;
   if (!bucket || !tableName) {

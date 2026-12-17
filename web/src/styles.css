@@ -1578,3 +1578,106 @@ em {color:var(--green)}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after {animation:none!important;transition:none!important}
 }
+
+/* Model Pipeline Theater, Holdout Race & AWS Live Trace Console */
+.theater-card { padding: 20px; display: grid; gap: 14px; }
+.theater-card--compact { padding: 16px; gap: 12px; }
+.theater-hdr { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.theater-hdr h2 { font: 400 28px/1.1 var(--font-display); color: var(--ink); margin: 4px 0 0; }
+.theater-controls { display: flex; gap: 7px; flex-wrap: wrap; }
+.theater-controls .theater-btn, .edition button.theater-btn {
+  display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line);
+  background: #FFFFFF; color: var(--ink); border-radius: 30px; padding: 7px 13px;
+  font: 600 12px var(--font-ui);
+}
+.theater-controls .theater-btn:hover, .edition button.theater-btn:hover,
+.theater-controls .theater-btn[aria-pressed=true], .edition button.theater-btn[aria-pressed=true] {
+  border-color: var(--green); color: var(--green); background: var(--green-soft);
+}
+.theater-controls .theater-btn--solid, .edition button.theater-btn--solid {
+  background: var(--green); color: #FFFFFF; border-color: var(--green);
+}
+.theater-controls .theater-btn--solid:hover, .edition button.theater-btn--solid:hover {
+  background: #105434; color: #FFFFFF; border-color: #105434;
+}
+.theater-stages { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.theater-stage-pill {
+  text-align: left; padding: 9px 11px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--sub); display: grid; gap: 2px;
+}
+.theater-stage-pill strong { font: 600 12px var(--font-ui); color: var(--ink); }
+.theater-stage-pill span { font-size: 10px; }
+.theater-stage-pill.is-active { background: var(--green-soft); border-color: var(--green); }
+.theater-stage-pill.is-active strong, .theater-stage-pill.is-active span { color: var(--green); }
+.theater-svg-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: #FAF8F4; padding: 6px; }
+.theater-svg { width: 100%; min-width: 780px; height: auto; display: block; }
+.t-col-hdr { font: 700 10px var(--font-mono); fill: #4E5852; letter-spacing: .04em; }
+.t-node-title { font: 600 11.5px var(--font-ui); fill: #111614; }
+.t-mono-bold { font: 700 11px var(--font-mono); }
+.t-tiny { font: 500 10px var(--font-ui); }
+.t-verdict { font: 400 16px var(--font-display); }
+.theater-narration {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+  border-radius: 12px; background: var(--soft); border: 1px solid var(--line);
+}
+.theater-narration p { margin: 0; font-size: 13px; color: var(--ink); line-height: 1.45; }
+.theater-step-badge {
+  flex: none; background: var(--green); color: #FFFFFF; border-radius: 20px;
+  padding: 4px 10px; font: 600 11px var(--font-mono);
+}
+
+/* 28-Day Holdout Race */
+.race-card { padding: 20px; display: grid; gap: 14px; }
+.race-scrubber { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.race-scrubber input { flex: 1; min-width: 140px; accent-color: var(--green); }
+.race-date-badge { background: var(--soft); color: var(--ink); padding: 6px 11px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+.race-flag { background: var(--green-soft); color: var(--green); padding: 5px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+.race-flag--bad { background: var(--crimson-soft); color: #B91C1C; }
+.race-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 18px; align-items: center; }
+.race-bars { display: grid; gap: 10px; }
+.race-bar-row { display: grid; gap: 4px; }
+.race-bar-meta { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--sub); }
+.race-bar-meta strong { color: var(--ink); }
+.race-bar-track { height: 11px; border-radius: 999px; background: #EFECE4; overflow: hidden; }
+.race-bar-fill { height: 100%; border-radius: 999px; transition: width 0.28s ease-out; }
+.race-tally {
+  background: var(--bg); border: 1px solid var(--line); border-radius: 14px;
+  padding: 14px; display: grid; gap: 10px;
+}
+.race-tally > div > span { font: 600 11px var(--font-mono); color: var(--sub); display: block; margin-bottom: 8px; }
+.race-tally-row { display: flex; justify-content: space-between; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13px; }
+
+/* AWS Readiness & Trace Simulator */
+.aws-ready-strip { padding: 16px 20px; display: grid; gap: 12px; }
+.aws-ready-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.aws-ready-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--sub); }
+.aws-ready-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.aws-ready-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 20px;
+  background: var(--green-soft); color: var(--green); font: 600 11.5px var(--font-ui);
+}
+.trace-bar { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 10px; }
+.trace-bar button {
+  display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line);
+  background: #FFFFFF; color: var(--ink); border-radius: 24px; padding: 6px 12px; font: 600 12px var(--font-ui);
+}
+.trace-bar button:hover, .trace-bar button[aria-pressed=true] { background: var(--green-soft); color: var(--green); border-color: var(--green); }
+.trace-bar button.trace-btn--deny[aria-pressed=true], .trace-bar button.trace-btn--deny:hover {
+  background: #FEE2E2; color: #B91C1C; border-color: #B91C1C;
+}
+.trace-status {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 8px 12px; border-radius: 10px; background: var(--green-soft); color: var(--green);
+  font-size: 11.5px; margin-bottom: 10px;
+}
+.trace-status.is-blocked { background: #FEE2E2; color: #B91C1C; }
+
+@media (max-width: 960px) {
+  .theater-stages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .race-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+  .theater-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .theater-hdr h2 { font-size: 22px; }
+  .theater-narration { flex-direction: column; align-items: flex-start; }
+}
