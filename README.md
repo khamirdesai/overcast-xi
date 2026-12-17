@@ -36,11 +36,12 @@ Offline / Scheduled Ingest (Python)
         └── outcomes/*    <── Read-only RevealLambda  (explicit DENY on snapshots/*)
 
 Browser (React + TypeScript + MapLibre GL JS 3D + WGS84 SVG Plot Fallback)
-  ├── Static Shell ── CloudFront + OAC ── Private S3 Web Bucket
+  ├── Static Shell ── CloudFront + OAC ── Private S3 Web Bucket (Editorial Daylight Design System — DESIGN.md)
+  ├── Six Views: Home · Live Demo (Captain <-> Player iPhone RSVP) · 3D Studio (Day/Night) · Models · Rules · AWS
   ├── /api/compare, /api/snapshots, /api/evaluation, /api/spatial, /api/system ── CompareLambda
   ├── /api/reveal/{id} ── RevealLambda (bounded actuals + 06:00–14:00 replay timeline)
   ├── /api/live, /api/route ── LiveProxyLambda (cached Open-Meteo CAMS + OSRM Delhi driving routes)
-  ├── /api/captain/* ── CaptainLambda (Amazon Cognito + DynamoDB CaptainStateTable: profiles & .ics dispatches)
+  ├── /api/captain/* ── CaptainLambda (Amazon Cognito + DynamoDB CaptainStateTable: profiles, .ics & squad RSVPs)
   └── /api/coach ── CoachLambda (Amazon Bedrock Converse API / grounded deterministic policy explainer)
 ```
 

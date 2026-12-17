@@ -1,5 +1,5 @@
 import {useState,useEffect,useRef} from 'react'
-import type {CaptainAuthRequest,CaptainAuthResponse,CaptainProfileUpdate,SaveDecisionInput,SavedDecisionRecord} from '@overcast-xi/shared'
+import type {RsvpSubmit,CaptainAuthRequest,CaptainAuthResponse,CaptainProfileUpdate,SaveDecisionInput,SavedDecisionRecord} from '@overcast-xi/shared'
 import * as api from './api'
 
 const key='overcast_captain_token'
@@ -56,11 +56,21 @@ export function useCaptain(){
  await activate(await api.captainAuth({action:'demo'}))
  })
  },[])
+ async function persist(save:()=>Promise<SavedDecisionRecord>):Promise<SavedDecisionRecord|null>{
+   let saved:SavedDecisionRecord|null=null
+   await run(async()=>{
+     const record=await save()
+     saved=record
+     setDecisions(prev=>[record,...prev.filter(d=>d.decisionId!==record.decisionId)])
+   })
+   return saved
+ }
  return {captain:session?.captain,token,authMode:session?.authMode,decisions,authBusy,authError,useDemo,downloadIcs,
  login:(email:string,password:string)=>auth({action:'login',email,password}),
  register:(email:string,password:string,name:string,teamName:string)=>auth({action:'register',email,password,name,teamName}),
  saveProfile:(patch:CaptainProfileUpdate)=>run(async()=>{if(session)setSession({...session,captain:await api.updateCaptainProfile(token,patch)})}),
- dispatchDecision:(input:SaveDecisionInput)=>run(async()=>{const record=await api.saveDecision(token,input);setDecisions(prev=>[record,...prev])}),
+ dispatchDecision:(input:SaveDecisionInput)=>persist(()=>api.saveDecision(token,input)),
+ submitRsvp:(id:string,rsvp:RsvpSubmit)=>persist(()=>api.submitSquadRsvp(token,id,rsvp)),
  removeDecision:(id:string)=>run(async()=>{await api.deleteDecision(token,id);setDecisions(prev=>prev.filter(d=>d.decisionId!==id))})
  }
 }

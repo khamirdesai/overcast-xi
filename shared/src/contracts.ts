@@ -491,6 +491,25 @@ export const CaptainProfileUpdateSchema = z.object({
 });
 export type CaptainProfileUpdate = z.infer<typeof CaptainProfileUpdateSchema>;
 
+export const SquadRsvpSchema = z.object({
+  playerId: z.string().min(1).max(64),
+  playerName: z.string().min(1).max(80),
+  role: z.string().min(1).max(60),
+  originLabel: z.string().min(1).max(80),
+  status: z.enum(["GOING", "LATE", "NEED_RIDE"]),
+  respondedAtIst: z.string(),
+});
+export type SquadRsvp = z.infer<typeof SquadRsvpSchema>;
+
+export const RsvpSubmitSchema = z.object({
+  playerId: z.string().min(1).max(64),
+  playerName: z.string().min(1).max(80),
+  role: z.string().min(1).max(60),
+  originLabel: z.string().min(1).max(80),
+  status: z.enum(["GOING", "LATE", "NEED_RIDE"]),
+});
+export type RsvpSubmit = z.infer<typeof RsvpSubmitSchema>;
+
 export const SavedDecisionRecordSchema = z.object({
   decisionId: z.string().min(1).max(80),
   captainId: z.string().min(1).max(64),
@@ -508,6 +527,7 @@ export const SavedDecisionRecordSchema = z.object({
   routeDurationMin: z.number().nullable(),
   whatsappMessage: z.string().max(1200),
   status: z.enum(["DISPATCHED", "SAVED"]),
+  rsvps: z.array(SquadRsvpSchema).optional().default([]),
 });
 export type SavedDecisionRecord = z.infer<typeof SavedDecisionRecordSchema>;
 

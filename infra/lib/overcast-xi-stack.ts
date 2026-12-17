@@ -520,6 +520,11 @@ export class OvercastXiStack extends cdk.Stack {
       integration: captainIntegration,
     });
     httpApi.addRoutes({
+      path: "/api/captain/decisions/{decisionId}/rsvp",
+      methods: [apigwv2.HttpMethod.POST],
+      integration: captainIntegration,
+    });
+    httpApi.addRoutes({
       path: "/api/reveal/{snapshotId}",
       methods: [apigwv2.HttpMethod.GET],
       integration: revealIntegration,

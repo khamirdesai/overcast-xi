@@ -8,11 +8,11 @@ export function verdict(d:LiveTelemetryResponse,b:LiveGroundSlot){
 export function recommendation(p:Planner,c:CompareResponse|null,id:string):SaveDecisionInput|undefined{
  const live=p.dataMode==='live',d=p.liveData,b=d?.bestSlot
  const slot=live?b:c?.action
- if(!slot||!c)return
+ if(!slot||(!live&&!c))return
  const {venueId,venueName,slotHour}=slot
  const route=p.routes[venueId]
- const pm25Ugm3=live?b?.pm25Ugm3??null:c.options.find(x=>x.venueId===venueId&&x.slotHour===slotHour)?.pointEstimate??null
- const headline=live&&b&&d?verdict(d,b).headline+' · '+venueName:c.headline
- const whatsappMessage=live?['Practice · '+b!.slotHour+':00 IST · '+venueName, 'Call: '+verdict(d!,b!).headline, 'CAMS model · PM2.5 '+(pm25Ugm3??'—')+' µg/m³',route&&p.origin.label+' · '+route.distanceKm.toFixed(1)+' km · '+Math.ceil(route.durationMin)+' min'].filter(Boolean).join('\n'):c.shareNote
- return {mode:live?'LIVE_MODELLED':'REPLAY',snapshotId:live?null:id,requestId:live?d!.requestId:c.requestId,venueId,venueName,slotHour,headline:headline.slice(0,240),pm25Ugm3,originLabel:p.origin.label,routeDistanceKm:route?.distanceKm??null,routeDurationMin:route?.durationMin??null,whatsappMessage:whatsappMessage.slice(0,1200),status:'DISPATCHED'}
+ const pm25Ugm3=live?b?.pm25Ugm3??null:c!.options.find(x=>x.venueId===venueId&&x.slotHour===slotHour)?.pointEstimate??null
+ const headline=live&&b&&d?verdict(d,b).headline+' · '+venueName:c!.headline
+ const whatsappMessage=live?['Practice · '+b!.slotHour+':00 IST · '+venueName, 'Call: '+verdict(d!,b!).headline, 'CAMS model · PM2.5 '+(pm25Ugm3??'—')+' µg/m³',route&&p.origin.label+' · '+route.distanceKm.toFixed(1)+' km · '+Math.ceil(route.durationMin)+' min'].filter(Boolean).join('\n'):c!.shareNote
+ return {mode:live?'LIVE_MODELLED':'REPLAY',snapshotId:live?null:id,requestId:live?d!.requestId:c!.requestId,venueId,venueName,slotHour,headline:headline.slice(0,240),pm25Ugm3,originLabel:p.origin.label,routeDistanceKm:route?.distanceKm??null,routeDurationMin:route?.durationMin??null,whatsappMessage:whatsappMessage.slice(0,1200),rsvps:[],status:'DISPATCHED'}
 }

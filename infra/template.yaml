@@ -308,7 +308,7 @@ Resources:
       Code:
         S3Bucket:
           Fn::Sub: cdk-hnb659fds-assets-${AWS::AccountId}-us-east-1
-        S3Key: 58e92fd6c897496ffa4eb7ff082bab1be69af314705dac3b4b74bfb810d0053d.zip
+        S3Key: 1e308cc8d697d424957fdd5767a1111572109acfd65bea1aac612d9c8d4b3662.zip
       Environment:
         Variables:
           DATA_BUCKET_NAME:
@@ -334,7 +334,7 @@ Resources:
       - CompareLambdaRole54B7AB3E
     Metadata:
       aws:cdk:path: OvercastXiStack/CompareLambda/Resource
-      aws:asset:path: asset.58e92fd6c897496ffa4eb7ff082bab1be69af314705dac3b4b74bfb810d0053d
+      aws:asset:path: asset.1e308cc8d697d424957fdd5767a1111572109acfd65bea1aac612d9c8d4b3662
       aws:asset:is-bundled: false
       aws:asset:property: Code
   RevealLogGroupF3A47E89:
@@ -416,7 +416,7 @@ Resources:
       Code:
         S3Bucket:
           Fn::Sub: cdk-hnb659fds-assets-${AWS::AccountId}-us-east-1
-        S3Key: 58e92fd6c897496ffa4eb7ff082bab1be69af314705dac3b4b74bfb810d0053d.zip
+        S3Key: 1e308cc8d697d424957fdd5767a1111572109acfd65bea1aac612d9c8d4b3662.zip
       Environment:
         Variables:
           DATA_BUCKET_NAME:
@@ -441,7 +441,7 @@ Resources:
       - RevealLambdaRole781782FD
     Metadata:
       aws:cdk:path: OvercastXiStack/RevealLambda/Resource
-      aws:asset:path: asset.58e92fd6c897496ffa4eb7ff082bab1be69af314705dac3b4b74bfb810d0053d
+      aws:asset:path: asset.1e308cc8d697d424957fdd5767a1111572109acfd65bea1aac612d9c8d4b3662
       aws:asset:is-bundled: false
       aws:asset:property: Code
   IngestLogGroup131E2484:
@@ -531,7 +531,7 @@ Resources:
       Code:
         S3Bucket:
           Fn::Sub: cdk-hnb659fds-assets-${AWS::AccountId}-us-east-1
-        S3Key: 58e92fd6c897496ffa4eb7ff082bab1be69af314705dac3b4b74bfb810d0053d.zip
+        S3Key: 1e308cc8d697d424957fdd5767a1111572109acfd65bea1aac612d9c8d4b3662.zip
       DeadLetterConfig:
         TargetArn:
           Fn::GetAtt:
@@ -561,7 +561,7 @@ Resources:
       - IngestLambdaRole4C0D6793
     Metadata:
       aws:cdk:path: OvercastXiStack/IngestLambda/Resource
-      aws:asset:path: asset.58e92fd6c897496ffa4eb7ff082bab1be69af314705dac3b4b74bfb810d0053d
+      aws:asset:path: asset.1e308cc8d697d424957fdd5767a1111572109acfd65bea1aac612d9c8d4b3662
       aws:asset:is-bundled: false
       aws:asset:property: Code
   LiveProxyLogGroupB01C86AA:
@@ -628,7 +628,7 @@ Resources:
       Code:
         S3Bucket:
           Fn::Sub: cdk-hnb659fds-assets-${AWS::AccountId}-us-east-1
-        S3Key: 58e92fd6c897496ffa4eb7ff082bab1be69af314705dac3b4b74bfb810d0053d.zip
+        S3Key: 1e308cc8d697d424957fdd5767a1111572109acfd65bea1aac612d9c8d4b3662.zip
       Environment:
         Variables:
           ALLOWED_ORIGINS:
@@ -650,7 +650,7 @@ Resources:
       - LiveProxyLambdaRole2F1CC12D
     Metadata:
       aws:cdk:path: OvercastXiStack/LiveProxyLambda/Resource
-      aws:asset:path: asset.58e92fd6c897496ffa4eb7ff082bab1be69af314705dac3b4b74bfb810d0053d
+      aws:asset:path: asset.1e308cc8d697d424957fdd5767a1111572109acfd65bea1aac612d9c8d4b3662
       aws:asset:is-bundled: false
       aws:asset:property: Code
   HourlyIngestScheduleE219F2EE:
@@ -832,7 +832,7 @@ Resources:
       Code:
         S3Bucket:
           Fn::Sub: cdk-hnb659fds-assets-${AWS::AccountId}-us-east-1
-        S3Key: 58e92fd6c897496ffa4eb7ff082bab1be69af314705dac3b4b74bfb810d0053d.zip
+        S3Key: 1e308cc8d697d424957fdd5767a1111572109acfd65bea1aac612d9c8d4b3662.zip
       Environment:
         Variables:
           CAPTAIN_TABLE_NAME:
@@ -858,7 +858,7 @@ Resources:
       - CaptainLambdaRoleCE82ECBB
     Metadata:
       aws:cdk:path: OvercastXiStack/CaptainLambda/Resource
-      aws:asset:path: asset.58e92fd6c897496ffa4eb7ff082bab1be69af314705dac3b4b74bfb810d0053d
+      aws:asset:path: asset.1e308cc8d697d424957fdd5767a1111572109acfd65bea1aac612d9c8d4b3662
       aws:asset:is-bundled: false
       aws:asset:property: Code
   CoachLogGroupD3796E26:
@@ -930,7 +930,7 @@ Resources:
       Code:
         S3Bucket:
           Fn::Sub: cdk-hnb659fds-assets-${AWS::AccountId}-us-east-1
-        S3Key: 58e92fd6c897496ffa4eb7ff082bab1be69af314705dac3b4b74bfb810d0053d.zip
+        S3Key: 1e308cc8d697d424957fdd5767a1111572109acfd65bea1aac612d9c8d4b3662.zip
       Environment:
         Variables:
           ENABLE_BEDROCK_COACH: "true"
@@ -955,7 +955,7 @@ Resources:
       - CoachLambdaRole6B7BE56B
     Metadata:
       aws:cdk:path: OvercastXiStack/CoachLambda/Resource
-      aws:asset:path: asset.58e92fd6c897496ffa4eb7ff082bab1be69af314705dac3b4b74bfb810d0053d
+      aws:asset:path: asset.1e308cc8d697d424957fdd5767a1111572109acfd65bea1aac612d9c8d4b3662
       aws:asset:is-bundled: false
       aws:asset:property: Code
   OvercastXiHttpApi349D33A7:
@@ -1567,6 +1567,41 @@ Resources:
             - Ref: OvercastXiHttpApiPOSTapicaptainauthCaptainIntegration20805980
     Metadata:
       aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/DELETE--api--captain--decisions--{decisionId}/Resource
+  OvercastXiHttpApiPOSTapicaptaindecisionsdecisionIdrsvpCaptainIntegrationPermission9E26BDA0:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName:
+        Fn::GetAtt:
+          - CaptainLambdaC4009AF9
+          - Arn
+      Principal: apigateway.amazonaws.com
+      SourceArn:
+        Fn::Join:
+          - ""
+          - - "arn:"
+            - Ref: AWS::Partition
+            - ":execute-api:us-east-1:"
+            - Ref: AWS::AccountId
+            - ":"
+            - Ref: OvercastXiHttpApi349D33A7
+            - /*/*/api/captain/decisions/{decisionId}/rsvp
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/POST--api--captain--decisions--{decisionId}--rsvp/CaptainIntegration-Permission
+  OvercastXiHttpApiPOSTapicaptaindecisionsdecisionIdrsvpF1F52872:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Ref: OvercastXiHttpApi349D33A7
+      AuthorizationType: NONE
+      RouteKey: POST /api/captain/decisions/{decisionId}/rsvp
+      Target:
+        Fn::Join:
+          - ""
+          - - integrations/
+            - Ref: OvercastXiHttpApiPOSTapicaptainauthCaptainIntegration20805980
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/POST--api--captain--decisions--{decisionId}--rsvp/Resource
   OvercastXiHttpApiGETapirevealsnapshotIdRevealIntegration0A9E3DE6:
     Type: AWS::ApiGatewayV2::Integration
     Properties:

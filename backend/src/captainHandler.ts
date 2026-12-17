@@ -14,11 +14,13 @@ import {
   CaptainAuthResponseSchema,
   CaptainProfileSchema,
   CaptainProfileUpdateSchema,
+  RsvpSubmitSchema,
   SaveDecisionInputSchema,
   SavedDecisionRecordSchema,
   type CaptainProfile,
   type CaptainProfileUpdate,
   type SavedDecisionRecord,
+  type SquadRsvp,
 } from "@overcast-xi/shared";
 import { telemetry } from "./compareHandler.js";
 
@@ -598,6 +600,7 @@ export async function handleCaptainEvent(
       }
       const record = SavedDecisionRecordSchema.parse({
         ...parsed.data,
+        rsvps: parsed.data.rsvps ?? [],
         decisionId: `dec_${randomUUID().slice(0, 10)}`,
         captainId,
         createdAtIst: nowIstIso(),
@@ -618,6 +621,61 @@ export async function handleCaptainEvent(
         reasonCodes: [],
       });
       return jsonResponse(201, record, origin, {
+        "x-overcast-request-id": requestId,
+        "x-overcast-handler-ms": String(handlerMs),
+      });
+    }
+
+    // 5b. POST /api/captain/decisions/{decisionId}/rsvp
+    if (
+      method === "POST" &&
+      (path.startsWith("/api/captain/decisions/") || path.startsWith("/captain/decisions/")) &&
+      path.endsWith("/rsvp")
+    ) {
+      const parts = path.split("/").filter(Boolean);
+      const decisionId = parts[parts.length - 2] ?? "";
+      if (!/^[a-zA-Z0-9_-]+$/.test(decisionId)) {
+        return jsonResponse(400, { error: "Invalid decisionId", requestId }, origin);
+      }
+      const parsedRsvp = RsvpSubmitSchema.safeParse(JSON.parse(event.body ?? "{}"));
+      if (!parsedRsvp.success) {
+        return jsonResponse(
+          400,
+          { error: parsedRsvp.error.issues.map((i) => i.message).join("; "), requestId },
+          origin
+        );
+      }
+      const decisions = await store.listDecisions(captainId);
+      const target = decisions.find((d) => d.decisionId === decisionId);
+      if (!target) {
+        return jsonResponse(404, { error: "Saved decision not found", requestId }, origin);
+      }
+      const entry: SquadRsvp = {
+        ...parsedRsvp.data,
+        respondedAtIst: nowIstIso(),
+      };
+      const existingRsvps = target.rsvps ?? [];
+      const nextRsvps = [
+        entry,
+        ...existingRsvps.filter((r) => r.playerId !== entry.playerId),
+      ];
+      const updated = SavedDecisionRecordSchema.parse({ ...target, rsvps: nextRsvps });
+      await store.putDecision(updated);
+      const handlerMs = Date.now() - startedMs;
+      telemetry.record({
+        timestampUtc: new Date().toISOString(),
+        requestId,
+        route: "POST /captain/rsvp",
+        snapshotId: updated.snapshotId,
+        cacheKey: `${updated.decisionId}:${entry.playerId}`,
+        cacheStatus: "BYPASS",
+        status: 200,
+        handlerMs,
+        uniqueEvidenceCount: nextRsvps.length,
+        recommendationState: entry.status,
+        reasonCodes: [],
+      });
+      return jsonResponse(200, updated, origin, {
         "x-overcast-request-id": requestId,
         "x-overcast-handler-ms": String(handlerMs),
       });

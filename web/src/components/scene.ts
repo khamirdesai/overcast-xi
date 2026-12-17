@@ -21,20 +21,20 @@ export function along(path:Point[]){
 const roads=ARTERIAL_CORRIDORS.map(c=>along(c.coordinates))
 export function traffic(time:number):GeoJSON.FeatureCollection{
  return {type:'FeatureCollection',features:roads.flatMap((sample,i)=>[0,1,2].map(j=>({
- type:'Feature' as const,properties:{color:j===1?'#38BDF8':'#94A3B8'},geometry:{type:'Point' as const,coordinates:sample((time/(54000+7000*i)+j/3+i*.17)%1)}
+ type:'Feature' as const,properties:{color:j===1?'#65796D':'#94A3B8'},geometry:{type:'Point' as const,coordinates:sample((time/(54000+7000*i)+j/3+i*.17)%1)}
  })))}
 }
 export const empty:GeoJSON.FeatureCollection={type:'FeatureCollection',features:[]}
-export function addScene(map:maplibregl.Map){
+export function addScene(map:maplibregl.Map,day:boolean){
  for(const [source,data] of Object.entries({turf:CRICKET_TURF_GEOJSON,landmarks:LANDMARKS_3D_GEOJSON,towers:empty,rings:empty,traffic:traffic(0),route:empty}))
  map.addSource(source,{type:'geojson',data,lineMetrics:source==='route'})
- map.addLayer({id:'overcast-turf',source:'turf',type:'fill',paint:{'fill-color':['match',['get','kind'],'pitch','#FAD493','lake','#167FA1','#119669']}})
+ map.addLayer({id:'overcast-turf',source:'turf',type:'fill',paint:{'fill-color':['match',['get','kind'],'pitch','#FAD493','lake','#D7E2E4','#2E8B57']}})
  map.addLayer({id:'overcast-traffic',source:'traffic',type:'circle',paint:{'circle-color':['get','color'],'circle-radius':3,'circle-blur':.55,'circle-opacity':.85}})
- map.addLayer({id:'overcast-route-casing',source:'route',type:'line',paint:{'line-width':10,'line-color':'#060B11'}})
- map.addLayer({id:'overcast-route-line',source:'route',type:'line',paint:{'line-width':4.5,'line-gradient':['interpolate',['linear'],['line-progress'],0,'#00E5FF',1,'#3DFFB0']}})
+ map.addLayer({id:'overcast-route-casing',source:'route',type:'line',paint:{'line-width':10,'line-color':day?'#FFFFFF':'#060B11'}})
+ map.addLayer({id:'overcast-route-line',source:'route',type:'line',paint:{'line-width':4.5,'line-gradient':['interpolate',['linear'],['line-progress'],0,day?'#146C43':'#00E5FF',1,day?'#146C43':'#3DFFB0']}})
  map.addLayer({id:'overcast-route-dash',source:'route',type:'line',paint:{'line-width':1.8,'line-color':'#F2EFE9','line-dasharray':[3,5]}})
  map.addLayer({id:'overcast-pm25-rings',source:'rings',type:'circle',paint:{'circle-radius':21,'circle-blur':.65,'circle-color':['get','color'],'circle-opacity':.45,'circle-pitch-alignment':'map'}})
- for(const source of ['landmarks','towers'])map.addLayer({id:source==='towers'?'overcast-pm25-towers':'overcast-landmarks',source,type:'fill-extrusion',paint:{'fill-extrusion-color':['get','color'],'fill-extrusion-height':['get','height'],'fill-extrusion-base':['coalesce',['get','base'],0]}})
+ for(const source of ['landmarks','towers'])map.addLayer({id:source==='towers'?'overcast-pm25-towers':'overcast-landmarks',source,type:'fill-extrusion',paint:{'fill-extrusion-color':day&&source==='landmarks'?'#CFC3AE':['get','color'],'fill-extrusion-height':['get','height'],'fill-extrusion-base':['coalesce',['get','base'],0]}})
 }
 
 export function interpolate(points:{hourIst:number,value:number|null}[],hour:number,fallback:number|null){

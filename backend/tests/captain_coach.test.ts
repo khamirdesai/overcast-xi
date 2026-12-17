@@ -156,6 +156,26 @@ describe("Overcast XI Captain Auth, Profile, Decisions & Coach", () => {
     )) as APIGatewayProxyStructuredResultV2;
     expect(JSON.parse(listRes.body ?? "{}").decisions).toHaveLength(1);
 
+    const rsvpRes = (await handleCaptainEvent(
+      makeEvent(
+        "POST",
+        `/api/captain/decisions/${saved.decisionId}/rsvp`,
+        {
+          playerId: "rohan_verma",
+          playerName: "Rohan Verma",
+          role: "Opening Bowler",
+          originLabel: "DU North Campus",
+          status: "GOING",
+        },
+        token
+      ),
+      store
+    )) as APIGatewayProxyStructuredResultV2;
+    expect(rsvpRes.statusCode).toBe(200);
+    const updatedDec = JSON.parse(rsvpRes.body ?? "{}");
+    expect(updatedDec.rsvps).toHaveLength(1);
+    expect(updatedDec.rsvps[0].status).toBe("GOING");
+
     const delRes = (await handleCaptainEvent(
       makeEvent("DELETE", `/api/captain/decisions/${saved.decisionId}`, undefined, token),
       store

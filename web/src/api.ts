@@ -165,3 +165,8 @@ export const fetchSavedDecisions=(token:string)=>request<{decisions:SavedDecisio
 export const saveDecision=(token:string,input:SaveDecisionInput)=>request<SavedDecisionRecord>('/captain/decisions','POST',token,input)
 export const deleteDecision=(token:string,id:string)=>request<{deleted:string}>('/captain/decisions/'+encodeURIComponent(id),'DELETE',token)
 export const askCaptainCoach=(req:CoachQuestionRequest)=>request<CoachAnswerResponse>('/coach','POST',undefined,req)
+
+import type { RsvpSubmit } from '@overcast-xi/shared'
+export function submitSquadRsvp(token:string, decisionId:string, rsvp:RsvpSubmit):Promise<SavedDecisionRecord>{
+  return request('/captain/decisions/'+encodeURIComponent(decisionId)+'/rsvp','POST',token,rsvp)
+}

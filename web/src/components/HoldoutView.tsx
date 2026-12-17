@@ -144,12 +144,12 @@ export const HoldoutView: React.FC<Props> = ({ evaluation, spatial,reducedMotion
                 const y = yPos(tick);
                 return (
                   <g key={tick}>
-                    <line x1={0} y1={y} x2={plotW} y2={y} stroke="rgba(255,255,255,0.08)" />
+                    <line x1={0} y1={y} x2={plotW} y2={y} stroke="rgba(17,22,20,0.08)" />
                     <text
                       x={-10}
                       y={y + 4}
                       textAnchor="end"
-                      fill="#647A8A"
+                      fill="#4E5852"
                       fontSize={11}
                       fontFamily="JetBrains Mono, monospace"
                     >
@@ -171,7 +171,7 @@ export const HoldoutView: React.FC<Props> = ({ evaluation, spatial,reducedMotion
                     y1={yMin}
                     x2={x}
                     y2={yMax}
-                    stroke="rgba(255,255,255,0.12)"
+                    stroke="rgba(17,22,20,0.12)"
                     strokeWidth={1}
                   />
                 );
@@ -181,20 +181,20 @@ export const HoldoutView: React.FC<Props> = ({ evaluation, spatial,reducedMotion
               <path
                 d={buildPath(rows.map((r) => r.unchanged))}
                 fill="none"
-                stroke="#9BB0BF"
+                stroke="#4E5852"
                 strokeWidth={1.75}
                 strokeDasharray="4 4"
               />
               <path
                 d={buildPath(rows.map((r) => r.calD))}
                 fill="none"
-                stroke="#34D399"
+                stroke="#146C43"
                 strokeWidth={2.5}
               />
               <path
                 d={buildPath(rows.map((r) => r.ruleB))}
                 fill="none"
-                stroke="#F59E0B"
+                stroke="#973F0C"
                 strokeWidth={2}
               />
 
@@ -217,16 +217,16 @@ export const HoldoutView: React.FC<Props> = ({ evaluation, spatial,reducedMotion
                       y={0}
                       width={plotW / rows.length}
                       height={plotH}
-                      fill={isHov ? "rgba(255,255,255,0.06)" : "transparent"}
+                      fill={isHov ? "rgba(17,22,20,0.06)" : "transparent"}
                     />
-                    <circle cx={x} cy={yPos(r.calD)} r={isHov ? 5 : 3} fill="#34D399" />
-                    <circle cx={x} cy={yPos(r.ruleB)} r={isHov ? 5 : 3} fill="#F59E0B" />
+                    <circle cx={x} cy={yPos(r.calD)} r={isHov ? 5 : 3} fill="#146C43" />
+                    <circle cx={x} cy={yPos(r.ruleB)} r={isHov ? 5 : 3} fill="#973F0C" />
                     {i % 5 === 0 && (
                       <text
                         x={x}
                         y={plotH + 22}
                         textAnchor="middle"
-                        fill="#647A8A"
+                        fill="#4E5852"
                         fontSize={11}
                         fontFamily="JetBrains Mono, monospace"
                       >
@@ -240,12 +240,12 @@ export const HoldoutView: React.FC<Props> = ({ evaluation, spatial,reducedMotion
 
             {/* Legend */}
             <g transform="translate(52, 316)">
-              <line x1={0} y1={-4} x2={18} y2={-4} stroke="#9BB0BF" strokeWidth={2} strokeDasharray="4 4" />
-              <text x={24} y={0} fill="#9BB0BF" fontSize={11}>Unchanged (66.3)</text>
-              <line x1={160} y1={-4} x2={178} y2={-4} stroke="#34D399" strokeWidth={2.5} />
-              <text x={184} y={0} fill="#F2EFE9" fontSize={11}>Calibrated D (66.3, 0 switches)</text>
-              <line x1={405} y1={-4} x2={423} y2={-4} stroke="#F59E0B" strokeWidth={2} />
-              <text x={429} y={0} fill="#F59E0B" fontSize={11}>Post-hoc Rule B (2.6, 1 harmful)</text>
+              <line x1={0} y1={-4} x2={18} y2={-4} stroke="#4E5852" strokeWidth={2} strokeDasharray="4 4" />
+              <text x={24} y={0} fill="#4E5852" fontSize={11}>Unchanged (66.3)</text>
+              <line x1={160} y1={-4} x2={178} y2={-4} stroke="#146C43" strokeWidth={2.5} />
+              <text x={184} y={0} fill="#111614" fontSize={11}>Calibrated D (66.3, 0 switches)</text>
+              <line x1={405} y1={-4} x2={423} y2={-4} stroke="#973F0C" strokeWidth={2} />
+              <text x={429} y={0} fill="#973F0C" fontSize={11}>Post-hoc Rule B (2.6, 1 harmful)</text>
             </g>
           </svg>
         </section>

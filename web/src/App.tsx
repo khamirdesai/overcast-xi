@@ -1,3 +1,6 @@
+import {HomeView} from './components/HomeView'
+import {RulesView} from './components/RulesView'
+import {LiveDemoView} from './components/LiveDemoView'
 import {useCaptain} from './useCaptain'
 import {CaptainDrawer} from './components/CaptainDrawer'
 import {CoachDrawer} from './components/CoachDrawer'
@@ -6,7 +9,7 @@ import {CAMPUS_ORIGINS} from './data/delhiRoutes'
 import {recommendation} from './recommendation'
 import {usePlanner} from './usePlanner'
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, BarChart3, Calendar, Compass, Server, Sparkles } from "lucide-react";
+import { Activity, Calendar, CloudSun } from "lucide-react";
 import type {
   CompareResponse,
   RevealResponse,
@@ -33,12 +36,12 @@ import { SystemView } from "./components/SystemView.js";
 const DEFAULT_SNAPSHOT_ID = "delhi-2024-12-05-0900ist";
 const ALL_SLOTS = [11, 12, 13] as const;
 
-type WorkspaceTab = "planner" | "holdout" | "system";
+export type WorkspaceTab = "home" | "demo" | "rules" | "planner" | "holdout" | "system";
 
 export const App: React.FC = () => {
   const planner=usePlanner()
   const live=planner.dataMode==="live"
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("planner");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("home");
   const [indexItems, setIndexItems] = useState<SnapshotIndexItem[]>([]);
   const [snapshotId, setSnapshotId] = useState<string>(DEFAULT_SNAPSHOT_ID);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -74,7 +77,7 @@ export const App: React.FC = () => {
   const [mapMode, setMapMode] = useState<MapMode>("3D");
   const [activeHour, setActiveHour] = useState<number>(11);
   const [mobileMapOpen, setMobileMapOpen] = useState<boolean>(true);
-  const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
+  const [reducedMotion] = useState<boolean>(() =>
     typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
   );
@@ -142,7 +145,7 @@ export const App: React.FC = () => {
 
   // Run stateless /api/compare with obsolete request-ID discarding
   const runCompare = useCallback(async () => {
-    if (!snapshot) return;
+    if (!snapshot || snapshot.snapshotId!==snapshotId) return;
     const seq = ++reqSeqRef.current;
     try {
       const effectiveGrounds = allowedGrounds.filter(
@@ -174,7 +177,7 @@ export const App: React.FC = () => {
       }
     }
   }, [
-    snapshot,
+    snapshot, snapshotId,
     incumbentGround,
     incumbentHour,
     allowedGrounds,
@@ -187,6 +190,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     void runCompare();
+    return ()=>{reqSeqRef.current++}
   }, [runCompare]);
 
   useEffect(() => {
@@ -245,7 +249,7 @@ export const App: React.FC = () => {
   const draft=recommendation(planner,loading||errorMsg?null:compare,snapshotId)
   useEffect(()=>{
     const c=account.captain
-    if(!c||step>=0)return
+    if(!c||step>=0||activeTab==="demo")return
     const origin=CAMPUS_ORIGINS.find(o=>o.id===c.defaultOriginId)
     if(origin)planner.choose(origin)
     planner.select(c.homeGround)
@@ -267,71 +271,23 @@ export const App: React.FC = () => {
     setTraceTie(n===1)
     setSimulateOutage(n===2)
   }
-  const curatedDates = [
-    { suffix: "12-05", label: "5 Dec" },
-    { suffix: "12-26", label: "26 Dec" },
-    { suffix: "10-17", label: "17 Oct" },
-  ];
-
+  function navigate(tab:WorkspaceTab){
+    setStep(-1)
+    setActiveTab(tab)
+    window.scrollTo(0,0)
+  }
+  const pages = {home:'Home',demo:'Live Demo',planner:'3D Studio',holdout:'Models',rules:'Rules',system:'AWS'} as const
   return (
     <div className={`app-root ${reducedMotion ? "reduced-motion" : ""}`}>
-      {/* Top 52px Architectural Bar */}
-      <header className="app-topbar">
-        <div className="topbar-left">
-          <div className="brand-mark">
-            <span className="brand-dot" />
-            <span className="brand-name">OVERCAST XI</span>
-          </div>
-          <span className="region-pill">NW Delhi · Pilot</span>
-        </div>
-
-        <nav className="topbar-nav" aria-label="Primary workspaces">
-          <button
-            type="button"
-            className={`nav-tab ${activeTab === "planner" ? "nav-tab--active" : ""}`}
-            onClick={() => setActiveTab("planner")}
-          >
-            <Compass size={14} />
-            <span>Practice Planner</span>
-          </button>
-          <button
-            type="button"
-            className={`nav-tab ${activeTab === "holdout" ? "nav-tab--active" : ""}`}
-            onClick={() => setActiveTab("holdout")}
-          >
-            <BarChart3 size={14} />
-            <span>Models & Holdout</span>
-          </button>
-          <button
-            type="button"
-            className={`nav-tab ${activeTab === "system" ? "nav-tab--active" : ""}`}
-            onClick={() => setActiveTab("system")}
-          >
-            <Server size={14} />
-            <span>System & AWS</span>
-          </button>
+      <header className="mast">
+        <button className="wordmark" onClick={()=>navigate('home')}><CloudSun/> Overcast XI</button>
+        <nav aria-label="Primary workspaces">
+          {(Object.keys(pages) as WorkspaceTab[]).map(tab=><button key={tab} aria-current={activeTab===tab?'page':undefined} onClick={()=>navigate(tab)}>{pages[tab]}</button>)}
         </nav>
-
-        <div className="topbar-right">
-          <button className="icon-btn" onClick={()=>tour(0)}>Judge Tour</button>
-          <button className="icon-btn team-chip" onClick={()=>open('profile')}><span>{account.captain?.teamName||'Captain'}</span></button>
-          {!live&&<><div className="date-pills" role="group" aria-label="Curated morning snapshots">
-            {curatedDates.map((cd) => {
-              const item = indexItems.find((x) => x.dateIst.endsWith(cd.suffix));
-              return (
-                <button
-                  key={cd.suffix}
-                  type="button"
-                  disabled={!item}
-                  className={`date-pill ${snapshotId === item?.snapshotId ? "date-pill--active" : ""}`}
-                  onClick={() => item && setSnapshotId(item.snapshotId)}
-                >
-                  {cd.label}
-                </button>
-              );
-            })}
-          </div>
-
+        <div className="tools">
+          <button onClick={()=>tour(0)}>Judge Tour</button>
+          <button onClick={()=>open('profile')}>{account.captain?.teamName||"St. Stephen's XI"}</button>
+          {activeTab==='planner'&&!live&&
           <div className="date-select-wrap">
             <Calendar size={13} className="select-icon" />
             <select
@@ -348,32 +304,30 @@ export const App: React.FC = () => {
             </select>
           </div>
 
-          <span
-            className="replay-badge"
-            title={snapshot?.accessSource ?? "Historical replay with assumed practice block"}
-          >
-            REPLAY · {accessConfirmed ? "CONFIRMED" : "ASSUMED"}
-          </span></>}
-
-          <button
-            type="button"
-            className={`icon-btn ${reducedMotion ? "icon-btn--active" : ""}`}
-            aria-pressed={reducedMotion}
-            title="Toggle reduced motion"
-            onClick={() => setReducedMotion((v) => !v)}
-          >
-            <Sparkles size={14} />
-            <span className="hide-sm">Reduced Motion</span>
-          </button>
+          }
         </div>
       </header>
-
+      {activeTab==='home'&&<HomeView go={navigate} data={planner.liveData}/>}
+      {activeTab==='rules'&&<RulesView/>}
+      {activeTab==='demo'&&<LiveDemoView account={account} planner={planner} draft={draft}
+        tie={traceTie} outage={simulateOutage} coach={()=>open('coach')}
+        reason={errorMsg||compare?.reasonSummary}
+        scenario={(mode,tie,outage)=>{
+          handleReset()
+          planner.setMode(mode)
+          planner.choose(CAMPUS_ORIGINS[0])
+          setSnapshotId(DEFAULT_SNAPSHOT_ID)
+          setTraceTie(tie)
+          setSimulateOutage(outage)
+          setCompare(null)
+          setLoading(true)
+        }}/>}
       {step>=0&&<JudgeTourBar step={step} go={tour} system={()=>setActiveTab('system')}/>}
       {(drawer==='profile'||drawer==='dispatch')&&<CaptainDrawer account={account} draft={draft} dispatch={drawer==='dispatch'} close={()=>open(null)}/>}
-      {drawer==='coach'&&draft&&compare&&<CoachDrawer close={()=>open(null)} context={{
+      {drawer==='coach'&&draft&&<CoachDrawer close={()=>open(null)} context={{
         mode:draft.mode,snapshotId:draft.snapshotId,venueId:draft.venueId,slotHour:draft.slotHour,
         contextSummary:{
-          headline:draft.headline,reasonSummary:(live?draft.whatsappMessage:compare.reasonSummary).slice(0,600),
+          headline:draft.headline,reasonSummary:(live?draft.whatsappMessage:compare?.reasonSummary??'').slice(0,600),
           livePm25:live?draft.pm25Ugm3:null,
           routeSummary:draft.routeDistanceKm==null?undefined: draft.originLabel+' · '+draft.routeDistanceKm+' km · '+draft.routeDurationMin+' min',
           stationReadings:live?planner.liveData?.stations.slice(0,8).map(s=>({name:s.stationName.slice(0,80),pm25:s.currentPm25})):snapshot?.stations.filter(s=>s.isCore).slice(0,8).map(s=>({name:s.stationName.slice(0,80),pm25:simulateOutage&&s.stationId==='site_1434'?null:snapshot.observations.find(o=>o.stationId===s.stationId)?.valueUgm3??null}))

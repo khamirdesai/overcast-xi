@@ -102,8 +102,8 @@ function MorningChart({points,hour}:{points:{stationId:string,hourIst:number,val
  return <div className="morning">
  <div>06:00 <span>Wazirpur</span><span>Rohini</span>14:00 IST</div>
  {values.length?<svg viewBox="0 0 400 38" preserveAspectRatio="none" role="img" aria-label="Hourly PM2.5 from 06:00 to 14:00 IST">
- {series.map((row,j)=><path key={j} fill="none" stroke={j?'#34D399':'#F59E0B'} strokeWidth="2" d={row.map((v,i)=>v==null?'':(row[i-1]==null?'M':'L')+(i*50)+' '+(34-30*(v-low)/range)).join(' ')}/>)}
- <path stroke="white" d={'M'+(hour-6)*50+' 0v38'}/></svg>:<small>Hourly data unavailable until loaded or revealed</small>}
+ {series.map((row,j)=><path key={j} fill="none" stroke={j?'#146C43':'#C2591A'} strokeWidth="2" d={row.map((v,i)=>v==null?'':(row[i-1]==null?'M':'L')+(i*50)+' '+(34-30*(v-low)/range)).join(' ')}/>)}
+ <path stroke="#111614" d={'M'+(hour-6)*50+' 0v38'}/></svg>:<small>Hourly data unavailable until loaded or revealed</small>}
  </div>
 }
 export const DelhiMap: React.FC<Props> = ({
@@ -132,7 +132,9 @@ export const DelhiMap: React.FC<Props> = ({
  window.addEventListener('resize',resize)
  return()=>window.removeEventListener('resize',resize)
  },[])
- const [ready,setReady]=useState(false)
+ const [mapTheme,setMapTheme]=useState<"day"|"night">("day")
+ const day=mapTheme==="day"
+ const [ready,setReady]=useState<maplibregl.Map|null>(null)
  const [simHour,setHour]=useState(9)
  const [playing,play]=useState(false)
  const [tour,orbit]=useState(false)
@@ -200,7 +202,7 @@ export const DelhiMap: React.FC<Props> = ({
       const mobile = window.innerWidth <= 720;
       map = new maplibregl.Map({
         container: hostRef.current,
-        style: createOvercastMapStyle(),
+        style: createOvercastMapStyle(mapTheme),
         center: NW_DELHI_CENTER,
         zoom: mobile ? 12.1 : 12.7,
         minZoom: 9,
@@ -240,8 +242,8 @@ export const DelhiMap: React.FC<Props> = ({
     map.on("load", () => {
       if (mapRef.current !== map || !(map as unknown as { style?: unknown }).style) return;
       fitPilotBounds();
-      addScene(map)
-      setReady(true)
+      addScene(map,day)
+      setReady(map)
       if (!map.getSource("overcast-links")) {
         map.addSource("overcast-links", {
           type: "geojson",
@@ -264,7 +266,7 @@ export const DelhiMap: React.FC<Props> = ({
             ["==", ["get", "isAlternate"], false],
           ],
           paint: {
-            "line-color": "#34D399",
+            "line-color": day ? "#146C43" : "#34D399",
             "line-width": 12,
             "line-opacity": 0,
           },
@@ -280,7 +282,7 @@ export const DelhiMap: React.FC<Props> = ({
             ["==", ["get", "isAlternate"], false],
           ],
           paint: {
-            "line-color": ["case", ["get", "active"], "#34D399", "#647A8A"],
+            "line-color": ["case", ["get", "active"], day ? "#146C43" : "#34D399", "#647A8A"],
             "line-dasharray":[2,1.6],"line-width": 2.4,
             "line-opacity": 0.92,
           },
@@ -299,8 +301,8 @@ export const DelhiMap: React.FC<Props> = ({
             "line-color": [
               "case",
               ["==", ["get", "simulatedOffline"], true],
-              "#F43F5E",
-              "#F59E0B",
+              day ? "#C81E3B" : "#F43F5E",
+              day ? "#C2591A" : "#F59E0B",
             ],
             "line-width": 2.2,
             "line-dasharray": [3, 2],
@@ -321,12 +323,12 @@ export const DelhiMap: React.FC<Props> = ({
             "text-color": [
               "case",
               ["==", ["get", "simulatedOffline"], true],
-              "#FDA4AF",
+              day ? "#C81E3B" : "#FDA4AF",
               ["==", ["get", "isAlternate"], true],
-              "#FCD34D",
-              "#F2EFE9",
+              day ? "#943C0B" : "#FCD34D",
+              day ? "#111614" : "#F2EFE9",
             ],
-            "text-halo-color": "#08121A",
+            "text-halo-color": day ? "#FFFFFF" : "#08121A",
             "text-halo-width": 2,
           },
         });
@@ -357,13 +359,13 @@ export const DelhiMap: React.FC<Props> = ({
     mapRef.current = map;
 
     return () => {
-      setReady(false);tileErrorsRef.current=[];ro.disconnect();
+      setReady(null);tileErrorsRef.current=[];ro.disconnect();
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
       mapRef.current = null;
       map.remove();
     };
-  }, [mapMode === "Plot"]); // Re-init only when entering/leaving Plot mode
+  }, [mapMode === "Plot", mapTheme]);
 
   // Sync 3D vs 2D camera & buildings layer
   useEffect(() => {
@@ -391,7 +393,7 @@ export const DelhiMap: React.FC<Props> = ({
       });
     };
 
-    if(ready)applyMode();
+    if(ready===map)applyMode();
   }, [ready,mapMode, reducedMotion, narrowMobile]);
 
   // Sync GeoJSON sources & collision-free DOM markers
@@ -407,7 +409,7 @@ export const DelhiMap: React.FC<Props> = ({
       if (midSrc) midSrc.setData(buildLinkMidpointsGeoJson(snapshot, compare));
     };
 
-    if(ready)syncSources();
+    if(ready===map)syncSources();
  labels.current.clear()
 
     markersRef.current.forEach((m) => m.remove());
@@ -425,7 +427,7 @@ export const DelhiMap: React.FC<Props> = ({
         (l) => l.stationId === st.stationId && l.simulatedOffline
       );
       const isSelected = selectedStationId === st.stationId;
-      const isEastRev = st.stationId === "site_1420" && narrowMobile;
+      const isEastRev = st.stationId === "site_125" || (st.stationId === "site_1420" && narrowMobile);
       const isWazirpur = st.stationId === "site_1434";
 
       const btn = document.createElement("button");
@@ -511,9 +513,9 @@ export const DelhiMap: React.FC<Props> = ({
 
  useEffect(()=>{
  const map=mapRef.current
- if(!map||!ready||mapMode==='Plot')return
+ if(!map||ready!==map||mapMode==='Plot')return
  if (mapRef.current !== map || !(map as unknown as { style?: unknown }).style) return;
- const towers=buildStationTowerGeoJson(stations,selectedStationId)
+ const towers=buildStationTowerGeoJson(stations,selectedStationId,day)
  map.getSource<maplibregl.GeoJSONSource>('towers')?.setData(towers)
  map.getSource<maplibregl.GeoJSONSource>('rings')?.setData({type:'FeatureCollection',features:stations.map((s,i)=>({type:'Feature',properties:towers.features[i].properties,geometry:{type:'Point',coordinates:[s.longitude,s.latitude]}}))})
  map.setLight(light(simHour))
@@ -526,7 +528,7 @@ export const DelhiMap: React.FC<Props> = ({
  },[ready,stations,selectedStationId,simHour,mapMode,compare,activeHour,reducedMotion,onSelectGround])
  useEffect(()=>{
  const map=mapRef.current
- if(!map||!ready||mapMode==='Plot')return
+ if(!map||ready!==map||mapMode==='Plot')return
  if (mapRef.current !== map || !(map as unknown as { style?: unknown }).style) return;
  const activeRouteCoords=route?.geometry
  map.getSource<maplibregl.GeoJSONSource>('route')?.setData(activeRouteCoords?{type:'LineString',coordinates:activeRouteCoords}:empty)
@@ -577,7 +579,7 @@ export const DelhiMap: React.FC<Props> = ({
  useEffect(()=>{
  if(reducedMotion||mapMode==='Plot'){orbit(false);return}
  const map=mapRef.current
- if(!map||!ready||!tour)return
+ if(!map||ready!==map||!tour)return
  const start=performance.now(),bearing=map.getBearing()
  let frame=0
  const tick=(now:number)=>{
@@ -591,7 +593,7 @@ export const DelhiMap: React.FC<Props> = ({
   // Camera fly + dual-link pulse when Trace Wazirpur Tie toggles on
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !traceTie || mapMode === "Plot") return;
+    if (!map || ready!==map || !traceTie || mapMode === "Plot") return;
     const wazirpur = snapshot.stations.find((s) => s.stationId === "site_1434");
     if (wazirpur) {
       map.flyTo({
@@ -602,7 +604,7 @@ export const DelhiMap: React.FC<Props> = ({
       });
     }
     triggerPulse();
-  }, [traceTie, mapMode, snapshot, reducedMotion, triggerPulse]);
+  }, [ready, traceTie, mapMode, snapshot, reducedMotion, triggerPulse]);
 
   // Run Wazirpur shared-link pulse animation
   useEffect(() => {
@@ -676,6 +678,9 @@ export const DelhiMap: React.FC<Props> = ({
 
       {/* Minimal Top-Right Mode Switcher + North-Up Reset */}
       <div className="map-hud-tr">
+        <div className="segmented-control">
+          {(["day","night"] as const).map(t=><button key={t} aria-pressed={mapTheme===t} className={mapTheme===t?"seg-btn seg-btn--active":"seg-btn"} onClick={()=>setMapTheme(t)}>{t==="day"?"Day":"Night"}</button>)}
+        </div>
         <div className="segmented-control" role="radiogroup" aria-label="Map projection mode">
           {(["3D", "2D", "Plot"] as const).map((m) => (
             <button
@@ -711,7 +716,7 @@ export const DelhiMap: React.FC<Props> = ({
 
       {/* Bottom Morning Timeline Dock + Attribution */}
       <div className="map-hud-bottom">
-{mapMode!=='Plot'&&<span className="map-status-pill"><b style={{color:'#00E5FF'}}>Road route</b> · <b className="text-mint">Proxy beam</b> · Traffic (illustrative)</span>}
+{mapMode!=='Plot'&&<span className="map-status-pill"><b style={{color:'#146C43'}}>Road route</b> · <b className="text-mint">Proxy beam</b> · Traffic (illustrative)</span>}
  <MorningChart hour={simHour} points={(live?liveData?.hourlyCurve.map(o=>({...o,value:o.pm25Ugm3})):reveal?.hourlyTimeline?.map(o=>({...o,value:o.valueUgm3})))?.filter(o=>!compare.links.some(l=>l.stationId===o.stationId&&l.simulatedOffline))??[]}/>
  <div className="scrub controls">
  <button type="button" onClick={togglePlay}>{playing?<Pause size={12}/>:<Play size={12}/>}{playing?'Pause':'Play Morning'}</button>

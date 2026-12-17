@@ -248,7 +248,7 @@ export const PlannerSidebar: React.FC<Props> = ({
                     </div>
                     <div className="range-bar-wrap" aria-label={`Median ${item.q50 ?? "unavailable"}`}>
                       <svg viewBox="0 0 140 16" className="range-svg">
-                        <rect x={0} y={6} width={140} height={4} rx={2} fill="rgba(255,255,255,0.1)" />
+                        <rect x={0} y={6} width={140} height={4} rx={2} fill="rgba(17,22,20,0.1)" />
                         {item.q10 != null && item.q90 != null && item.q50 != null && (
                           <>
                             <rect
@@ -257,7 +257,7 @@ export const PlannerSidebar: React.FC<Props> = ({
                               width={Math.max(4, (136 * (item.q90 - item.q10)) / scaleMax)}
                               height={8}
                               rx={2}
-                              fill="rgba(52, 211, 153, 0.36)"
+                              fill="rgba(20,108,67, 0.36)"
                             />
                             <rect
                               x={(136 * item.q50) / scaleMax}
@@ -265,7 +265,7 @@ export const PlannerSidebar: React.FC<Props> = ({
                               width={2.5}
                               height={12}
                               rx={1}
-                              fill="#F2EFE9"
+                              fill="#111614"
                             />
                           </>
                         )}

@@ -198,7 +198,7 @@ export function buildStationTowerGeoJson(
     valueUgm3: number | null;
     isCore: boolean;
   }>,
-  selectedStationId: string | null
+  selectedStationId: string | null, day=true
 ): GeoJSON.FeatureCollection {
   const features: GeoJSON.Feature[] = [];
   for (const s of stations) {
@@ -222,7 +222,7 @@ export function buildStationTowerGeoJson(
         stationName: s.stationName,
         valueUgm3: s.valueUgm3,
         height: heightM,
-        color,
+        color: day && s.valueUgm3 != null ? val < 90 ? "#2F6B3A" : val < 180 ? "#C2591A" : "#C81E3B" : color,
         selected: s.stationId === selectedStationId,
       },
       geometry: {

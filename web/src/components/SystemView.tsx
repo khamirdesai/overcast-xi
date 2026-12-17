@@ -184,7 +184,7 @@ export const SystemView: React.FC<Props> = ({ telemetry, onRefresh }) => {
 
           <svg viewBox="0 0 810 350" className="arch-svg" role="img" aria-label="Overcast XI AWS serverless architecture diagram">
             {/* Connectors */}
-            <g stroke="#294A60" strokeWidth={2} fill="none">
+            <g stroke="#9BACA0" strokeWidth={2} fill="none">
               <path d="M165 65 L220 65" />
               <path d="M360 55 L440 48" />
               <path d="M360 78 L440 132" />
@@ -200,15 +200,15 @@ export const SystemView: React.FC<Props> = ({ telemetry, onRefresh }) => {
 
             {/* Nodes */}
             {[
-              { id: "cloudfront" as const, x: 15, y: 28, w: 150, h: 74, label: "CloudFront + OAC", sub: "Private S3 Web + /tiles/*", color: "#34D399" },
-              { id: "apigw" as const, x: 220, y: 28, w: 140, h: 74, label: "HTTP API v2", sub: "25 rps throttle · CORS", color: "#9BB0BF" },
-              { id: "compare" as const, x: 432, y: 12, w: 166, h: 72, label: "CompareLambda", sub: "LRU + EMF · DENY outcomes", color: "#34D399" },
-              { id: "reveal" as const, x: 432, y: 96, w: 166, h: 72, label: "RevealLambda", sub: "outcomes/* ONLY", color: "#F59E0B" },
-              { id: "captain" as const, x: 15, y: 175, w: 185, h: 74, label: "CaptainLambda", sub: "Cognito + CaptainState", color: "#34D399" },
-              { id: "coach" as const, x: 220, y: 175, w: 155, h: 74, label: "CoachLambda", sub: "Bedrock Converse API", color: "#34D399" },
-              { id: "ingest" as const, x: 432, y: 264, w: 166, h: 72, label: "IngestLambda", sub: "EventBridge + DLQ", color: "#647A8A" },
-              { id: "s3" as const, x: 645, y: 18, w: 150, h: 120, label: "Private S3 Data", sub: "snapshots/\neval/\noutcomes/", color: "#34D399" },
-              { id: "ddb" as const, x: 645, y: 175, w: 150, h: 86, label: "DynamoDB Tables", sub: "CityPointer (CAS)\nCaptainStateTable", color: "#9BB0BF" },
+              { id: "cloudfront" as const, x: 15, y: 28, w: 162, h: 74, label: "CloudFront + OAC", sub: "S3 Web OAC + /tiles/*", color: "#146C43" },
+              { id: "apigw" as const, x: 220, y: 28, w: 146, h: 74, label: "HTTP API v2", sub: "25 rps throttle · CORS", color: "#4E5852" },
+              { id: "compare" as const, x: 426, y: 12, w: 180, h: 72, label: "CompareLambda", sub: "LRU + EMF · DENY outcomes", color: "#146C43" },
+              { id: "reveal" as const, x: 426, y: 96, w: 180, h: 72, label: "RevealLambda", sub: "outcomes/* ONLY", color: "#973F0C" },
+              { id: "captain" as const, x: 15, y: 175, w: 185, h: 74, label: "CaptainLambda", sub: "Cognito + CaptainState", color: "#146C43" },
+              { id: "coach" as const, x: 220, y: 175, w: 158, h: 74, label: "CoachLambda", sub: "Bedrock Converse API", color: "#146C43" },
+              { id: "ingest" as const, x: 426, y: 264, w: 180, h: 72, label: "IngestLambda", sub: "EventBridge + DLQ", color: "#4E5852" },
+              { id: "s3" as const, x: 645, y: 18, w: 150, h: 120, label: "Private S3 Data", sub: "snapshots/\neval/\noutcomes/", color: "#146C43" },
+              { id: "ddb" as const, x: 645, y: 175, w: 150, h: 86, label: "DynamoDB Tables", sub: "CityPointer (CAS)\nCaptainStateTable", color: "#4E5852" },
             ].map((n) => {
               const active = selectedNode === n.id;
               return (
@@ -232,14 +232,14 @@ export const SystemView: React.FC<Props> = ({ telemetry, onRefresh }) => {
                     width={n.w}
                     height={n.h}
                     rx={8}
-                    fill={active ? "#152938" : "#0E1B26"}
-                    stroke={active ? n.color : "rgba(255,255,255,0.14)"}
+                    fill={active ? "#E7F4ED" : "#F4F2EC"}
+                    stroke={active ? n.color : "rgba(17,22,20,0.14)"}
                     strokeWidth={active ? 2 : 1}
                   />
                   <text
                     x={n.x + 12}
                     y={n.y + 24}
-                    fill="#F2EFE9"
+                    fill="#111614"
                     fontSize={12.5}
                     fontWeight={700}
                     fontFamily="Space Grotesk, sans-serif"
@@ -251,7 +251,7 @@ export const SystemView: React.FC<Props> = ({ telemetry, onRefresh }) => {
                       key={idx}
                       x={n.x + 12}
                       y={n.y + 44 + idx * 14}
-                      fill="#9BB0BF"
+                      fill="#4E5852"
                       fontSize={10.2}
                       fontFamily="JetBrains Mono, monospace"
                     >
@@ -262,14 +262,14 @@ export const SystemView: React.FC<Props> = ({ telemetry, onRefresh }) => {
               );
             })}
 
-            <rect x={15} y={264} width={215} height={72} rx={8} fill="#0B141D" stroke="rgba(255,255,255,0.08)" />
-            <text x={27} y={288} fill="#9BB0BF" fontSize={11.5} fontWeight={600}>
+            <rect x={15} y={264} width={215} height={72} rx={8} fill="#F4F2EC" stroke="rgba(17,22,20,0.08)" />
+            <text x={27} y={288} fill="#4E5852" fontSize={11.5} fontWeight={600}>
               EventBridge Schedule (rate 1h)
             </text>
-            <text x={27} y={306} fill="#647A8A" fontSize={10.2} fontFamily="JetBrains Mono, monospace">
+            <text x={27} y={306} fill="#4E5852" fontSize={10.2} fontFamily="JetBrains Mono, monospace">
               Disabled in replay mode
             </text>
-            <text x={27} y={322} fill="#647A8A" fontSize={10.2} fontFamily="JetBrains Mono, monospace">
+            <text x={27} y={322} fill="#4E5852" fontSize={10.2} fontFamily="JetBrains Mono, monospace">
               S3 IfNoneMatch + DDB CAS
             </text>
           </svg>
@@ -402,7 +402,7 @@ export const SystemView: React.FC<Props> = ({ telemetry, onRefresh }) => {
                   {pack.status}
                 </span>
               </div>
-              <div className="mono" style={{ fontSize: 11, color: "#9BB0BF" }}>
+              <div className="mono" style={{ fontSize: 11, color: "#4E5852" }}>
                 {pack.cityId} · {pack.timezone} · mapping={pack.mappingVersion}
               </div>
               <ul className="pack-reqs">

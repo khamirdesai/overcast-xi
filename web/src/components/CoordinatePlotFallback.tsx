@@ -66,7 +66,7 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
         position: "relative",
         width: "100%",
         height: "100%",
-        background: "#0A1922",
+        background: "#FFFFFF",
       }}
     >
       <svg
@@ -76,7 +76,7 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
         style={{ width: "100%", height: "100%", display: "block" }}
       >
         {/* Background */}
-        <rect x={0} y={0} width={WIDTH} height={HEIGHT} fill="#0A1922" />
+        <rect x={0} y={0} width={WIDTH} height={HEIGHT} fill="#FFFFFF" />
 
         {/* 1 km WGS84 local coordinate grid */}
         {gridX.map((x, idx) => (
@@ -86,7 +86,7 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
             y1={0}
             x2={x}
             y2={HEIGHT}
-            stroke="rgba(245, 241, 230, 0.08)"
+            stroke="rgba(17,22,20, 0.08)"
             strokeWidth={1}
           />
         ))}
@@ -97,7 +97,7 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
             y1={y}
             x2={WIDTH}
             y2={y}
-            stroke="rgba(245, 241, 230, 0.08)"
+            stroke="rgba(17,22,20, 0.08)"
             strokeWidth={1}
           />
         ))}
@@ -115,12 +115,12 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
             selectedStationId === link.stationId ||
             compare.action.stationId === link.stationId;
           const strokeColor = link.simulatedOffline
-            ? "#eb6f75"
+            ? "#C81E3B"
             : link.isAlternateReference
-              ? "#e39e3b"
+              ? "#973F0C"
               : link.active && !link.stale
-                ? "#4ee1b2"
-                : "rgba(245, 241, 230, 0.55)";
+                ? "#146C43"
+                : "rgba(17,22,20, 0.55)";
 
           return (
             <g
@@ -161,14 +161,14 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
                 width={54}
                 height={18}
                 rx={4}
-                fill="#0A1922"
-                stroke="rgba(245, 241, 230, 0.25)"
+                fill="#FFFFFF"
+                stroke="rgba(17,22,20, 0.25)"
               />
               <text
                 x={midX}
                 y={midY + 3}
                 textAnchor="middle"
-                fill={link.simulatedOffline ? "#f7a6aa" : "#f5f1e6"}
+                fill={link.simulatedOffline ? "#C81E3B" : "#111614"}
                 fontSize={10.5}
                 fontFamily="IBM Plex Mono, monospace"
               >
@@ -216,16 +216,16 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
                 y={pos.y - 8}
                 width={16}
                 height={16}
-                fill={simOff ? "#eb6f75" : "#e39e3b"}
+                fill={simOff ? "#C81E3B" : "#973F0C"}
                 strokeDasharray={simOff ? "4 2" : undefined}
-                stroke={simOff ? "#ffc0c3" : isSelected ? "#4ee1b2" : "#0A1922"}
+                stroke={simOff ? "#C81E3B" : isSelected ? "#146C43" : "#FFFFFF"}
                 strokeWidth={isSelected ? 2.5 : 1.5}
               />
               <text
                 textAnchor="start"
                 x={wazirpur ? pos.x - 4 : pos.x + 13}
                 y={wazirpur ? pos.y - 25 : pos.y - 2}
-                fill="#f8cc82"
+                fill="#973F0C"
                 fontSize={12}
                 fontWeight={700}
                 fontFamily="Inter, sans-serif"
@@ -236,7 +236,7 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
                 textAnchor="start"
                 x={wazirpur ? pos.x - 4 : pos.x + 13}
                 y={wazirpur ? pos.y - 11 : pos.y + 12}
-                fill="#c2beb2"
+                fill="#4E5852"
                 fontSize={10.5}
                 fontFamily="IBM Plex Mono, monospace"
               >
@@ -279,8 +279,8 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
                 cy={pos.y}
                 rx={12}
                 ry={9}
-                fill="#0f2d28"
-                stroke={isChosen ? "#4ee1b2" : "#8df0d0"}
+                fill="#E7F4ED"
+                stroke={isChosen ? "#146C43" : "#146C43"}
                 strokeWidth={isChosen ? 2.8 : 1.8}
               />
               <rect
@@ -288,14 +288,14 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
                 y={pos.y - 4.5}
                 width={3}
                 height={9}
-                fill="#4ee1b2"
+                fill="#146C43"
                 rx={1}
               />
               <text
                 x={pos.x < 115 ? pos.x + 15 : pos.x - 15}
                 y={pos.y + 3}
                 textAnchor={pos.x < 115 ? "start" : "end"}
-                fill="#f5f1e6"
+                fill="#111614"
                 fontSize={12}
                 fontWeight={isChosen ? 700 : 600}
                 fontFamily="Inter, sans-serif"
@@ -306,7 +306,7 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
                 x={pos.x < 115 ? pos.x + 15 : pos.x - 15}
                 y={pos.y + 16}
                 textAnchor={pos.x < 115 ? "start" : "end"}
-                fill="#9ab5b0"
+                fill="#4E5852"
                 fontSize={10}
                 fontFamily="Inter, sans-serif"
               >
@@ -325,15 +325,15 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
             cx={0}
             cy={0}
             r={18}
-            fill="#132c31"
-            stroke="rgba(245,241,230,0.3)"
+            fill="#F4F2EC"
+            stroke="rgba(17,22,20,0.3)"
           />
-          <path d="M0 -11 L5 7 L0 3 L-5 7 Z" fill="#f5f1e6" />
+          <path d="M0 -11 L5 7 L0 3 L-5 7 Z" fill="#111614" />
           <text
             x={0}
             y={-14}
             textAnchor="middle"
-            fill="#f5f1e6"
+            fill="#111614"
             fontSize={10}
             fontWeight={700}
             fontFamily="IBM Plex Mono, monospace"
@@ -349,22 +349,22 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
             y1={0}
             x2={SCALE_PX_PER_KM}
             y2={0}
-            stroke="#f5f1e6"
+            stroke="#111614"
             strokeWidth={2.5}
           />
-          <line x1={0} y1={-5} x2={0} y2={5} stroke="#f5f1e6" strokeWidth={2} />
+          <line x1={0} y1={-5} x2={0} y2={5} stroke="#111614" strokeWidth={2} />
           <line
             x1={SCALE_PX_PER_KM}
             y1={-5}
             x2={SCALE_PX_PER_KM}
             y2={5}
-            stroke="#f5f1e6"
+            stroke="#111614"
             strokeWidth={2}
           />
           <text
             x={SCALE_PX_PER_KM + 8}
             y={4}
-            fill="#f5f1e6"
+            fill="#111614"
             fontSize={11}
             fontFamily="IBM Plex Mono, monospace"
           >
