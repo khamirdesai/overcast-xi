@@ -1,422 +1,345 @@
-import React, { useEffect, useRef, useState } from "react";
-import maplibregl from "maplibre-gl";
+import { useEffect, useRef, useState } from "react";
+import gl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { createOvercastMapStyle } from "../mapStyle";
+import { CoordinatePlotFallback } from "./CoordinatePlotFallback";
 import type { CompareResponse, Snapshot } from "@overcast-xi/shared";
-import { CoordinatePlotFallback } from "./CoordinatePlotFallback.js";
 
-interface Props {
+type Props = {
   snapshot: Snapshot;
   compare: CompareResponse;
-  selectedStationId: string | null;
+  hour: number;
+  trace: boolean;
+  view: string;
   reducedMotion: boolean;
-  forcePlot: boolean;
-  onSelectStation: (stationId: string) => void;
-  onSelectVenue: (venueId: string) => void;
-}
-
-function buildLocalGridGeoJson(): GeoJSON.FeatureCollection {
-  const features: GeoJSON.Feature[] = [];
-  // 0.01 deg WGS84 graticule inside NW Delhi pilot bounds (zero guessed roads)
-  for (let lat = 28.66; lat <= 28.755; lat += 0.01) {
-    features.push({
-      type: "Feature",
-      properties: {},
-      geometry: {
-        type: "LineString",
-        coordinates: [
-          [77.10, Number(lat.toFixed(4))],
-          [77.20, Number(lat.toFixed(4))],
-        ],
-      },
-    });
-  }
-  for (let lon = 77.10; lon <= 77.205; lon += 0.01) {
-    features.push({
-      type: "Feature",
-      properties: {},
-      geometry: {
-        type: "LineString",
-        coordinates: [
-          [Number(lon.toFixed(4)), 28.66],
-          [Number(lon.toFixed(4)), 28.75],
-        ],
-      },
-    });
-  }
-  return { type: "FeatureCollection", features };
-}
-
-function buildLinksGeoJson(snapshot: Snapshot, compare: CompareResponse): GeoJSON.FeatureCollection {
-  const groundById = new Map(snapshot.eligibleGrounds.map((g) => [g.venueId, g]));
-  const stationById = new Map(snapshot.stations.map((s) => [s.stationId, s]));
-  const features: GeoJSON.Feature[] = [];
-  for (const link of compare.links) {
-    const g = groundById.get(link.venueId);
-    const s = stationById.get(link.stationId);
-    if (!g || !s) continue;
-    features.push({
-      type: "Feature",
-      properties: {
-        venueId: link.venueId,
-        stationId: link.stationId,
-        label: `${link.distanceKm.toFixed(2)} km`,
-        active: link.active && !link.stale,
-        shared: link.stationId === "site_1434" && ["pitampura", "ashok_vihar_mdcsc"].includes(link.venueId),
-        simulatedOffline: link.simulatedOffline,
-        isAlternate: link.isAlternateReference,
-      },
-      geometry: {
-        type: "LineString",
-        coordinates: [
-          [g.longitude, g.latitude],
-          [s.longitude, s.latitude],
-        ],
-      },
-    });
-  }
-  return { type: "FeatureCollection", features };
-}
-
-export const DelhiMap: React.FC<Props> = ({
-  snapshot,
-  compare,
-  selectedStationId,
-  reducedMotion,
-  forcePlot,
-  onSelectStation,
-  onSelectVenue,
-}) => {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<maplibregl.Map | null>(null);
-  const markersRef = useRef<maplibregl.Marker[]>([]);
-  const [webglFailed, setWebglFailed] = useState(false);
-  const [pitched, setPitched] = useState(false);
-  const [pulse, setPulse] = useState(0);
+  fail: () => void;
+  select: (id: string) => void;
+};
+const center: [number, number] = [77.149, 28.702];
+const coords = (p: {
+  longitude: number;
+  latitude: number;
+}): [number, number] => [p.longitude, p.latitude];
+export const short = (id: string) =>
+  id === "pitampura"
+    ? "Pitampura"
+    : id === "rohini_s14"
+      ? "Rohini S14"
+      : "Ashok Vihar";
+export function DelhiMap(p: Props) {
+  const {
+    snapshot: s,
+    compare: c,
+    hour,
+    trace,
+    view,
+    reducedMotion: rm,
+    fail,
+    select,
+  } = p;
+  const host = useRef<HTMLDivElement>(null),
+    overlay = useRef<HTMLDivElement>(null);
+  const [map, ready] = useState<gl.Map>(),
+    [station, pick] = useState("");
+  const svg = view === "SVG Plot";
   useEffect(() => {
-    setPulse(0);
-  }, [forcePlot, webglFailed, reducedMotion, compare]);
-  useEffect(() => {
-    if (!pulse) return;
-    const timer = window.setTimeout(() => setPulse(0), 1000);
-    return () => window.clearTimeout(timer);
-  }, [pulse]);
-  const shared = ["pitampura", "ashok_vihar_mdcsc"].every((venueId) =>
-    compare.links.some((l) => l.venueId === venueId && l.stationId === "site_1434" &&
-      l.active && !l.stale && !l.simulatedOffline && !l.isAlternateReference)
-  );
-  const selectStation = React.useCallback((id: string) => {
-    onSelectStation(id);
-    if (id === "site_1434" && shared && !reducedMotion &&
-        !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      setPulse((n) => n + 1);
-    }
-  }, [shared, reducedMotion, onSelectStation]);
-
-  useEffect(() => {
-    if (forcePlot || webglFailed || !containerRef.current) return;
-
-    let map: maplibregl.Map;
+    if (svg) return;
+    let m: gl.Map;
     try {
-      map = new maplibregl.Map({
-        container: containerRef.current,
-        center: [77.149, 28.702],
-        zoom: 12.2,
-        minZoom: 10,
-        maxZoom: 14.8,
-        maxBounds: [[77.02, 28.58], [77.28, 28.83]],
-
-        pitch: 0,
-        bearing: 0,
+      m = new gl.Map({
+        container: host.current!,
+        style: createOvercastMapStyle(),
+        center,
+        zoom: 12.6,
+        pitch: rm || view === "2D" ? 0 : 46,
+        bearing: rm || view === "2D" ? 0 : -14,
+        maxBounds: [
+          [77.05, 28.63],
+          [77.24, 28.78],
+        ],
+        minZoom: 11,
+        maxZoom: 17,
+        maxPitch: 65,
         attributionControl: false,
-        style: {
-          version: 8,
-          sources: {
-            graticule: {
-              type: "geojson",
-              data: buildLocalGridGeoJson(),
-            },
-            links: {
-              type: "geojson",
-              data: buildLinksGeoJson(snapshot, compare),
-            },
-          },
-          layers: [
-            {
-              id: "bg",
-              type: "background",
-              paint: { "background-color": "#0b1b21" },
-            },
-            {
-              id: "graticule-lines",
-              type: "line",
-              source: "graticule",
-              paint: {
-                "line-color": "rgba(245, 241, 230, 0.08)",
-                "line-width": 1,
-              },
-            },
-            {
-              id: "evidence-links-solid",
-              type: "line",
-              source: "links",
-              filter: ["all", ["==", ["get", "simulatedOffline"], false], ["==", ["get", "isAlternate"], false]],
-              paint: {
-                "line-color": ["case", ["get", "active"], "#4ee1b2", "#91aaa5"],
-                "line-width": 2.4,
-                "line-opacity": 0.9,
-              },
-            },
-            {
-              id: "shared-pulse",
-              type: "line",
-              source: "links",
-              filter: ["all", ["get", "shared"], ["get", "active"], ["!", ["get", "simulatedOffline"]], ["!", ["get", "isAlternate"]]],
-              paint: {
-                "line-color": "#4ee1b2",
-                "line-opacity": 0,
-                "line-width": 14,
-                "line-opacity-transition": { duration: 0 },
-              },
-            },
-            {
-              id: "evidence-links-dashed",
-              type: "line",
-              source: "links",
-              filter: ["any", ["==", ["get", "simulatedOffline"], true], ["==", ["get", "isAlternate"], true]],
-              paint: {
-                "line-color": [
-                  "case",
-                  ["==", ["get", "simulatedOffline"], true],
-                  "#eb6f75",
-                  "#e39e3b",
-                ],
-                "line-width": 2.2,
-                "line-dasharray": [3, 2],
-              },
-            },
-          ],
-        },
+        cooperativeGestures: innerWidth <= 1023,
       });
-
-      map.addControl(new maplibregl.ScaleControl({ maxWidth: 110, unit: "metric" }), "bottom-left");
-      map.on("error", () => {
-        setWebglFailed(true);
-      });
-      mapRef.current = map;
     } catch {
-      setWebglFailed(true);
+      fail();
       return;
     }
-
-    const observer = new ResizeObserver(() => {
-      map.resize();
-      if (map.getContainer().clientWidth && !map.getPitch()) {
-        map.fitBounds([[77.110, 28.666], [77.190, 28.738]], {
-          padding: { top: 36, bottom: 42, left: 32, right: 44 },
-          duration: 0,
-          maxZoom: 12.4,
-        });
+    let errors: number[] = [];
+    m.on("error", (e) => {
+      if (
+        "tile" in e ||
+        "sourceId" in e ||
+        /tiles.openfreemap|webgl/i.test(e.error.message)
+      ) {
+        const now = Date.now();
+        errors = errors.filter((t) => now - t < 10000);
+        errors.push(now);
+        if (errors.length >= 3 || !("tile" in e)) fail();
       }
     });
-    observer.observe(containerRef.current);
+    m.on("webglcontextlost", fail);
+    m.on("load", () => ready(m));
+    const observer = new ResizeObserver(() => m.resize());
+    observer.observe(host.current!);
     return () => {
       observer.disconnect();
-      markersRef.current.forEach((m) => m.remove());
-      markersRef.current = [];
-      map.remove();
-      mapRef.current = null;
+      m.remove();
+      ready(undefined);
     };
-  }, [forcePlot, webglFailed]);
-
+  }, [svg, fail]);
+  const waz = s.stations.find((t) => t.stationId === "site_1434");
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !pulse || !shared || reducedMotion) return;
-    const pref = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const start = performance.now();
-    let frame = 0;
-    const draw = (now: number) => {
-      const t = pref.matches ? 1 : Math.min(1, (now - start) / 950);
-      if (map.getLayer("shared-pulse")) {
-        map.setPaintProperty("shared-pulse", "line-opacity", 0.65 * Math.sin(Math.PI * t));
-      }
-      if (t < 1) frame = requestAnimationFrame(draw);
+    if (!map || svg) return;
+    const three = view === "3D" && !rm;
+    map.setLayoutProperty("bldg-3d", "visibility", three ? "visible" : "none");
+    map.setFilter("bldg-flat", three ? ["!has", "render_height"] : null);
+    const camera = {
+      center: trace && waz ? coords(waz) : center,
+      zoom: trace ? 13.4 : 12.6,
+      pitch: three ? 46 : 0,
+      bearing: three ? -14 : 0,
     };
-    frame = requestAnimationFrame(draw);
+    if (rm) map.jumpTo(camera);
+    else if (trace) map.flyTo({ ...camera, duration: 1200, curve: 1.4 });
+    else map.easeTo({ ...camera, duration: 600 });
+  }, [map, svg, trace, waz, view, rm]);
+  const links = c.links.flatMap((l) => {
+    const g = s.eligibleGrounds.find((g) => g.venueId === l.venueId),
+      t = s.stations.find((t) => t.stationId === l.stationId);
+    return g && t ? [{ ...l, g, t }] : [];
+  });
+  useEffect(() => {
+    if (!map || svg) return;
+    map.addSource("measure", {
+      type: "geojson",
+      data: {
+        type: "FeatureCollection",
+        features: links.map((l, id) => ({
+          type: "Feature",
+          id,
+          properties: {
+            kind: l.simulatedOffline
+              ? "offline"
+              : l.isAlternateReference
+                ? "alt"
+                : "normal",
+            shared: l.stationId === "site_1434" && !l.simulatedOffline,
+          },
+          geometry: {
+            type: "LineString",
+            coordinates: [coords(l.g), coords(l.t)],
+          },
+        })),
+      },
+    });
+    const colors = { normal: "#4EE1B2", alt: "#E39E3B", offline: "#EB6F75" };
+    for (const [id, color] of Object.entries(colors))
+      map.addLayer(
+        {
+          id,
+          type: "line",
+          source: "measure",
+          filter: ["==", "kind", id],
+          paint: {
+            "line-width": 1.8,
+            "line-color": color,
+            "line-opacity": 0.9,
+            "line-dasharray": id === "normal" ? [1, 2] : [5, 3],
+          },
+        },
+        "road-label",
+      );
+    let frame = 0;
+    if (trace && !rm) {
+      map.addLayer(
+        {
+          id: "pulse",
+          type: "line",
+          source: "measure",
+          filter: ["==", "shared", true],
+          paint: {
+            "line-width": 7,
+            "line-color": colors.normal,
+            "line-opacity-transition": { duration: 0 },
+          },
+        },
+        "road-label",
+      );
+      const tick = (t: number) => {
+        map.setPaintProperty(
+          "pulse",
+          "line-opacity",
+          0.32 + 0.3 * Math.sin(t / 220),
+        );
+        frame = requestAnimationFrame(tick);
+      };
+      frame = requestAnimationFrame(tick);
+    }
     return () => {
       cancelAnimationFrame(frame);
-      if (mapRef.current === map && map.getLayer("shared-pulse")) {
-        map.setPaintProperty("shared-pulse", "line-opacity", 0);
-      }
+      if (!map.getContainer().isConnected || !map.style) return;
+      for (const id of [...Object.keys(colors), "pulse"])
+        if (map.getLayer(id)) map.removeLayer(id);
+      map.removeSource("measure");
     };
-  }, [pulse, shared, reducedMotion, forcePlot, webglFailed]);
-
-  // Sync GeoJSON links and DOM markers when compare/snapshot/selection changes
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || forcePlot || webglFailed) return;
-
-    const updateLayers = () => {
-      const src = map.getSource("links") as maplibregl.GeoJSONSource | undefined;
-      if (src) {
-        src.setData(buildLinksGeoJson(snapshot, compare));
-      }
-    };
-
-    if (map.getSource("links")) {
-      updateLayers();
-    } else {
-      map.once("load", updateLayers);
-    }
-
-    const focused = markersRef.current.find((m) => m.getElement() === document.activeElement)
-      ?.getElement().dataset.id;
-    markersRef.current.forEach((m) => m.remove());
-    markersRef.current = [];
-
-    const obsByStation = new Map(snapshot.observations.map((o) => [o.stationId, o]));
-
-    // Station markers (amber indexed squares)
-    for (const st of snapshot.stations) {
-      if (!["site_1434", "site_1420", "site_1430", "site_125"].includes(st.stationId)) continue;
-      const obs = obsByStation.get(st.stationId);
-      const simOff = compare.links.some(
-        (l) => l.stationId === st.stationId && l.simulatedOffline
-      );
-      const isSelected = selectedStationId === st.stationId;
-      const el = document.createElement("button");
-      el.type = "button";
-      el.dataset.id = st.stationId;
-      el.setAttribute("aria-pressed", String(isSelected));
-      if (simOff) el.className = "outage";
-      el.setAttribute(
-        "aria-label",
-        `Station ${st.stationName}, ${simOff ? "simulated offline" : obs?.valueUgm3 ?? "stale"}`
-      );
-      const isEastEdge = st.stationId === "site_1420";
-      el.style.cssText =
-        `display:flex;align-items:center;gap:6px;background:transparent;border:none;padding:0;cursor:pointer;${
-          isEastEdge ? "flex-direction:row-reverse;" : ""
-        }`;
-      const sq = document.createElement("span");
-      sq.style.cssText = `width:14px;height:14px;display:inline-block;background:${
-        simOff ? "#eb6f75" : "#e39e3b"
-      };border:2px solid ${isSelected ? "#4ee1b2" : "#0b1b21"};`;
-      const lbl = document.createElement("span");
-      lbl.style.cssText =
-        "background:rgba(11,27,33,0.9);color:#f8cc82;padding:2px 6px;border-radius:4px;font-size:11px;font-family:IBM Plex Mono,monospace;border:1px solid rgba(245,241,230,0.2);white-space:nowrap;";
-      const shortName = st.stationName.split(",")[0];
-      lbl.textContent = simOff
-        ? `${shortName} (OFF)`
-        : obs?.valueUgm3 !== null && obs?.valueUgm3 !== undefined
-        ? `${shortName} · ${Math.round(obs.valueUgm3)}`
-        : `${shortName} (STALE)`;
-
-      el.appendChild(sq);
-      el.appendChild(lbl);
-      el.addEventListener("click", () => {
-        selectStation(st.stationId);
-        if (!reducedMotion && st.stationId !== "site_1434") {
-          map.easeTo({ center: [st.longitude, st.latitude], pitch: 38, duration: 700 });
-          setPitched(true);
-        }
-      });
-
-      const marker = new maplibregl.Marker({
-        element: el,
-        anchor: isEastEdge ? "right" : st.stationId === "site_1434" ? "bottom-left" : "left",
-        offset: isEastEdge ? [7, 4] : st.stationId === "site_1434" ? [-7, 4] : [-7, 0],
-      })
-        .setLngLat([st.longitude, st.latitude])
-        .addTo(map);
-      markersRef.current.push(marker);
-    }
-
-    // Ground markers (mint cricket-oval symbols)
-    for (const g of snapshot.eligibleGrounds) {
-      const isChosen = compare.action.venueId === g.venueId;
-      const el = document.createElement("button");
-      el.type = "button";
-      el.dataset.id = g.venueId;
-      el.setAttribute("aria-label", `Ground ${g.name}`);
-      el.style.cssText =
-        "display:flex;align-items:center;gap:6px;background:transparent;border:none;padding:0;cursor:pointer;";
-      const oval = document.createElement("span");
-      oval.style.cssText = `width:20px;height:14px;border-radius:50%;display:inline-block;background:#102925;border:${
-        isChosen ? "2.5px" : "1.8px"
-      } solid ${isChosen ? "#4ee1b2" : "#8df0d0"};`;
-      const lbl = document.createElement("span");
-      lbl.style.cssText =
-        "background:rgba(16,41,37,0.92);color:#f5f1e6;padding:2px 6px;border-radius:4px;font-size:11.5px;font-weight:600;border:1px solid rgba(78,225,178,0.35);white-space:nowrap;";
-      lbl.textContent =
-        g.venueId === "pitampura"
-          ? "Pitampura"
-          : g.venueId === "rohini_s14"
-          ? "Rohini Sec 14"
-          : "Ashok Vihar (MDCSC)";
-
-      el.style.flexDirection = "row-reverse";
-      el.appendChild(oval);
-      el.appendChild(lbl);
-      el.addEventListener("click", () => {
-        onSelectVenue(g.venueId);
-        if (!reducedMotion) {
-          map.easeTo({ center: [g.longitude, g.latitude], pitch: 38, duration: 700 });
-          setPitched(true);
-        }
-      });
-
-      const marker = new maplibregl.Marker({ element: el, anchor: "right", offset: [10, 0] })
-        .setLngLat([g.longitude, g.latitude])
-        .addTo(map);
-      markersRef.current.push(marker);
-    }
-    if (focused) {
-      markersRef.current.find((m) => m.getElement().dataset.id === focused)?.getElement().focus({ preventScroll: true });
-    }
-    return () => { map.off("load", updateLayers); };
-  }, [snapshot, compare, selectedStationId, reducedMotion, forcePlot, webglFailed, selectStation, onSelectVenue]);
-
-  const resetNorthUp = () => {
-    setPitched(false);
-    if (mapRef.current) {
-      mapRef.current.easeTo({
-        center: [77.149, 28.702],
-        pitch: 0,
-        bearing: 0,
-        duration: reducedMotion ? 0 : 650,
-      });
-    }
-  };
-
-  if (forcePlot || webglFailed) {
-    return (
-      <>
-        {webglFailed && !forcePlot && <span className="fallback-note" role="status">WebGL unavailable · Coordinate plot</span>}
-        <CoordinatePlotFallback
-          snapshot={snapshot}
-          compare={compare}
-          selectedStationId={selectedStationId}
-          pulse={shared && !reducedMotion ? pulse : 0}
-          onSelectStation={selectStation}
-          onSelectVenue={onSelectVenue}
-        />
-      </>
-    );
-  }
-
-  return (
-    <div style={{ position: "relative", width: "100%", height: "100%" }}>
-      <div ref={containerRef} style={{ width: "100%", height: "100%" }} />
-      {pitched && (
-        <button
-          type="button"
-          className="btn"
-          onClick={resetNorthUp}
-          style={{ position: "absolute", top: 10, right: 10, zIndex: 5 }}
-        >
-          Reset north-up
-        </button>
-      )}
-    </div>
+  }, [map, svg, c, s, trace, rm]);
+  const stations = s.stations.filter(
+    (t) => links.some((l) => l.t === t) || t.stationId === "site_1420",
   );
-};
+  const positions = [
+    ...stations.map(coords),
+    ...s.eligibleGrounds.map(coords),
+    ...links.map(({ g, t }): [number, number] => [
+      (g.longitude + t.longitude) / 2,
+      (g.latitude + t.latitude) / 2,
+    ]),
+  ];
+  useEffect(() => {
+    if (!map || svg) return;
+    function layout() {
+      const root = overlay.current;
+      if (!root || !map || root.children.length !== positions.length) return;
+      const mobile = root.clientWidth < 1024;
+      const left = mobile ? 4 : root.clientWidth < 1280 ? 360 : 400,
+        right =
+          root.clientWidth - (mobile ? 4 : root.clientWidth < 1280 ? 292 : 320);
+      const points = positions.map((p) => map.project(p));
+      const boxes = points
+        .slice(0, stations.length + s.eligibleGrounds.length)
+        .map(({ x, y }) => [x - 10, y - 10, x + 10, y + 10]);
+      Array.from(root.children).forEach((node, i) => {
+        const el = node as HTMLElement,
+          { x, y } = points[i],
+          tag = el.lastElementChild as HTMLElement;
+        el.style.transform = "translate(" + x + "px," + y + "px)";
+        const w = tag.offsetWidth,
+          h = tag.offsetHeight,
+          mid = el.classList.contains("distance");
+        const reverse = el.classList.contains("reverse");
+        const offsets = mid
+          ? [[-w / 2, -h / 2]]
+          : reverse
+            ? [
+                [-w - 15, -h / 2],
+                [15, -h / 2],
+              ]
+            : [
+                [15, -h / 2],
+                [-w - 15, -h / 2],
+              ];
+        for (const dy of [1, -1, 2, -2, 3, -3])
+          offsets.push([-w / 2, dy * (h + 5) - h / 2]);
+        if (x < 0 || x > root.clientWidth || y < 0 || y > root.clientHeight) {
+          tag.style.visibility = "hidden";
+          return;
+        }
+        for (const [dx, dy] of offsets) {
+          const a = Math.max(left, Math.min(right - w, x + dx)),
+            b = y + dy;
+          if (
+            b < (mobile ? 2 : 78) ||
+            b + h > root.clientHeight - (mobile ? 2 : 100) ||
+            boxes.some(
+              ([l, t, r, d]) =>
+                a < r + 2 && a + w > l - 2 && b < d + 2 && b + h > t - 2,
+            )
+          )
+            continue;
+          tag.style.left = a - x + "px";
+          tag.style.top = dy + "px";
+          boxes.push([a, b, a + w, b + h]);
+          return;
+        }
+        tag.style.visibility = "hidden";
+      });
+    }
+    const draw = () => {
+      overlay.current
+        ?.querySelectorAll("span")
+        .forEach((n) => (n.style.visibility = ""));
+      layout();
+    };
+    draw();
+    map.on("move", draw);
+    map.on("resize", draw);
+    return () => {
+      map.off("move", draw);
+      map.off("resize", draw);
+    };
+  }, [map, svg, s, c, hour]);
+  if (svg)
+    return (
+      <div className="plot">
+        <CoordinatePlotFallback
+          snapshot={s}
+          compare={c}
+          hour={hour}
+          pulse={trace && !rm ? 1 : 0}
+          selectedStationId={station}
+          onSelectStation={pick}
+          onSelectVenue={select}
+        />
+      </div>
+    );
+  return (
+    <>
+      <div id="map" ref={host} />
+      {map && (
+        <div className="overlay" ref={overlay}>
+          {stations.map((t) => {
+            const off = links.some((l) => l.t === t && l.simulatedOffline),
+              obs = s.observations.find((o) => o.stationId === t.stationId);
+            return (
+              <button
+                key={t.stationId}
+                className={
+                  "pin radar " +
+                  (off ? "off " : "") +
+                  (t.stationId === "site_1420" ? "reverse" : "")
+                }
+                aria-pressed={station === t.stationId}
+                onClick={() => pick(t.stationId)}
+              >
+                <i>{off ? "×" : "◎"}</i>
+                <span>
+                  {t.stationName.split(",")[0]}
+                  <b>
+                    {off
+                      ? "Offline"
+                      : (obs?.valueUgm3?.toFixed(0) ?? "—") + " obs"}
+                  </b>
+                </span>
+              </button>
+            );
+          })}
+          {s.eligibleGrounds.map((g) => (
+            <button
+              key={g.venueId}
+              className="pin reverse"
+              onClick={() => select(g.venueId)}
+            >
+              <i />
+              <span>
+                {short(g.venueId)}
+                <b>
+                  {hour}:00 ·{" "}
+                  {c.options
+                    .find((o) => o.venueId === g.venueId && o.slotHour === hour)
+                    ?.q50?.toFixed(0) ?? "—"}
+                </b>
+              </span>
+            </button>
+          ))}
+          {links.map((l, i) => (
+            <div key={i} className="distance">
+              <span>{l.distanceKm.toFixed(2)} km</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}

@@ -2,6 +2,7 @@ import React from "react";
 import type { CompareResponse, Snapshot } from "@overcast-xi/shared";
 
 interface Props {
+  hour: number;
   pulse: number;
   snapshot: Snapshot;
   compare: CompareResponse;
@@ -31,6 +32,7 @@ function project(lat: number, lon: number): { x: number; y: number } {
 
 export const CoordinatePlotFallback: React.FC<Props> = ({
   pulse,
+  hour,
   snapshot,
   compare,
   selectedStationId,
@@ -38,20 +40,35 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
   onSelectVenue,
 }) => {
   const stationById = new Map(snapshot.stations.map((s) => [s.stationId, s]));
-  const groundById = new Map(snapshot.eligibleGrounds.map((g) => [g.venueId, g]));
-  const obsByStation = new Map(snapshot.observations.map((o) => [o.stationId, o]));
+  const groundById = new Map(
+    snapshot.eligibleGrounds.map((g) => [g.venueId, g]),
+  );
+  const obsByStation = new Map(
+    snapshot.observations.map((o) => [o.stationId, o]),
+  );
 
   // Only plot core NW Delhi stations inside or near the bounded frame
   const visibleStations = snapshot.stations.filter((s) =>
-    ["site_1434", "site_1420", "site_1430", "site_125"].includes(s.stationId)
+    ["site_1434", "site_1420", "site_1430", "site_125"].includes(s.stationId),
   );
 
   // Build 1 km grid lines centered on frame
-  const gridX = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map((km) => WIDTH / 2 + km * SCALE_PX_PER_KM);
-  const gridY = [-3, -2, -1, 0, 1, 2, 3].map((km) => HEIGHT / 2 - km * SCALE_PX_PER_KM);
+  const gridX = [-4, -3, -2, -1, 0, 1, 2, 3, 4].map(
+    (km) => WIDTH / 2 + km * SCALE_PX_PER_KM,
+  );
+  const gridY = [-3, -2, -1, 0, 1, 2, 3].map(
+    (km) => HEIGHT / 2 - km * SCALE_PX_PER_KM,
+  );
 
   return (
-    <div style={{ position: "relative", width: "100%", height: "100%", background: "#0b1b21" }}>
+    <div
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        background: "#0A1922",
+      }}
+    >
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         role="group"
@@ -59,7 +76,7 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
         style={{ width: "100%", height: "100%", display: "block" }}
       >
         {/* Background */}
-        <rect x={0} y={0} width={WIDTH} height={HEIGHT} fill="#0b1b21" />
+        <rect x={0} y={0} width={WIDTH} height={HEIGHT} fill="#0A1922" />
 
         {/* 1 km WGS84 local coordinate grid */}
         {gridX.map((x, idx) => (
@@ -100,13 +117,15 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
           const strokeColor = link.simulatedOffline
             ? "#eb6f75"
             : link.isAlternateReference
-            ? "#e39e3b"
-            : link.active && !link.stale
-            ? "#4ee1b2"
-            : "rgba(245, 241, 230, 0.55)";
+              ? "#e39e3b"
+              : link.active && !link.stale
+                ? "#4ee1b2"
+                : "rgba(245, 241, 230, 0.55)";
 
           return (
-            <g key={`${link.venueId}-${link.stationId}-${link.isAlternateReference}`}>
+            <g
+              key={`${link.venueId}-${link.stationId}-${link.isAlternateReference}`}
+            >
               <line
                 x1={pG.x}
                 y1={pG.y}
@@ -114,11 +133,27 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
                 y2={pS.y}
                 stroke={strokeColor}
                 strokeWidth={isHighlighted ? 2.5 : 1.75}
-                strokeDasharray={link.simulatedOffline || link.stale || link.isAlternateReference ? "6 5" : undefined}
+                strokeDasharray={
+                  link.simulatedOffline ||
+                  link.stale ||
+                  link.isAlternateReference
+                    ? "6 5"
+                    : undefined
+                }
               />
-              {pulse > 0 && link.stationId === "site_1434" && !link.isAlternateReference &&
+              {pulse > 0 &&
+                !link.simulatedOffline &&
+                link.stationId === "site_1434" &&
+                !link.isAlternateReference &&
                 ["pitampura", "ashok_vihar_mdcsc"].includes(link.venueId) && (
-                  <line key={pulse} className="shared-pulse" x1={pS.x} y1={pS.y} x2={pG.x} y2={pG.y} />
+                  <line
+                    key={pulse}
+                    className="shared-pulse"
+                    x1={pS.x}
+                    y1={pS.y}
+                    x2={pG.x}
+                    y2={pG.y}
+                  />
                 )}
               <rect
                 x={midX - 27}
@@ -126,7 +161,7 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
                 width={54}
                 height={18}
                 rx={4}
-                fill="#0b1b21"
+                fill="#0A1922"
                 stroke="rgba(245, 241, 230, 0.25)"
               />
               <text
@@ -148,15 +183,16 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
           const pos = project(st.latitude, st.longitude);
           const obs = obsByStation.get(st.stationId);
           const simOff = compare.links.some(
-            (l) => l.stationId === st.stationId && l.simulatedOffline
+            (l) => l.stationId === st.stationId && l.simulatedOffline,
           );
           const isSelected = selectedStationId === st.stationId;
+          const wazirpur = st.stationId === "site_1434";
           const shortName = st.stationName.split(",")[0];
           const valText = simOff
             ? "SIMULATED OFF"
             : obs?.valueUgm3 !== null && obs?.valueUgm3 !== undefined
-            ? `${Math.round(obs.valueUgm3)} µg/m³`
-            : "STALE";
+              ? `${Math.round(obs.valueUgm3)} µg/m³`
+              : "STALE";
 
           return (
             <g
@@ -182,12 +218,13 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
                 height={16}
                 fill={simOff ? "#eb6f75" : "#e39e3b"}
                 strokeDasharray={simOff ? "4 2" : undefined}
-                stroke={simOff ? "#ffc0c3" : isSelected ? "#4ee1b2" : "#0b1b21"}
+                stroke={simOff ? "#ffc0c3" : isSelected ? "#4ee1b2" : "#0A1922"}
                 strokeWidth={isSelected ? 2.5 : 1.5}
               />
               <text
-                x={pos.x + 13}
-                y={pos.y - 2}
+                textAnchor="start"
+                x={wazirpur ? pos.x - 4 : pos.x + 13}
+                y={wazirpur ? pos.y - 25 : pos.y - 2}
                 fill="#f8cc82"
                 fontSize={12}
                 fontWeight={700}
@@ -196,8 +233,9 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
                 {shortName}
               </text>
               <text
-                x={pos.x + 13}
-                y={pos.y + 12}
+                textAnchor="start"
+                x={wazirpur ? pos.x - 4 : pos.x + 13}
+                y={wazirpur ? pos.y - 11 : pos.y + 12}
                 fill="#c2beb2"
                 fontSize={10.5}
                 fontFamily="IBM Plex Mono, monospace"
@@ -216,8 +254,8 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
             g.venueId === "pitampura"
               ? "Pitampura"
               : g.venueId === "rohini_s14"
-              ? "Rohini Sec 14"
-              : "Ashok Vihar (MDCSC)";
+                ? "Rohini Sec 14"
+                : "Ashok Vihar (MDCSC)";
 
           return (
             <g
@@ -245,11 +283,18 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
                 stroke={isChosen ? "#4ee1b2" : "#8df0d0"}
                 strokeWidth={isChosen ? 2.8 : 1.8}
               />
-              <rect x={pos.x - 1.5} y={pos.y - 4.5} width={3} height={9} fill="#4ee1b2" rx={1} />
+              <rect
+                x={pos.x - 1.5}
+                y={pos.y - 4.5}
+                width={3}
+                height={9}
+                fill="#4ee1b2"
+                rx={1}
+              />
               <text
-                x={pos.x - 15}
+                x={pos.x < 115 ? pos.x + 15 : pos.x - 15}
                 y={pos.y + 3}
-                textAnchor="end"
+                textAnchor={pos.x < 115 ? "start" : "end"}
                 fill="#f5f1e6"
                 fontSize={12}
                 fontWeight={isChosen ? 700 : 600}
@@ -258,14 +303,17 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
                 {shortLabel}
               </text>
               <text
-                x={pos.x - 15}
+                x={pos.x < 115 ? pos.x + 15 : pos.x - 15}
                 y={pos.y + 16}
-                textAnchor="end"
+                textAnchor={pos.x < 115 ? "start" : "end"}
                 fill="#9ab5b0"
                 fontSize={10}
                 fontFamily="Inter, sans-serif"
               >
-                {g.hindiName}
+                {hour}:00 ·{" "}
+                {compare.options
+                  .find((o) => o.venueId === g.venueId && o.slotHour === hour)
+                  ?.q50?.toFixed(0) ?? "—"}
               </text>
             </g>
           );
@@ -273,7 +321,13 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
 
         {/* North arrow */}
         <g transform={`translate(${WIDTH - 48}, 36)`}>
-          <circle cx={0} cy={0} r={18} fill="#132c31" stroke="rgba(245,241,230,0.3)" />
+          <circle
+            cx={0}
+            cy={0}
+            r={18}
+            fill="#132c31"
+            stroke="rgba(245,241,230,0.3)"
+          />
           <path d="M0 -11 L5 7 L0 3 L-5 7 Z" fill="#f5f1e6" />
           <text
             x={0}
@@ -290,7 +344,14 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
 
         {/* 1 km scale bar */}
         <g transform={`translate(24, ${HEIGHT - 28})`}>
-          <line x1={0} y1={0} x2={SCALE_PX_PER_KM} y2={0} stroke="#f5f1e6" strokeWidth={2.5} />
+          <line
+            x1={0}
+            y1={0}
+            x2={SCALE_PX_PER_KM}
+            y2={0}
+            stroke="#f5f1e6"
+            strokeWidth={2.5}
+          />
           <line x1={0} y1={-5} x2={0} y2={5} stroke="#f5f1e6" strokeWidth={2} />
           <line
             x1={SCALE_PX_PER_KM}
@@ -311,6 +372,10 @@ export const CoordinatePlotFallback: React.FC<Props> = ({
           </text>
         </g>
       </svg>
+      <div className="legend">
+        <b>Oval · Ground</b> <em>Square · Monitor</em>{" "}
+        {pulse > 0 ? "Pulse · Shared" : ""} <strong>Dashed red · Outage</strong>
+      </div>
     </div>
   );
 };

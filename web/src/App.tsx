@@ -13,7 +13,7 @@ import {
   fetchSnapshotIndex,
   postCompare,
 } from "./api.js";
-import { DelhiMap } from "./components/DelhiMap.js";
+import { DelhiMap, short } from "./components/DelhiMap.js";
 import { EvidenceDrawer } from "./components/EvidenceDrawer.js";
 
 const DEFAULT_SNAPSHOT_ID = "delhi-2024-12-05-0900ist";
@@ -37,7 +37,9 @@ export const App: React.FC = () => {
     "ashok_vihar_mdcsc",
     "rohini_s14",
   ]);
-  const [allowedSlotsByVenue, setAllowedSlotsByVenue] = useState<Record<string, number[]>>({
+  const [allowedSlotsByVenue, setAllowedSlotsByVenue] = useState<
+    Record<string, number[]>
+  >({
     pitampura: [11, 12, 13],
     ashok_vihar_mdcsc: [11, 12, 13],
     rohini_s14: [11, 12, 13],
@@ -49,15 +51,14 @@ export const App: React.FC = () => {
   // UI view state
   const [whyOpen, setWhyOpen] = useState<boolean>(false);
   const [evidenceOpen, setEvidenceOpen] = useState<boolean>(false);
-  const [mapOpen, setMapOpen] = useState(false);
-  const [forcePlot, setForcePlot] = useState<boolean>(false);
-  const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  const [reducedMotion, setReducedMotion] = useState<boolean>(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches,
   );
-  const [selectedStationId, setSelectedStationId] = useState<string | null>("site_1434");
   const [copiedNote, setCopiedNote] = useState<boolean>(false);
 
+  const revealSeq = useRef(0);
   const reqSeqRef = useRef<number>(0);
 
   // Initial load: snapshot index + evaluation summary
@@ -65,17 +66,25 @@ export const App: React.FC = () => {
     let cancelled = false;
     (async () => {
       try {
-        const [idx, ev] = await Promise.all([fetchSnapshotIndex(), fetchEvaluation()]);
+        const [idx, ev] = await Promise.all([
+          fetchSnapshotIndex(),
+          fetchEvaluation().catch(() => null),
+        ]);
         if (cancelled) return;
         setIndexItems(idx.snapshots);
         setEvaluation(ev);
         const preferred =
           idx.snapshots.find((s) => s.snapshotId === DEFAULT_SNAPSHOT_ID) ??
-          idx.snapshots.find((s) => s.splitLabel === "HOLDOUT_DEC" && s.supportedIssue) ??
+          idx.snapshots.find(
+            (s) => s.splitLabel === "HOLDOUT_DEC" && s.supportedIssue,
+          ) ??
           idx.snapshots[0];
         if (preferred) setSnapshotId(preferred.snapshotId);
       } catch (err) {
-        if (!cancelled) setErrorMsg(err instanceof Error ? err.message : "Failed to load index");
+        if (!cancelled)
+          setErrorMsg(
+            err instanceof Error ? err.message : "Failed to load index",
+          );
       }
     })();
     return () => {
@@ -88,6 +97,10 @@ export const App: React.FC = () => {
     if (!snapshotId) return;
     let cancelled = false;
     setLoading(true);
+    setSnapshot(null);
+    setCompare(null);
+    reqSeqRef.current++;
+    revealSeq.current++;
     setReveal(null);
     setErrorMsg(null);
     fetchSnapshot(snapshotId)
@@ -96,7 +109,9 @@ export const App: React.FC = () => {
       })
       .catch((err) => {
         if (!cancelled) {
-          setErrorMsg(err instanceof Error ? err.message : "Failed to load snapshot");
+          setErrorMsg(
+            err instanceof Error ? err.message : "Failed to load snapshot",
+          );
           setLoading(false);
         }
       });
@@ -147,16 +162,12 @@ export const App: React.FC = () => {
     void runCompare();
   }, [runCompare]);
 
-  const handleToggleGround = (venueId: string) => {
-    setAllowedGrounds((prev) =>
-      prev.includes(venueId) ? prev.filter((id) => id !== venueId) : [...prev, venueId]
-    );
-  };
-
   const handleToggleSlot = (venueId: string, hour: number) => {
     setAllowedSlotsByVenue((prev) => {
       const cur = prev[venueId] ?? [...ALL_SLOTS];
-      const next = cur.includes(hour) ? cur.filter((h) => h !== hour) : [...cur, hour].sort();
+      const next = cur.includes(hour)
+        ? cur.filter((h) => h !== hour)
+        : [...cur, hour].sort();
       return { ...prev, [venueId]: next };
     });
   };
@@ -173,516 +184,444 @@ export const App: React.FC = () => {
     setSimulateOutage(false);
     setCheckAltRef(false);
     setAccessConfirmed(false);
-    setSelectedStationId("site_1434");
+    revealSeq.current++;
     setReveal(null);
   };
 
-  const handleReveal = async () => {
-    if (!snapshot) return;
+  const [view, mode] = useState("3D"),
+    [notice, warn] = useState(""),
+    [trace, focusTie] = useState(false),
+    [collapsed, collapse] = useState(false),
+    [hour, seek] = useState(11);
+  const fail = useCallback(() => {
+    mode("SVG Plot");
+    warn("Map unavailable, showing schematic");
+  }, []);
+  const [manual, showNote] = useState(false);
+  const copyTimer = useRef<number>(0);
+  async function copy() {
     try {
-      const data = await fetchReveal(snapshot.snapshotId);
-      setReveal(data);
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "Failed to reveal outcomes");
-    }
-  };
-
-  const handleCopyNote = async () => {
-    if (!compare) return;
-    try {
-      await navigator.clipboard.writeText(compare.shareNote);
+      await navigator.clipboard.writeText(compare!.shareNote);
       setCopiedNote(true);
-      setTimeout(() => setCopiedNote(false), 1800);
+      clearTimeout(copyTimer.current);
+      copyTimer.current = window.setTimeout(() => setCopiedNote(false), 1600);
     } catch {
-      setCopiedNote(false);
+      showNote(true);
     }
-  };
-
-  const selectedOpt = compare?.options.find(
-    (o) => o.venueId === compare.action.venueId && o.slotHour === compare.action.slotHour
+  }
+  const c = compare,
+    s = snapshot;
+  if (!s || !c || loading)
+    return <main role="status">{errorMsg || "Loading Delhi replay…"}</main>;
+  const opt = (id: string, h: number) =>
+    c.options.find((o) => o.venueId === id && o.slotHour === h);
+  const scale = Math.max(
+    1,
+    ...c.options.map((o) => o.q90 ?? 0),
+    ...(reveal?.actuals.map((o) => o.valueUgm3 ?? 0) ?? []),
   );
-  const offline = compare?.links.some((l) => l.stationId === "site_1434" && l.simulatedOffline);
-  const bannerTone =
-    compare?.eligibility === "UNSUPPORTED" || offline
-      ? "headline-banner--danger"
-      : compare?.recommendationState === "TIE_SHARED_MONITOR" ||
-        compare?.recommendationState === "UNSTABLE_REFERENCE_HOLD"
-      ? "headline-banner--warn"
-      : "";
-
-  const incumbentOpt = compare?.options.find(
-    (o) => o.venueId === incumbentGround && o.slotHour === incumbentHour
-  );
-
-  // Compute revealed actuals comparison ONLY after user clicked Reveal
-  const revealSummary = (() => {
-    if (!reveal || !compare) return null;
-    const byKey = new Map(reveal.actuals.map((a) => [`${a.stationId}::${a.slotHour}`, a]));
-    const chosenActual = byKey.get(`${compare.action.stationId}::${compare.action.slotHour}`);
-    const incActual = incumbentOpt
-      ? byKey.get(`${incumbentOpt.stationId}::${incumbentOpt.slotHour}`)
-      : undefined;
-
-    const eligibleActuals = compare.options
-      .filter((o) => o.eligible)
-      .map((o) => ({
-        opt: o,
-        actual: byKey.get(`${o.stationId}::${o.slotHour}`),
-      }))
-      .filter((x) => x.actual?.valueUgm3 !== null && x.actual?.valueUgm3 !== undefined);
-
-    const bestHindsight = eligibleActuals.sort(
-      (a, b) => (a.actual!.valueUgm3 ?? 9999) - (b.actual!.valueUgm3 ?? 9999)
-    )[0];
-
-    return { chosenActual, incActual, bestHindsight };
-  })();
-
+  const active = opt(incumbentGround, incumbentHour);
+  const options = [c.bestChangeTime, c.bestChangeGround];
+  const stress = simulateOutage || checkAltRef || trace;
+  const dates = ["5 Dec · Holdout", "26 Dec · Big Drop", "17 Oct · Dev"];
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="brand-group">
-          <h1 className="brand-title">Overcast XI</h1>
-          <span className="brand-kicker">Clear Air Window · NW Delhi</span>
-          <span className="pill-badge pill-badge--amber">
-            {snapshot?.validationMode ?? "REPLAY"} ·{" "}
-            {accessConfirmed ? "CONFIRMED WINDOW" : "ASSUMED ACCESS"}
-          </span>
-        </div>
-
-        <div className="topbar-controls">
-          <label htmlFor="date-select" className="sr-only">
-            Select morning snapshot date
-          </label>
+    <div className={reducedMotion ? "still" : ""}>
+      <div className="compact glass">
+        <strong>
+          OVERCAST XI · Delhi
+          <br />
+          {c.headline}
+        </strong>
+        <button onClick={() => collapse(!collapsed)} aria-expanded={!collapsed}>
+          {collapsed ? "Show" : "Hide"} map
+        </button>
+      </div>
+      <section className={"scene " + (collapsed ? "closed" : "")}>
+        <DelhiMap
+          snapshot={s}
+          compare={c}
+          hour={hour}
+          view={view}
+          trace={trace}
+          reducedMotion={reducedMotion}
+          fail={fail}
+          select={setIncumbentGround}
+        />
+        {notice && <small role="status">{notice}</small>}
+      </section>
+      <div className="hud">
+        <header className="topbar glass">
+          <strong className="brand">OVERCAST XI · Delhi</strong>
+          {["12-05", "12-26", "10-17"].map((date, i) => {
+            const item = indexItems.find((x) => x.dateIst.endsWith(date));
+            return (
+              <button
+                key={date}
+                disabled={!item}
+                aria-pressed={snapshotId === item?.snapshotId}
+                onClick={() => item && setSnapshotId(item.snapshotId)}
+              >
+                {dates[i]}
+              </button>
+            );
+          })}
           <select
-            id="date-select"
-            className="select-input"
+            aria-label="Replay date"
             value={snapshotId}
             onChange={(e) => setSnapshotId(e.target.value)}
           >
-            {indexItems.map((item) => (
-              <option key={item.snapshotId} value={item.snapshotId}>
-                {item.dateIst} · 09:00 IST ({item.headlineTag})
+            {indexItems.map((x) => (
+              <option key={x.snapshotId} value={x.snapshotId}>
+                {x.dateIst}
               </option>
             ))}
           </select>
-
+          <em title={s.accessSource}>
+            REPLAY · {accessConfirmed ? "CONFIRMED" : "ASSUMED"} ACCESS
+          </em>
+          <button onClick={() => setEvidenceOpen(true)}>Evidence</button>
+          <div role="radiogroup" aria-label="Map view">
+            {["3D", "2D", "SVG Plot"].map((v) => (
+              <label key={v}>
+                <input
+                  type="radio"
+                  name="view"
+                  checked={view === v}
+                  onChange={() => {
+                    mode(v);
+                    warn("");
+                  }}
+                />
+                {v}
+              </label>
+            ))}
+          </div>
           <button
-            type="button"
-            className={`btn ${reducedMotion ? "btn--active" : ""}`}
             aria-pressed={reducedMotion}
-            onClick={() => setReducedMotion((v) => !v)}
+            onClick={() => setReducedMotion(!reducedMotion)}
           >
-            {reducedMotion ? "Motion: off" : "Reduced motion"}
+            Reduced Motion
           </button>
-
-          <button type="button" className="btn" aria-haspopup="dialog" disabled={!compare} onClick={() => setEvidenceOpen(true)}>
-            Evidence
+        </header>
+        <article className="hero glass">
+          <small>
+            RECOMMENDATION · ISSUED 09:00
+            <br />
+            REQ {c.requestId}
+          </small>
+          {stress && <em>STRESS</em>}
+          <h1>{c.headline}</h1>
+          <p>{c.reasonSummary}</p>
+          {errorMsg && <strong role="alert">{errorMsg}</strong>}
+          <div className="pair">
+            {options.map((o, i) => {
+              const gain = o?.estimatedGainVsIncumbent;
+              return (
+                <section
+                  key={i}
+                  className={
+                    o &&
+                    c.action.venueId === o.venueId &&
+                    c.action.slotHour === o.slotHour
+                      ? "chosen"
+                      : ""
+                  }
+                >
+                  <strong>{i ? "Change Ground" : "Change Time"}</strong>
+                  <b>
+                    {gain == null
+                      ? "—"
+                      : (gain > 0 ? "+" : "") + gain.toFixed(1)}
+                  </b>
+                  {o ? (
+                    <>
+                      {short(o.venueId)} · {o.slotHour}:00
+                      <svg viewBox="0 0 140 20" aria-label={"Median " + o.q50}>
+                        <rect
+                          width="140"
+                          height="4"
+                          y="8"
+                          rx="2"
+                          fill="#ffffff20"
+                        />
+                        {o.q10 != null && o.q90 != null && o.q50 != null && (
+                          <>
+                            <rect
+                              x={(139 * o.q10) / scale}
+                              width={(139 * (o.q90 - o.q10)) / scale}
+                              y="6"
+                              height="8"
+                              fill="#4ee1b266"
+                            />
+                            <rect
+                              x={(138 * o.q50) / scale}
+                              y="3"
+                              width="2"
+                              height="14"
+                              fill="ivory"
+                            />
+                          </>
+                        )}
+                      </svg>
+                      <small>
+                        Q10 {o.q10?.toFixed(0) ?? "—"} · Q90{" "}
+                        {o.q90?.toFixed(0) ?? "—"}
+                      </small>
+                    </>
+                  ) : (
+                    "Unavailable"
+                  )}
+                </section>
+              );
+            })}
+          </div>
+          <p>Estimated gain in PM2.5 (µg/m³) · Higher is better</p>
+          <button className="primary" onClick={copy}>
+            {copiedNote ? "Copied" : "Copy Note"}
+          </button>{" "}
+          <button aria-expanded={whyOpen} onClick={() => setWhyOpen(!whyOpen)}>
+            WHY? {whyOpen ? "−" : "+"}
           </button>
-        </div>
-      </header>
-
-      {errorMsg && (
-        <div className="pill-badge pill-badge--danger" role="alert">
-          {errorMsg}
-        </div>
-      )}
-
-      {snapshot && compare ? (
-        <>
-          <section className={`headline-banner ${bannerTone}`} aria-live="polite">
-            <div>
-              <div className="headline-meta">
-                {snapshot.dateIst} · ISSUE 09:00 IST · CUTOFF {snapshot.modelInputCutoff.slice(11, 16)}{" "}
-                IST · REQ <span className="mono">{compare.requestId.slice(0, 12)}</span>
-              </div>
-              <h2 className="headline-title">{compare.headline}</h2>
-              <p className="headline-sub">{compare.reasonSummary}</p>
-            </div>
-            <div className="headline-actions">
-              <button type="button" className="btn btn--primary" onClick={handleCopyNote}>
-                {copiedNote ? "Copied practice note" : "Copy practice note"}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => setWhyOpen((v) => !v)}
-                aria-expanded={whyOpen}
-                aria-controls={whyOpen ? "why" : undefined}
-                onKeyDown={(e) => { if (e.key === "Escape") setWhyOpen(false); }}
-              >
-                {whyOpen ? "Hide WHY" : "WHY?"}
-              </button>
-            </div>
-          </section>
-
+          {manual && (
+            <textarea
+              readOnly
+              onFocus={(e) => e.target.select()}
+              aria-label="Copy note manually"
+              value={c.shareNote}
+            />
+          )}
           {whyOpen && (
-            <section id="why" className="card" aria-label="Evidence details for current recommendation">
-              <div className="card-label">EVIDENCE AUDIT FOR CURRENT ACTION</div>
-              <div className="why-drawer">
-                <div>
-                  <strong>Selected plan:</strong> {compare.action.venueName} at{" "}
-                  {String(compare.action.slotHour).padStart(2, "0")}:00–
-                  {String(compare.action.slotHour + 1).padStart(2, "0")}:00 IST
-                </div>
-                <div>
-                  <strong>Reference monitor:</strong> {compare.action.stationName} (
-                  {selectedOpt?.distanceKm.toFixed(2) ?? "—"} km straight-line) ·{" "}
-                  <strong>Latest obs:</strong>{" "}
-                  {selectedOpt?.latestObsValueUgm3 !== null &&
-                  selectedOpt?.latestObsValueUgm3 !== undefined
-                    ? `${selectedOpt.latestObsValueUgm3.toFixed(1)} µg/m³ (${selectedOpt.latestObsAgeMin} min old, ended ${selectedOpt.latestObsIntervalEnd?.slice(11, 16)} IST)`
-                    : "Unavailable"}
-                </div>
-                <div>
-                  <strong>Model estimate ({snapshot.modelVersion}):</strong>{" "}
-                  {selectedOpt?.pointEstimate !== null && selectedOpt?.pointEstimate !== undefined
-                    ? `${selectedOpt.pointEstimate.toFixed(1)} µg/m³ (80% band: ${selectedOpt.q10?.toFixed(1) ?? "—"}–${selectedOpt.q90?.toFixed(1) ?? "—"})`
-                    : "Unsupported"}
-                </div>
-                <div className="mono" style={{ fontSize: "0.75rem", color: "#c2beb2" }}>
-                  Request {compare.requestId.slice(0, 12)} · Reason codes: {compare.statusReasonCodes.join(", ") || "NONE"} | Screen: T=
-                  {compare.calibrationThresholdT.toFixed(1)} + {compare.practicalMarginUgm3.toFixed(1)}{" "}
-                  µg/m³
-                </div>
-              </div>
+            <section>
+              <ul>
+                <li>
+                  {active?.stationName} · {active?.distanceKm.toFixed(2)} km
+                </li>
+                <li>
+                  Latest {active?.latestObsValueUgm3 ?? "—"} µg/m³ ·{" "}
+                  {active?.latestObsAgeMin ?? "—"} min old
+                </li>
+                <li>
+                  Calibration T {c.calibrationThresholdT} · margin{" "}
+                  {c.practicalMarginUgm3}
+                </li>
+                <li>
+                  {c.statusReasonCodes.join(" · ").replaceAll("_", " ") ||
+                    c.recommendationState}
+                </li>
+              </ul>
+              <small>{c.attribution}</small>
             </section>
           )}
-
-          <main className="main-grid">
-            <section className="decision-panel" aria-label="Captain comparison and constraints">
-              {/* Planned session & Equal 2-way comparison */}
-              <div className="card">
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 8,
-                    marginBottom: 8,
-                  }}
-                >
-                  <div>
-                    <div className="card-label">CURRENT PLAN</div>
-                    <div className="choice-value">
-                      {incumbentOpt?.venueName.split(",")[0] ?? incumbentGround} ·{" "}
-                      {String(incumbentHour).padStart(2, "0")}:00 IST
-                    </div>
-                  </div>
-                  <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.8rem" }}>
-                    <input
-                      type="checkbox"
-                      checked={accessConfirmed}
-                      onChange={(e) => setAccessConfirmed(e.target.checked)}
-                    />
-                    Confirm block access
-                  </label>
-                </div>
-
-                <div className="choice-pair">
-                  <div
-                    className={`choice-card ${
-                      compare.action.venueId === incumbentGround &&
-                      compare.action.slotHour !== incumbentHour
-                        ? "choice-card--winner"
-                        : ""
-                    }`}
-                  >
-                    <div className="card-label">CHANGE TIME</div>
-                    {compare.bestChangeTime ? (
-                      <>
-                        <div className="choice-value">
-                          {String(compare.bestChangeTime.slotHour).padStart(2, "0")}:00 IST
-                        </div>
-                        <div className="choice-detail">
-                          Est. {compare.bestChangeTime.pointEstimate?.toFixed(1) ?? "—"} µg/m³
-                          <br />Gain vs {incumbentHour}:00 · {compare.bestChangeTime.estimatedGainVsIncumbent?.toFixed(1) ?? "—"}
-                        </div>
-                        <div className="choice-detail">
-                          {compare.bestChangeTime.stationName.split(",")[0]} ·{" "}
-                          {compare.bestChangeTime.distanceKm.toFixed(2)} km
-                        </div>
-                      </>
-                    ) : (
-                      <div className="choice-detail">Unavailable under current constraints.</div>
-                    )}
-                  </div>
-
-                  <div
-                    className={`choice-card ${
-                      compare.action.venueId !== incumbentGround ? "choice-card--winner" : ""
-                    }`}
-                  >
-                    <div className="card-label">CHANGE GROUND</div>
-                    {compare.bestChangeGround ? (
-                      <>
-                        <div className="choice-value">
-                          {compare.bestChangeGround.venueName.split(",")[0]}
-                        </div>
-                        <div className="choice-detail">
-                          {compare.bestChangeGround.sharedMonitorWith.includes(incumbentGround)
-                            ? "Shares monitor at this hour (tie)"
-                            : `Est. ${compare.bestChangeGround.pointEstimate?.toFixed(1) ?? "—"} µg/m³ · Gain ${compare.bestChangeGround.estimatedGainVsIncumbent?.toFixed(1) ?? "—"}`}
-                        </div>
-                        <div className="choice-detail">
-                          {compare.bestChangeGround.stationName.split(",")[0]} ·{" "}
-                          {compare.bestChangeGround.distanceKm.toFixed(2)} km
-                        </div>
-                      </>
-                    ) : (
-                      <div className="choice-detail">Unavailable under current constraints.</div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Interactive Judge Stress & Sensitivity Controls */}
-              <div className="card">
-                <div className="card-label">JUDGE CONTROLS & SENSITIVITY</div>
-                <div className="judge-controls">
-                  <button
-                    type="button"
-                    className={`btn ${checkAltRef ? "btn--amber" : ""}`}
-                    aria-pressed={checkAltRef}
-                    onClick={() => setCheckAltRef((v) => !v)}
-                  >
-                    {checkAltRef ? "Alt station: ON (1420)" : "Check another station"}
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`btn ${simulateOutage ? "outage" : ""}`}
-                    aria-pressed={simulateOutage}
-                    onClick={() => setSimulateOutage((v) => !v)}
-                  >
-                    {simulateOutage ? "Wazirpur outage: ON" : "Simulate Wazirpur outage"}
-                  </button>
-
-                  <button type="button" className="btn" onClick={handleReset}>
-                    Reset
-                  </button>
-
-                  <button type="button" className="btn btn--primary" onClick={handleReveal}>
-                    Reveal later readings
-                  </button>
-                </div>
-
-                {compare.alternateReferenceSummary && (
-                  <p className="choice-detail" style={{ marginTop: 8, marginBottom: 0 }}>
-                    <strong>Sensitivity:</strong> {compare.alternateReferenceSummary.note}
+          {checkAltRef && <p>{c.alternateReferenceSummary?.note}</p>}
+          <hr />
+          <button
+            onClick={async () => {
+              if (reveal) {
+                revealSeq.current++;
+                setReveal(null);
+                return;
+              }
+              try {
+                const seq = ++revealSeq.current;
+                const data = await fetchReveal(s.snapshotId);
+                if (seq !== revealSeq.current) return;
+                setReveal(data);
+                console.info({ revealed: true, snapshotId: s.snapshotId });
+              } catch {
+                setErrorMsg("Later readings unavailable");
+              }
+            }}
+          >
+            {reveal ? "Hide" : "Reveal"} Later Readings
+          </button>
+          {reveal?.snapshotId === s.snapshotId && (
+            <>
+              <p>
+                <b>Estimated</b> / Actual · {short(incumbentGround)}
+              </p>
+              {ALL_SLOTS.map((h) => {
+                const o = opt(incumbentGround, h),
+                  a = reveal.actuals.find(
+                    (r) => r.stationId === o?.stationId && r.slotHour === h,
+                  )?.valueUgm3;
+                return (
+                  <p key={h}>
+                    {h}:00 · {o?.q50 ?? "—"} / {a ?? "—"}
+                    {[o?.q50, a].map((v, i) => (
+                      <i
+                        className="bar"
+                        key={i}
+                        style={{ width: (100 * (v ?? 0)) / scale + "%" }}
+                      />
+                    ))}
                   </p>
-                )}
-              </div>
-
-              {/* Separate Hindsight Replay Box (ONLY visible after explicit click) */}
-              {reveal && revealSummary && (
-                <div className="reveal-box" aria-live="polite">
-                  <div className="card-label">REPLAY HINDSIGHT ACTUALS (SEPARATE /reveal ENDPOINT)</div>
-                  <div className="choice-detail" style={{ marginBottom: 6 }}>
-                    <strong>Current plan ({incumbentOpt?.venueName.split(",")[0]} {incumbentHour}:00):</strong>{" "}
-                    {revealSummary.incActual?.valueUgm3 ?? "—"} µg/m³ ·{" "}
-                    <strong>Chosen ({compare.action.venueName.split(",")[0]} {compare.action.slotHour}:00):</strong>{" "}
-                    {revealSummary.chosenActual?.valueUgm3 ?? "—"} µg/m³
-                    {revealSummary.bestHindsight && (
-                      <>
-                        {" "}
-                        · <strong>Best hindsight eligible:</strong>{" "}
-                        {revealSummary.bestHindsight.opt.venueName.split(",")[0]}{" "}
-                        {revealSummary.bestHindsight.opt.slotHour}:00 (
-                        {revealSummary.bestHindsight.actual?.valueUgm3} µg/m³)
-                      </>
-                    )}
-                  </div>
-                  <div className="choice-detail" style={{ fontSize: "0.75rem" }}>
-                    {reveal.disclaimer}
-                  </div>
-                </div>
-              )}
-
-              {/* Ground x Time Matrix (all in DOM, keyboard accessible) */}
-              <div className="card">
-                <div className="card-label" style={{ textTransform: "none" }}>
-                  AVAILABILITY · Monitor estimates (µg/m³)
-                </div>
-                <div className="choice-detail">Select a cell to set the plan. Amber underline marks your plan, mint border marks the server action.</div>
-                <div style={{ overflowX: "auto" }}>
-                  <table className="matrix-table">
-                    <thead>
-                      <tr>
-                        <th>Ground</th>
-                        {ALL_SLOTS.map((hr) => (
-                          <th key={hr}>{hr}:00</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {snapshot.eligibleGrounds.map((ground) => {
-                        const groundEnabled = allowedGrounds.includes(ground.venueId);
-                        return (
-                          <tr key={ground.venueId}>
-                            <td>
-                              <label style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
-                                <input
-                                  type="checkbox"
-                                  checked={groundEnabled}
-                                  onChange={() => handleToggleGround(ground.venueId)}
-                                />
-                                <span>
-                                  <strong>{ground.name.split(",")[0]}</strong>
-                                  <br />
-                                  <span className="choice-detail">
-                                    {ground.primaryStationName.split(",")[0]} (
-                                    {ground.primaryDistanceKm.toFixed(2)} km)
-                                  </span>
-                                </span>
-                              </label>
-                            </td>
-                            {ALL_SLOTS.map((hr) => {
-                              const opt = compare.options.find(
-                                (o) => o.venueId === ground.venueId && o.slotHour === hr
-                              );
-                              const slotAllowed =
-                                groundEnabled &&
-                                (allowedSlotsByVenue[ground.venueId] ?? [...ALL_SLOTS]).includes(
-                                  hr
-                                );
-                              const isSelected =
-                                compare.action.venueId === ground.venueId &&
-                                compare.action.slotHour === hr;
-                              return (
-                                <td key={hr}>
-                                  <button
-                                    type="button"
-                                    aria-label={`${ground.name}, ${hr}:00, ${opt?.pointEstimate?.toFixed(1) ?? "—"} µg/m³, ${opt?.state ?? "Unavailable"}${isSelected ? ", selected action" : ""}`}
-                                    aria-disabled={!opt?.eligible}
-                                    aria-pressed={ground.venueId === incumbentGround && hr === incumbentHour}
-                                    className={`matrix-cell-btn ${
-                                      isSelected ? "matrix-cell-btn--selected" : ""
-                                    } ${!opt?.eligible || !opt?.supported ? "matrix-cell-btn--disabled" : ""}`}
-                                    onClick={() => {
-                                      if (opt?.eligible) {
-                                        setIncumbentGround(ground.venueId);
-                                        setIncumbentHour(hr);
-                                      }
-                                    }}
-                                  >
-                                    <span className="mono">
-                                      {opt?.pointEstimate !== null &&
-                                      opt?.pointEstimate !== undefined
-                                        ? `${opt.pointEstimate.toFixed(0)} µg/m³`
-                                        : opt?.state ?? "—"}
-                                    </span>
-                                    <span style={{ fontSize: "0.7rem", color: "#c2beb2" }}>
-                                      {opt?.state}
-                                    </span>
-                                  </button>
-                                  <label
-                                    style={{
-                                      display: "inline-flex",
-                                      alignItems: "center",
-                                      gap: 4,
-                                      fontSize: "0.7rem",
-                                      marginTop: 3,
-                                    }}
-                                  >
-                                    <input
-                                      type="checkbox"
-                                      aria-label={`Allow ${ground.name} at ${hr}:00`}
-                                      checked={slotAllowed}
-                                      disabled={!groundEnabled}
-                                      onChange={() => handleToggleSlot(ground.venueId, hr)}
-                                    />
-                                    allow
-                                  </label>
-                                </td>
-                              );
-                            })}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </section>
-            <button className="btn map-toggle" aria-expanded={mapOpen} aria-controls="proxy-map"
-              onClick={() => setMapOpen((open) => !open)}>
-              {mapOpen ? "Hide" : "Show"} monitor map
+                );
+              })}
+              {reveal.disclaimer}
+            </>
+          )}
+        </article>
+        <aside className="rail glass">
+          <h2>Captain’s pick</h2>
+          <p>Choose your starting plan. Use × to exclude.</p>
+          <div className="matrix">
+            <small>GROUND</small>
+            {ALL_SLOTS.map((h) => (
+              <small key={h}>{h}:00</small>
+            ))}
+            {s.eligibleGrounds.map(({ venueId: id }) => (
+              <React.Fragment key={id}>
+                <small>{short(id)}</small>
+                {ALL_SLOTS.map((h) => {
+                  const allowed = allowedSlotsByVenue[id]?.includes(h),
+                    value = opt(id, h)?.q50;
+                  const name = short(id) + " " + h + ":00";
+                  return (
+                    <div
+                      className={
+                        "cell " +
+                        (incumbentGround === id && incumbentHour === h
+                          ? "current"
+                          : "")
+                      }
+                      key={h}
+                      style={{
+                        background: allowed
+                          ? "rgba(78,225,178," +
+                            (0.06 + 0.25 * (1 - (value ?? scale) / scale)) +
+                            ")"
+                          : "#eb6f7520",
+                      }}
+                    >
+                      <button
+                        disabled={!allowed}
+                        aria-label={
+                          name + " estimate " + (value ?? "unavailable")
+                        }
+                        onClick={() => {
+                          setIncumbentGround(id);
+                          setIncumbentHour(h);
+                          seek(h);
+                        }}
+                      >
+                        {value?.toFixed(0) ?? "—"}
+                      </button>
+                      <button
+                        aria-label={(allowed ? "Exclude " : "Allow ") + name}
+                        onClick={() => handleToggleSlot(id, h)}
+                      >
+                        {allowed ? "×" : "+"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </React.Fragment>
+            ))}
+          </div>
+          <p>Median PM2.5 · µg/m³ · Lower is better</p>
+          <hr />
+          <h2>Judge stress tests</h2>
+          <button
+            aria-pressed={trace}
+            onClick={() => {
+              focusTie(!trace);
+              setSimulateOutage(false);
+            }}
+          >
+            Trace Wazirpur Tie
+          </button>
+          <button
+            aria-pressed={checkAltRef}
+            onClick={() => setCheckAltRef(!checkAltRef)}
+          >
+            Check Alt Station 1420
+          </button>
+          <button
+            className="danger"
+            aria-pressed={simulateOutage}
+            onClick={() => {
+              setSimulateOutage(!simulateOutage);
+              focusTie(false);
+            }}
+          >
+            Simulate Outage
+          </button>
+          <footer>
+            <label>
+              <input
+                type="checkbox"
+                checked={accessConfirmed}
+                onChange={(e) => setAccessConfirmed(e.target.checked)}
+              />{" "}
+              Confirm block access
+            </label>
+            <button
+              onClick={() => {
+                handleReset();
+                focusTie(false);
+                seek(11);
+              }}
+            >
+              Reset
             </button>
-            <section id="proxy-map" data-open={mapOpen} className="map-panel" aria-label="North-west Delhi station and ground map">
-              <div className="map-toolbar">
-                <div>
-                  <strong>North-west Delhi proxy links</strong>{" "}
-                  <span className="choice-detail">
-                    (station readings only — not pitch-level air)
-                  </span>
-                </div>
-                <span className="choice-detail">
-                  {offline ? "Wazirpur · simulated offline" : "Select Wazirpur to trace shared links or a ground to set your plan."}
-                </span>
-                <span className="pill-badge">
-                  {compare.uniqueStationHours.length} unique station-hours
-                </span>
-                <button
-                  type="button"
-                  className={`btn ${forcePlot ? "btn--active" : ""}`}
-                  onClick={() => setForcePlot((v) => !v)}
-                >
-                  {forcePlot ? "Map view" : "Plot view"}
-                </button>
-              </div>
-
-              <div className="map-canvas-wrap">
-                <DelhiMap
-                  snapshot={snapshot}
-                  compare={compare}
-                  selectedStationId={selectedStationId}
-                  reducedMotion={reducedMotion}
-                  forcePlot={forcePlot}
-                  onSelectStation={setSelectedStationId}
-                  onSelectVenue={setIncumbentGround}
-                />
-              </div>
-
-              <div className="map-legend">
-                <div className="legend-items">
-                  <span>
-                    <span className="legend-swatch legend-swatch--station" />
-                    CPCB monitor
-                  </span>
-                  <span>
-                    <span className="legend-swatch legend-swatch--ground" />
-                    DDA sports complex
-                  </span>
-                  <span className="line-key">Active link</span>
-                  {compare.links.some((l) => l.isAlternateReference) && <span className="line-key alternate">Alternate</span>}
-                  {offline && <span className="line-key outage">Wazirpur · simulated offline</span>}
-                </div>
-                <span>{snapshot.attribution.split("Venue references:")[0]}</span>
-              </div>
-            </section>
-
-          </main>
-
-          <footer className="morning" aria-label="Morning sequence in IST">
-            <span><b>{snapshot.modelInputCutoff.slice(11, 16)}</b>Cutoff</span>
-            <span><b>09:00</b>Issue</span>
-            <span><b>11:00 / 12:00 / 13:00</b>Practice windows</span>
-            <span><b>10:00</b>Recheck</span>
           </footer>
-
-          <EvidenceDrawer
-            open={evidenceOpen}
-            onClose={() => setEvidenceOpen(false)}
-            evaluation={evaluation}
-            snapshot={snapshot}
-          />
-        </>
-      ) : (
-        <div className="card" aria-busy="true">
-          {loading ? "Loading 09:00 IST replay snapshot..." : "Select a valid snapshot."}
-        </div>
-      )}
+        </aside>
+        <section className="scrubber glass">
+          <div className="track">
+            <span>
+              08:00
+              <br />
+              Cutoff
+            </span>
+            <span>
+              09:00
+              <br />
+              Issue
+            </span>
+            <span>
+              10:00
+              <br />
+              Recheck
+            </span>
+            {ALL_SLOTS.map((h) => (
+              <button
+                key={h}
+                aria-pressed={h === hour}
+                onClick={() => seek(h)}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+                    const next = Math.max(
+                      11,
+                      Math.min(13, h + (e.key === "ArrowRight" ? 1 : -1)),
+                    );
+                    seek(next);
+                    e.currentTarget.parentElement
+                      ?.querySelectorAll("button")
+                      [next - 11].focus();
+                  }
+                }}
+              >
+                {h}:00
+              </button>
+            ))}
+          </div>
+          <div className="attrib">
+            <a href="https://www.openstreetmap.org/copyright">
+              © OpenStreetMap
+            </a>{" "}
+            · <a href="https://openfreemap.org/">OpenFreeMap</a> ·{" "}
+            <a href="https://xkdr.org/">XKDR CPCB</a> ·{" "}
+            <a href={s.eligibleGrounds[0]?.ddaSourceUrl}>DDA</a> · Approx. 3D
+            heights
+          </div>
+        </section>
+      </div>
+      <EvidenceDrawer
+        open={evidenceOpen}
+        evaluation={evaluation}
+        snapshot={s}
+        onClose={() => setEvidenceOpen(false)}
+      />
     </div>
   );
 };
