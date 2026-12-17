@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "bundle:lambda": "esbuild src/compareHandler.ts src/revealHandler.ts --bundle --platform=node --target=node22 --format=cjs --outdir=dist-lambda --external:@aws-sdk/*",
     "test": "vitest run",
     "dev": "tsx src/localServer.ts",
     "bench": "tsx scripts/bench_local.ts"

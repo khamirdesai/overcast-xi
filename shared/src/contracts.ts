@@ -1,0 +1,321 @@
+import { z } from "zod";
+
+export const EvidenceStateSchema = z.enum([
+  "REPLAY",
+  "OBSERVED",
+  "ESTIMATED",
+  "SIMULATED",
+  "UNAVAILABLE",
+]);
+export type EvidenceState = z.infer<typeof EvidenceStateSchema>;
+
+export const ReasonCodeSchema = z.enum([
+  "SHARED_MONITOR",
+  "ACCESS_UNCONFIRMED",
+  "INSUFFICIENT_HISTORY",
+  "STALE",
+  "OUT_OF_WINDOW",
+  "AMBIGUOUS_SENSOR",
+  "UNSTABLE_REFERENCE",
+  "NO_CLEAR_GAIN",
+  "OUTAGE_SIMULATED",
+  "DISTANCE_EXCEEDED",
+  "CLEAR_GAIN",
+]);
+export type ReasonCode = z.infer<typeof ReasonCodeSchema>;
+
+export const RecommendationStateSchema = z.enum([
+  "SWITCH_RECOMMENDED",
+  "KEEP_INCUMBENT",
+  "NO_CLEAR_REASON",
+  "TIE_SHARED_MONITOR",
+  "INSUFFICIENT_EVIDENCE",
+  "UNSTABLE_REFERENCE_HOLD",
+  "DESCRIPTIVE_ONLY",
+]);
+export type RecommendationState = z.infer<typeof RecommendationStateSchema>;
+
+export const StationInfoSchema = z.object({
+  stationId: z.string().min(1).max(64),
+  stationName: z.string().min(1).max(200),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  isCore: z.boolean(),
+});
+export type StationInfo = z.infer<typeof StationInfoSchema>;
+
+export const RunnerUpRefSchema = z.object({
+  stationId: z.string().min(1).max(64),
+  stationName: z.string().min(1).max(200),
+  distanceKm: z.number().nonnegative(),
+});
+export type RunnerUpRef = z.infer<typeof RunnerUpRefSchema>;
+
+export const EligibleGroundSchema = z.object({
+  venueId: z.string().min(1).max(64),
+  name: z.string().min(1).max(200),
+  hindiName: z.string().min(1).max(200),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  primaryStationId: z.string().min(1).max(64),
+  primaryStationName: z.string().min(1).max(200),
+  primaryDistanceKm: z.number().nonnegative(),
+  runnerUpStations: z.array(RunnerUpRefSchema),
+  ddaSourceUrl: z.string().url(),
+  publishedWindowNote: z.string(),
+  excludedWeekdays: z.array(z.number().int().min(0).max(6)),
+  operationalAllowedHours: z.array(z.number().int().min(0).max(23)),
+});
+export type EligibleGround = z.infer<typeof EligibleGroundSchema>;
+
+export const ObservationRecordSchema = z.object({
+  stationId: z.string().min(1).max(64),
+  stationName: z.string(),
+  intervalStart: z.string(),
+  intervalEnd: z.string(),
+  availableAt: z.string(),
+  actuallyReceivedAt: z.string().nullable(),
+  ageMin: z.number().nullable(),
+  valueUgm3: z.number().nullable(),
+  units: z.string(),
+  qa: z.string(),
+  state: EvidenceStateSchema,
+  eligibleAsOfIssue: z.boolean(),
+});
+export type ObservationRecord = z.infer<typeof ObservationRecordSchema>;
+
+export const CandidateForecastSchema = z.object({
+  stationId: z.string().min(1).max(64),
+  slotHour: z.number().int().min(0).max(23),
+  slotStart: z.string(),
+  slotEnd: z.string(),
+  leadHours: z.number().int().nonnegative().nullable(),
+  pointEstimate: z.number().nullable(),
+  q10: z.number().nullable(),
+  q50: z.number().nullable(),
+  q90: z.number().nullable(),
+  baselineValue: z.number().nullable(),
+  baselineMethod: z.string(),
+  selectedMethod: z.string(),
+  stationDependencies: z.array(z.string()),
+  flags: z.array(z.string()),
+  status: EvidenceStateSchema,
+});
+export type CandidateForecast = z.infer<typeof CandidateForecastSchema>;
+
+export const SnapshotSchema = z.object({
+  schemaVersion: z.string(),
+  snapshotId: z.string().min(1).max(128),
+  city: z.string(),
+  dateIst: z.string(),
+  weekdayIst: z.number().int().min(0).max(6),
+  issueIst: z.string(),
+  issueUtc: z.string(),
+  timezone: z.literal("Asia/Kolkata"),
+  availableByRule: z.boolean(),
+  validationMode: z.enum(["REPLAY", "LIVE"]),
+  splitLabel: z.enum(["DEV_OCT_ILLUSTRATIVE", "CALIBRATION_NOV", "HOLDOUT_DEC"]),
+  sourceDigest: z.string(),
+  historicalRetrievalDate: z.string(),
+  modelVersion: z.string(),
+  policyVersion: z.string(),
+  mappingVersion: z.string(),
+  supportedIssue: z.boolean(),
+  modelInputCutoff: z.string(),
+  accessSource: z.string(),
+  approvedWindow: z.string(),
+  aliasResolution: z.string(),
+  calibrationThresholdT: z.number().nonnegative(),
+  practicalMarginUgm3: z.number().nonnegative(),
+  distanceGateKm: z.number().positive(),
+  freshnessGateMin: z.number().positive(),
+  attribution: z.string(),
+  stations: z.array(StationInfoSchema),
+  eligibleGrounds: z.array(EligibleGroundSchema),
+  observations: z.array(ObservationRecordSchema),
+  candidates: z.array(CandidateForecastSchema),
+});
+export type Snapshot = z.infer<typeof SnapshotSchema>;
+
+export const SnapshotIndexItemSchema = z.object({
+  snapshotId: z.string(),
+  dateIst: z.string(),
+  issueIst: z.string(),
+  splitLabel: z.enum(["DEV_OCT_ILLUSTRATIVE", "CALIBRATION_NOV", "HOLDOUT_DEC"]),
+  supportedIssue: z.boolean(),
+  operationalDayOpenAll: z.boolean(),
+  availableByRule: z.boolean(),
+  headlineTag: z.string(),
+});
+export type SnapshotIndexItem = z.infer<typeof SnapshotIndexItemSchema>;
+
+export const SnapshotIndexSchema = z.object({
+  schemaVersion: z.string(),
+  city: z.string(),
+  attribution: z.string(),
+  snapshots: z.array(SnapshotIndexItemSchema),
+});
+export type SnapshotIndex = z.infer<typeof SnapshotIndexSchema>;
+
+export const CompareRequestSchema = z
+  .object({
+    snapshotId: z
+      .string()
+      .min(1)
+      .max(128)
+      .regex(/^[a-zA-Z0-9_-]+$/),
+    incumbentGround: z
+      .string()
+      .min(1)
+      .max(64)
+      .regex(/^[a-zA-Z0-9_-]+$/),
+    incumbentHour: z.number().int().refine((h) => [11, 12, 13].includes(h), {
+      message: "incumbentHour must be 11, 12, or 13",
+    }),
+    allowedGroundIds: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(64)
+          .regex(/^[a-zA-Z0-9_-]+$/)
+      )
+      .max(10),
+    allowedSlotsByVenue: z
+      .record(
+        z.string().regex(/^[a-zA-Z0-9_-]+$/),
+        z.array(z.number().int().min(0).max(23)).max(12)
+      )
+      .optional(),
+    simulatedOfflineIds: z
+      .array(
+        z
+          .string()
+          .min(1)
+          .max(64)
+          .regex(/^[a-zA-Z0-9_-]+$/)
+      )
+      .max(16)
+      .optional()
+      .default([]),
+    checkAlternateReference: z.boolean().optional().default(false),
+    accessConfirmed: z.boolean().optional().default(false),
+    clientRequestId: z.string().max(64).optional(),
+  })
+  .strict();
+export type CompareRequest = z.infer<typeof CompareRequestSchema>;
+
+export const EvaluatedOptionSchema = z.object({
+  venueId: z.string(),
+  venueName: z.string(),
+  slotHour: z.number().int(),
+  slotStart: z.string(),
+  slotEnd: z.string(),
+  stationId: z.string(),
+  stationName: z.string(),
+  distanceKm: z.number(),
+  latestObsAgeMin: z.number().nullable(),
+  latestObsValueUgm3: z.number().nullable(),
+  latestObsIntervalEnd: z.string().nullable(),
+  pointEstimate: z.number().nullable(),
+  q10: z.number().nullable(),
+  q50: z.number().nullable(),
+  q90: z.number().nullable(),
+  baselineValue: z.number().nullable(),
+  changeKind: z.enum(["INCUMBENT", "CHANGE_TIME", "CHANGE_GROUND", "TWO_CHANGE", "FORBIDDEN"]),
+  eligible: z.boolean(),
+  supported: z.boolean(),
+  state: EvidenceStateSchema,
+  reasonCodes: z.array(ReasonCodeSchema),
+  estimatedGainVsIncumbent: z.number().nullable(),
+  sharedMonitorWith: z.array(z.string()),
+});
+export type EvaluatedOption = z.infer<typeof EvaluatedOptionSchema>;
+
+export const EvidenceLinkSchema = z.object({
+  venueId: z.string(),
+  stationId: z.string(),
+  distanceKm: z.number(),
+  active: z.boolean(),
+  stale: z.boolean(),
+  simulatedOffline: z.boolean(),
+  isAlternateReference: z.boolean(),
+});
+export type EvidenceLink = z.infer<typeof EvidenceLinkSchema>;
+
+export const CompareResponseSchema = z.object({
+  requestId: z.string(),
+  clientRequestId: z.string().nullable(),
+  snapshotId: z.string(),
+  cacheKey: z.string(),
+  mode: z.enum(["REPLAY", "LIVE"]),
+  eligibility: z.enum(["ELIGIBLE", "DEGRADED", "UNSUPPORTED"]),
+  confidenceAllowed: z.boolean(),
+  recommendationState: RecommendationStateSchema,
+  headline: z.string(),
+  reasonSummary: z.string(),
+  action: z.object({
+    venueId: z.string(),
+    venueName: z.string(),
+    slotHour: z.number().int(),
+    slotStart: z.string(),
+    slotEnd: z.string(),
+    stationId: z.string(),
+    stationName: z.string(),
+  }),
+  bestChangeTime: EvaluatedOptionSchema.nullable(),
+  bestChangeGround: EvaluatedOptionSchema.nullable(),
+  estimatedGain: z.number().nullable(),
+  calibrationThresholdT: z.number(),
+  practicalMarginUgm3: z.number(),
+  statusReasonCodes: z.array(ReasonCodeSchema),
+  uniqueStationHours: z.array(
+    z.object({
+      stationId: z.string(),
+      slotHour: z.number().int(),
+      venueIds: z.array(z.string()),
+    })
+  ),
+  affectedOptions: z.array(z.string()),
+  options: z.array(EvaluatedOptionSchema),
+  links: z.array(EvidenceLinkSchema),
+  alternateReferenceSummary: z
+    .object({
+      checked: z.boolean(),
+      stationId: z.string(),
+      stationName: z.string(),
+      distanceKm: z.number(),
+      primaryEstimateUgm3: z.number().nullable(),
+      alternateEstimateUgm3: z.number().nullable(),
+      flipsOrdering: z.boolean(),
+      note: z.string(),
+    })
+    .nullable(),
+  attribution: z.string(),
+  shareNote: z.string(),
+});
+export type CompareResponse = z.infer<typeof CompareResponseSchema>;
+
+export const OutcomeRowSchema = z.object({
+  stationId: z.string(),
+  stationName: z.string(),
+  slotHour: z.number().int(),
+  intervalStart: z.string(),
+  intervalEnd: z.string(),
+  valueUgm3: z.number().nullable(),
+  unit: z.string(),
+  qaFlag: z.string(),
+  source: z.string(),
+});
+export type OutcomeRow = z.infer<typeof OutcomeRowSchema>;
+
+export const RevealResponseSchema = z.object({
+  requestId: z.string(),
+  snapshotId: z.string(),
+  mode: z.literal("REPLAY"),
+  dateIst: z.string(),
+  actuals: z.array(OutcomeRowSchema),
+  attribution: z.string(),
+  disclaimer: z.string(),
+});
+export type RevealResponse = z.infer<typeof RevealResponseSchema>;

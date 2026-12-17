@@ -1,0 +1,320 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Overcast XI Clear Air Window: Scoped CloudFormation stack (no broad CDK bootstrap
+  needed). Private S3 web + CloudFront OAC, isolated S3 data bucket, HTTP API Gateway,
+  and least-privilege Compare/Reveal Lambdas with explicit prefix denies.
+
+Parameters:
+  AllowedOrigin:
+    Type: String
+    Default: "*"
+    Description: Allowed CORS origin (set CloudFront domain after initial deploy).
+  LambdaCodeBucket:
+    Type: String
+    Description: Private artefact bucket holding compareHandler.zip and revealHandler.zip.
+  CompareCodeKey:
+    Type: String
+    Default: artifacts/compareHandler.zip
+  RevealCodeKey:
+    Type: String
+    Default: artifacts/revealHandler.zip
+
+Resources:
+  WebAssetsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+
+  DataArtifactsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+
+  WebOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-web-oac"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  WebDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        Origins:
+          - Id: WebS3Origin
+            DomainName: !GetAtt WebAssetsBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt WebOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: WebS3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # CachingOptimized
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+            ErrorCachingMinTTL: 300
+
+  WebAssetsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref WebAssetsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowCloudFrontOACReadOnly
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${WebAssetsBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${WebDistribution}"
+
+  CompareLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 7
+
+  RevealLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 7
+
+  CompareLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: CompareLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt CompareLogGroup.Arn
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub "${DataArtifactsBucket.Arn}/snapshots/*"
+                  - !Sub "${DataArtifactsBucket.Arn}/eval/*"
+              - Effect: Deny
+                Action:
+                  - s3:GetObject
+                  - s3:ListBucket
+                  - s3:PutObject
+                Resource:
+                  - !Sub "${DataArtifactsBucket.Arn}/outcomes/*"
+
+  RevealLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: RevealLeastPrivilege
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !GetAtt RevealLogGroup.Arn
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource:
+                  - !Sub "${DataArtifactsBucket.Arn}/outcomes/*"
+              - Effect: Deny
+                Action:
+                  - s3:GetObject
+                  - s3:ListBucket
+                  - s3:PutObject
+                Resource:
+                  - !Sub "${DataArtifactsBucket.Arn}/snapshots/*"
+                  - !Sub "${DataArtifactsBucket.Arn}/eval/*"
+
+  CompareLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: nodejs22.x
+      Handler: compareHandler.handler
+      Role: !GetAtt CompareLambdaRole.Arn
+      MemorySize: 256
+      Timeout: 10
+      ReservedConcurrentExecutions: 10
+      Code:
+        S3Bucket: !Ref LambdaCodeBucket
+        S3Key: !Ref CompareCodeKey
+      LoggingConfig:
+        LogGroup: !Ref CompareLogGroup
+      Environment:
+        Variables:
+          DATA_BUCKET_NAME: !Ref DataArtifactsBucket
+          SNAPSHOT_PREFIX: snapshots/
+          EVAL_PREFIX: eval/
+          ALLOWED_ORIGINS: !Ref AllowedOrigin
+
+  RevealLambda:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: nodejs22.x
+      Handler: revealHandler.handler
+      Role: !GetAtt RevealLambdaRole.Arn
+      MemorySize: 256
+      Timeout: 10
+      ReservedConcurrentExecutions: 10
+      Code:
+        S3Bucket: !Ref LambdaCodeBucket
+        S3Key: !Ref RevealCodeKey
+      LoggingConfig:
+        LogGroup: !Ref RevealLogGroup
+      Environment:
+        Variables:
+          DATA_BUCKET_NAME: !Ref DataArtifactsBucket
+          OUTCOME_PREFIX: outcomes/
+          ALLOWED_ORIGINS: !Ref AllowedOrigin
+
+  OvercastHttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub "${AWS::StackName}-http-api"
+      ProtocolType: HTTP
+      CorsConfiguration:
+        AllowOrigins: [!Ref AllowedOrigin]
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [content-type]
+
+  CompareIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref OvercastHttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt CompareLambda.Arn
+      PayloadFormatVersion: "2.0"
+
+  RevealIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref OvercastHttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt RevealLambda.Arn
+      PayloadFormatVersion: "2.0"
+
+  RouteSnapshots:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref OvercastHttpApi
+      RouteKey: "GET /api/snapshots"
+      Target: !Sub "integrations/${CompareIntegration}"
+
+  RouteSnapshotById:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref OvercastHttpApi
+      RouteKey: "GET /api/snapshots/{id}"
+      Target: !Sub "integrations/${CompareIntegration}"
+
+  RouteEvaluation:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref OvercastHttpApi
+      RouteKey: "GET /api/evaluation"
+      Target: !Sub "integrations/${CompareIntegration}"
+
+  RouteCompare:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref OvercastHttpApi
+      RouteKey: "POST /api/compare"
+      Target: !Sub "integrations/${CompareIntegration}"
+
+  RouteReveal:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref OvercastHttpApi
+      RouteKey: "GET /api/reveal/{snapshotId}"
+      Target: !Sub "integrations/${RevealIntegration}"
+
+  DefaultStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Properties:
+      ApiId: !Ref OvercastHttpApi
+      StageName: "$default"
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 50
+        ThrottlingRateLimit: 25
+
+  CompareInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref CompareLambda
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${OvercastHttpApi}/*/*/api/*"
+
+  RevealInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref RevealLambda
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${OvercastHttpApi}/*/GET/api/reveal/*"
+
+Outputs:
+  CloudFrontUrl:
+    Value: !Sub "https://${WebDistribution.DomainName}"
+  HttpApiUrl:
+    Value: !GetAtt OvercastHttpApi.ApiEndpoint
+  WebBucketName:
+    Value: !Ref WebAssetsBucket
+  DataBucketName:
+    Value: !Ref DataArtifactsBucket
+  CompareRoleArn:
+    Value: !GetAtt CompareLambdaRole.Arn
+  RevealRoleArn:
+    Value: !GetAtt RevealLambdaRole.Arn
