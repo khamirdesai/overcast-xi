@@ -1,0 +1,15 @@
+{
+  "name": "overcast-xi",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "shared",
+    "backend",
+    "infra"
+  ],
+  "scripts": {
+    "test:backend": "npm --workspace=backend test",
+    "build:backend": "npm --workspace=backend run build",
+    "synth:infra": "npm --workspace=infra run synth"
+  }
+}

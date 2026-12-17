@@ -1,0 +1,27 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Node / TypeScript
+node_modules/
+dist/
+coverage/
+
+# Data & Secrets
+.env
+.env.*
+!.env.example
+data/raw/
+*.pem
+*.key
+
+# CDK / Build
+cdk.out/
+.aws-sam/
+
+# OS / Editor
+.DS_Store
+*.swp
