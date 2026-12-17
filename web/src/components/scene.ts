@@ -25,10 +25,29 @@ export function traffic(time:number):GeoJSON.FeatureCollection{
  })))}
 }
 export const empty:GeoJSON.FeatureCollection={type:'FeatureCollection',features:[]}
+export function windParticles(time:number,windDirDeg=295):GeoJSON.FeatureCollection{
+ const rad=((windDirDeg+180)*Math.PI)/180
+ const dx=Math.sin(rad)*.095, dy=Math.cos(rad)*.085
+ return {
+  type:'FeatureCollection',
+  features:Array.from({length:24},(_,i)=>{
+   const col=i%6, row=Math.floor(i/6)
+   const baseLon=77.116+col*0.017+(row%2)*0.006
+   const baseLat=28.672+row*0.016
+   const prog=((time/6500)+i*0.13)%1
+   return {
+    type:'Feature' as const,
+    properties:{opacity:0.65*Math.sin(Math.PI*prog)},
+    geometry:{type:'Point' as const,coordinates:[baseLon+dx*(prog-.5),baseLat+dy*(prog-.5)]}
+   }
+  })
+ }
+}
 export function addScene(map:maplibregl.Map,day:boolean){
- for(const [source,data] of Object.entries({turf:CRICKET_TURF_GEOJSON,landmarks:LANDMARKS_3D_GEOJSON,towers:empty,rings:empty,traffic:traffic(0),route:empty}))
+ for(const [source,data] of Object.entries({turf:CRICKET_TURF_GEOJSON,landmarks:LANDMARKS_3D_GEOJSON,towers:empty,rings:empty,wind:windParticles(0),traffic:traffic(0),route:empty}))
  map.addSource(source,{type:'geojson',data,lineMetrics:source==='route'})
  map.addLayer({id:'overcast-turf',source:'turf',type:'fill',paint:{'fill-color':['match',['get','kind'],'pitch','#FAD493','lake','#D7E2E4','#2E8B57']}})
+ map.addLayer({id:'overcast-wind-streams',source:'wind',type:'circle',paint:{'circle-color':day?'#146C43':'#38BDF8','circle-radius':2.4,'circle-blur':0.7,'circle-opacity':['coalesce',['get','opacity'],0.4]}})
  map.addLayer({id:'overcast-traffic',source:'traffic',type:'circle',paint:{'circle-color':['get','color'],'circle-radius':3,'circle-blur':.55,'circle-opacity':.85}})
  map.addLayer({id:'overcast-route-casing',source:'route',type:'line',paint:{'line-width':10,'line-color':day?'#FFFFFF':'#060B11'}})
  map.addLayer({id:'overcast-route-line',source:'route',type:'line',paint:{'line-width':4.5,'line-gradient':['interpolate',['linear'],['line-progress'],0,day?'#146C43':'#00E5FF',1,day?'#146C43':'#3DFFB0']}})

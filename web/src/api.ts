@@ -170,3 +170,19 @@ import type { RsvpSubmit } from '@overcast-xi/shared'
 export function submitSquadRsvp(token:string, decisionId:string, rsvp:RsvpSubmit):Promise<SavedDecisionRecord>{
   return request('/captain/decisions/'+encodeURIComponent(decisionId)+'/rsvp','POST',token,rsvp)
 }
+
+import type {
+  AgentRunRequest,
+  AgentRunResponse,
+  VoiceRequest,
+  VoiceResponse,
+} from "@overcast-xi/shared";
+
+export const synthesizeVoice = (req: VoiceRequest): Promise<VoiceResponse> =>
+  request<VoiceResponse>("/voice", "POST", undefined, req);
+
+export const runAgentMission = (req: AgentRunRequest): Promise<AgentRunResponse> =>
+  request<AgentRunResponse>("/agent/run", "POST", undefined, req);
+
+export const fetchAgentRuns = (): Promise<{ runs: AgentRunResponse[]; requestId: string }> =>
+  request<{ runs: AgentRunResponse[]; requestId: string }>("/agent/runs", "GET");

@@ -1,11 +1,13 @@
 import http from "node:http";
 import { resolve } from "node:path";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
+import { handleAgentEvent } from "./agentHandler.js";
 import { handleCaptainEvent } from "./captainHandler.js";
 import { handleCoachEvent } from "./coachHandler.js";
 import { handleCompareEvent } from "./compareHandler.js";
 import { handleLiveEvent } from "./liveHandler.js";
 import { handleRevealEvent } from "./revealHandler.js";
+import { handleVoiceEvent } from "./voiceHandler.js";
 import { LocalArtifactStore } from "./storage.js";
 
 const PORT = Number(process.env.PORT ?? 8787);
@@ -76,6 +78,8 @@ export function createLocalServer(customStore = store): http.Server {
       rawPath === "/route";
     const isCaptain = rawPath.startsWith("/api/captain/") || rawPath.startsWith("/captain/");
     const isCoach = rawPath === "/api/coach" || rawPath === "/coach";
+    const isVoice = rawPath === "/api/voice" || rawPath === "/voice";
+    const isAgent = rawPath.startsWith("/api/agent/") || rawPath.startsWith("/agent/");
     const result = (await (isReveal
       ? handleRevealEvent(event, customStore)
       : isLive
@@ -84,6 +88,10 @@ export function createLocalServer(customStore = store): http.Server {
       ? handleCaptainEvent(event)
       : isCoach
       ? handleCoachEvent(event)
+      : isVoice
+      ? handleVoiceEvent(event)
+      : isAgent
+      ? handleAgentEvent(event, customStore)
       : handleCompareEvent(event, customStore))) as APIGatewayProxyStructuredResultV2;
 
     res.writeHead(result.statusCode ?? 200, result.headers as Record<string, string>);

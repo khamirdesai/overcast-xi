@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "bundle:lambda": "esbuild src/compareHandler.ts src/revealHandler.ts src/ingestHandler.ts src/liveHandler.ts src/captainHandler.ts src/coachHandler.ts src/webShellHandler.ts --bundle --platform=node --target=node22 --format=cjs --outdir=dist-lambda --external:@aws-sdk/*",
+    "bundle:lambda": "esbuild src/compareHandler.ts src/revealHandler.ts src/ingestHandler.ts src/liveHandler.ts src/captainHandler.ts src/coachHandler.ts src/webShellHandler.ts src/voiceHandler.ts src/agentHandler.ts --bundle --platform=node --target=node22 --format=cjs --outdir=dist-lambda --external:@aws-sdk/*",
     "test": "vitest run",
     "dev": "tsx src/localServer.ts",
     "bench": "tsx scripts/bench_local.ts"
@@ -13,7 +13,9 @@
   "dependencies": {
     "@aws-sdk/client-bedrock-runtime": "^3.1192.0",
     "@aws-sdk/client-dynamodb": "^3.1192.0",
+    "@aws-sdk/client-polly": "^3.1192.0",
     "@aws-sdk/client-s3": "^3.700.0",
+    "@aws-sdk/client-sfn": "^3.1192.0",
     "@overcast-xi/shared": "*",
     "zod": "^3.23.8"
   },

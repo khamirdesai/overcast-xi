@@ -13,6 +13,7 @@ import * as iam from "aws-cdk-lib/aws-iam";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
+import * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import * as sqs from "aws-cdk-lib/aws-sqs";
 import { Construct } from "constructs";
 
@@ -305,7 +306,7 @@ export class OvercastXiStack extends cdk.Stack {
       code: lambda.Code.fromAsset(backendBundlePath),
       role: liveRole,
       memorySize: 256,
-      timeout: cdk.Duration.seconds(5),
+      timeout: cdk.Duration.seconds(15),
       logGroup: liveLogGroup,
       environment: {
         ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
@@ -586,6 +587,172 @@ export class OvercastXiStack extends cdk.Stack {
       });
     }
 
+    // 8f. AWS Step Functions Express State Machine + VoiceAgentLambda (Polly Generative/Neural) + AgentOrchestratorLambda
+    const sfnLogGroup = new logs.LogGroup(this, "AgentWorkflowLogGroup", {
+      retention: logs.RetentionDays.ONE_WEEK,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const sensorScoutPass = new sfn.Pass(this, "SensorScoutPass", {
+      comment: "Verify 60m causal cutoff and NW Delhi CPCB/CAMS station freshness",
+    });
+    const ossModelJudgePass = new sfn.Pass(this, "OpenSourceModelJudgePass", {
+      comment: "Evaluate open-source XGBoost q10/q50/q90 + Ridge L2 + Conformal T+5 safety bar",
+    });
+    const logisticsDispatchPass = new sfn.Pass(this, "LogisticsDispatchPass", {
+      comment: "Persist mission audit record and optional squad alert in DynamoDB CaptainStateTable",
+    });
+    const voicePhonePass = new sfn.Pass(this, "VoicePhoneBriefPass", {
+      comment: "Prepare spoken captain call brief for Amazon Polly Generative en-IN TTS",
+    });
+
+    const agentStateMachine = new sfn.StateMachine(this, "OvercastAgentWorkflow", {
+      stateMachineType: sfn.StateMachineType.EXPRESS,
+      definitionBody: sfn.DefinitionBody.fromChainable(
+        sensorScoutPass
+          .next(ossModelJudgePass)
+          .next(logisticsDispatchPass)
+          .next(voicePhonePass)
+      ),
+      timeout: cdk.Duration.seconds(15),
+      logs: {
+        destination: sfnLogGroup,
+        level: sfn.LogLevel.ALL,
+        includeExecutionData: true,
+      },
+    });
+
+    const voiceLogGroup = new logs.LogGroup(this, "VoiceAgentLogGroup", {
+      retention: logs.RetentionDays.ONE_WEEK,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+    const voiceRole = new iam.Role(this, "VoiceLambdaRole", {
+      assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
+      description: "Amazon Polly Generative/Neural voice synthesizer; explicit Deny on DataArtifactsBucket.",
+    });
+    voiceRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["logs:CreateLogStream", "logs:PutLogEvents"],
+        resources: [voiceLogGroup.logGroupArn, `${voiceLogGroup.logGroupArn}:*`],
+      })
+    );
+    voiceRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["polly:SynthesizeSpeech"],
+        resources: ["*"],
+      })
+    );
+    voiceRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.DENY,
+        actions: ["s3:*"],
+        resources: [dataBucket.bucketArn, `${dataBucket.bucketArn}/*`],
+      })
+    );
+
+    const voiceFn = new lambda.Function(this, "VoiceAgentLambda", {
+      runtime: lambda.Runtime.NODEJS_22_X,
+      handler: "voiceHandler.handler",
+      code: lambda.Code.fromAsset(backendBundlePath),
+      role: voiceRole,
+      memorySize: 256,
+      timeout: cdk.Duration.seconds(15),
+      logGroup: voiceLogGroup,
+      environment: {
+        ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
+      },
+    });
+
+    const agentLogGroup = new logs.LogGroup(this, "AgentOrchestratorLogGroup", {
+      retention: logs.RetentionDays.ONE_WEEK,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+    const agentRole = new iam.Role(this, "AgentLambdaRole", {
+      assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
+      description: "4-agent orchestrator reading snapshots/eval only, writing DynamoDB audit, executing SFN + Polly.",
+    });
+    agentRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["logs:CreateLogStream", "logs:PutLogEvents"],
+        resources: [agentLogGroup.logGroupArn, `${agentLogGroup.logGroupArn}:*`],
+      })
+    );
+    agentRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["s3:GetObject"],
+        resources: [`${dataBucket.bucketArn}/snapshots/*`, `${dataBucket.bucketArn}/eval/*`],
+      })
+    );
+    agentRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.DENY,
+        actions: ["s3:GetObject", "s3:ListBucket", "s3:PutObject"],
+        resources: [`${dataBucket.bucketArn}/outcomes/*`],
+      })
+    );
+    agentRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query"],
+        resources: [captainStateTable.tableArn],
+      })
+    );
+    agentRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["polly:SynthesizeSpeech"],
+        resources: ["*"],
+      })
+    );
+    agentRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["states:StartSyncExecution"],
+        resources: [agentStateMachine.stateMachineArn],
+      })
+    );
+
+    const agentFn = new lambda.Function(this, "AgentOrchestratorLambda", {
+      runtime: lambda.Runtime.NODEJS_22_X,
+      handler: "agentHandler.handler",
+      code: lambda.Code.fromAsset(backendBundlePath),
+      role: agentRole,
+      memorySize: 512,
+      timeout: cdk.Duration.seconds(25),
+      logGroup: agentLogGroup,
+      environment: {
+        DATA_BUCKET_NAME: dataBucket.bucketName,
+        SNAPSHOT_PREFIX: "snapshots/",
+        EVAL_PREFIX: "eval/",
+        CAPTAIN_TABLE_NAME: captainStateTable.tableName,
+        AGENT_STATE_MACHINE_ARN: agentStateMachine.stateMachineArn,
+        ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
+      },
+    });
+
+    const voiceIntegration = new integrations.HttpLambdaIntegration("VoiceIntegration", voiceFn);
+    const agentIntegration = new integrations.HttpLambdaIntegration("AgentIntegration", agentFn);
+
+    httpApi.addRoutes({
+      path: "/api/voice",
+      methods: [apigwv2.HttpMethod.POST],
+      integration: voiceIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/agent/run",
+      methods: [apigwv2.HttpMethod.POST],
+      integration: agentIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/agent/runs",
+      methods: [apigwv2.HttpMethod.GET],
+      integration: agentIntegration,
+    });
+
     const defaultStage = httpApi.defaultStage?.node.defaultChild as apigwv2.CfnStage | undefined;
     if (defaultStage) {
       defaultStage.defaultRouteSettings = {
@@ -660,6 +827,9 @@ export class OvercastXiStack extends cdk.Stack {
     });
     new cdk.CfnOutput(this, "RevealRoleArn", {
       value: revealRole.roleArn,
+    });
+    new cdk.CfnOutput(this, "AgentStateMachineArn", {
+      value: agentStateMachine.stateMachineArn,
     });
   }
 }

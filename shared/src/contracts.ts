@@ -574,3 +574,96 @@ export const CoachAnswerResponseSchema = z.object({
   groundedDisclaimer: z.string(),
 });
 export type CoachAnswerResponse = z.infer<typeof CoachAnswerResponseSchema>;
+
+export const VoiceIdSchema = z.enum(["Arjun", "Kiara", "Kajal"]);
+export type VoiceId = z.infer<typeof VoiceIdSchema>;
+
+export const VoiceRequestSchema = z.object({
+  text: z.string().min(2).max(650),
+  voiceId: VoiceIdSchema.optional().default("Arjun"),
+});
+export type VoiceRequest = z.infer<typeof VoiceRequestSchema>;
+
+export const VoiceResponseSchema = z.object({
+  requestId: z.string(),
+  voiceId: VoiceIdSchema,
+  engine: z.enum(["generative", "neural", "fallback"]),
+  contentType: z.string(),
+  audioBase64: z.string(),
+  characters: z.number().int().nonnegative(),
+  latencyMs: z.number().nonnegative(),
+  cached: z.boolean(),
+  source: z.enum(["AWS_POLLY_GENERATIVE", "AWS_POLLY_NEURAL", "UNAVAILABLE"]),
+});
+export type VoiceResponse = z.infer<typeof VoiceResponseSchema>;
+
+export const AgentStepSchema = z.object({
+  agentId: z.string(),
+  agentName: z.string(),
+  role: z.string(),
+  toolName: z.string(),
+  status: z.enum(["DONE", "WARN", "SKIPPED"]),
+  durationMs: z.number().nonnegative(),
+  summary: z.string(),
+  metrics: z.array(z.string()),
+  phoneAction: z.string(),
+});
+export type AgentStep = z.infer<typeof AgentStepSchema>;
+
+export const OpenSourceModelVoteSchema = z.object({
+  modelId: z.string(),
+  family: z.string(),
+  predictedPm25: z.number().nullable(),
+  decMae: z.number().nullable(),
+  decRegret: z.number().nullable(),
+  harmfulSwitches: z.number().int().nullable(),
+  verdict: z.string(),
+  winner: z.boolean(),
+});
+export type OpenSourceModelVote = z.infer<typeof OpenSourceModelVoteSchema>;
+
+export const AgentRunRequestSchema = z.object({
+  prompt: z.string().min(2).max(500),
+  mode: z.enum(["LIVE_MODELLED", "REPLAY"]).optional().default("REPLAY"),
+  snapshotId: z.string().regex(/^[a-zA-Z0-9_-]+$/).optional().default("delhi-2024-12-05-0900ist"),
+  incumbentGround: z.string().regex(/^[a-zA-Z0-9_-]+$/).optional().default("pitampura"),
+  incumbentHour: z.number().int().refine((h) => [11, 12, 13].includes(h)).optional().default(11),
+  simulateOutage: z.boolean().optional().default(false),
+  traceTie: z.boolean().optional().default(false),
+  voiceId: VoiceIdSchema.optional().default("Arjun"),
+  originLabel: z.string().max(100).optional().default("DU North Campus"),
+  autoDispatch: z.boolean().optional().default(false),
+  synthesizeVoice: z.boolean().optional().default(true),
+  liveSummary: z
+    .object({
+      bestVenueId: z.string().optional(),
+      bestVenueName: z.string().optional(),
+      bestHour: z.number().int().optional(),
+      pm25Ugm3: z.number().nullable().optional(),
+      windKmh: z.number().nullable().optional(),
+    })
+    .optional(),
+});
+export type AgentRunRequest = z.infer<typeof AgentRunRequestSchema>;
+
+export const AgentRunResponseSchema = z.object({
+  runId: z.string(),
+  createdAtIst: z.string(),
+  prompt: z.string(),
+  mode: z.enum(["LIVE_MODELLED", "REPLAY"]),
+  engine: z.string(),
+  openSourceModelStack: z.array(z.string()),
+  stepFunctionsExecutionArn: z.string().nullable(),
+  dynamoAuditId: z.string(),
+  steps: z.array(AgentStepSchema),
+  modelVotes: z.array(OpenSourceModelVoteSchema),
+  finalHeadline: z.string(),
+  recommendedVenueId: z.string(),
+  recommendedSlotHour: z.number().int(),
+  spokenBrief: z.string(),
+  whatsappDraft: z.string(),
+  decisionRecordId: z.string().nullable(),
+  voice: VoiceResponseSchema.nullable(),
+  totalMs: z.number().nonnegative(),
+});
+export type AgentRunResponse = z.infer<typeof AgentRunResponseSchema>;

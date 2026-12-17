@@ -1,9 +1,10 @@
 import {useMemo} from 'react'
-import {Play,Pause} from 'lucide-react'
+import {Play,Pause,Navigation,Volume2} from 'lucide-react'
 import {type Planner,weatherText} from '../usePlanner'
 import {type RevealResponse} from '@overcast-xi/shared'
+import {synthesizeVoice} from '../api'
 import {buildStationTowerGeoJson,LANDMARK_LABELS} from '../data/delhiLandmarks'
-import {addScene,along,empty,interpolate,light,traffic} from './scene'
+import {addScene,along,empty,interpolate,light,traffic,windParticles} from './scene'
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Compass, Layers, Radio } from "lucide-react";
 import maplibregl from "maplibre-gl";
@@ -95,6 +96,13 @@ function buildLinkMidpointsGeoJson(
 
 const codes:Record<string,string>={site_1434:'WZP',site_1430:'RHN',site_1420:'AVH',site_125:'PJB',pitampura:'PIT',ashok_vihar_mdcsc:'MDCSC',rohini_s14:'RHN'}
 
+const FLYOVER_WAYPOINTS=[
+ {title:'1. DU North Campus Origin',center:[77.2115,28.6882] as [number,number],zoom:13.4,pitch:54,bearing:-25,note:'Squad departure hub heading northwest along Ring Road toward DDA grounds.'},
+ {title:'2. Pitampura 235m TV Tower',center:[77.14935,28.697242] as [number,number],zoom:14.1,pitch:60,bearing:28,note:'Incumbent ground at 11:00 IST — linked 1.60 km northeast to Wazirpur monitor.'},
+ {title:'3. Wazirpur CPCB Hub (site_1434)',center:[77.165453,28.699793] as [number,number],zoom:14.0,pitch:58,bearing:85,note:'Shared single reference station proving why Pitampura and Ashok Vihar tie.'},
+ {title:'4. Rohini Sec 14 Corridor',center:[77.1295,28.710689] as [number,number],zoom:13.8,pitch:56,bearing:135,note:'Independent station site_1430 checked against the 127.8 µg/m³ conformal gate.'},
+] as const;
+
 function MorningChart({points,hour}:{points:{stationId:string,hourIst:number,value:number|null}[],hour:number}){
  const series=['site_1434','site_1430'].map(id=>Array.from({length:9},(_,i)=>points.find(p=>p.stationId===id&&p.hourIst===i+6)?.value))
  const values=series.flat().filter((v):v is number=>v!=null)
@@ -118,6 +126,10 @@ export const DelhiMap: React.FC<Props> = ({
   onSelectGround,
 }) => {
   const hostRef = useRef<HTMLDivElement | null>(null);
+  const [flyoverIdx, setFlyoverIdx] = useState<number>(-1);
+  const [voiceNarration, setVoiceNarration] = useState<boolean>(false);
+  const flyAudioRef = useRef<HTMLAudioElement | null>(null);
+  const windDegRef = useRef<number>(295);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const tileErrorsRef = useRef<number[]>([]);
@@ -139,6 +151,7 @@ export const DelhiMap: React.FC<Props> = ({
  const [playing,play]=useState(false)
  const [tour,orbit]=useState(false)
  const {dataMode,liveData,origin,destination,routes}=planner
+ windDegRef.current = liveData?.weather.windDirDeg ?? 295;
  const live=dataMode==='live'
  const route=routes[destination]
  const labels=useRef(new Map<string,HTMLSpanElement>())
@@ -562,6 +575,7 @@ export const DelhiMap: React.FC<Props> = ({
  if(sample&&van)van.setLngLat(sample(((now+9500)%26000)/26000))
  if(now-last>55){
  map.getSource<maplibregl.GeoJSONSource>('traffic')?.setData(traffic(now))
+ map.getSource<maplibregl.GeoJSONSource>('wind')?.setData(windParticles(now, windDegRef.current))
  if (map.getLayer('overcast-pm25-rings')) {
   map.setPaintProperty('overcast-pm25-rings','circle-radius',23+6*Math.sin(now/440))
  }
@@ -590,6 +604,33 @@ export const DelhiMap: React.FC<Props> = ({
  frame=requestAnimationFrame(tick)
  return ()=>cancelAnimationFrame(frame)
  },[tour,ready,mapMode,reducedMotion])
+
+ useEffect(() => {
+   const map = mapRef.current;
+   if (flyoverIdx < 0 || mapMode === "Plot" || !map || ready !== map) return;
+   const wp = FLYOVER_WAYPOINTS[flyoverIdx % FLYOVER_WAYPOINTS.length];
+   map.flyTo({
+     center: wp.center,
+     zoom: wp.zoom,
+     pitch: mapMode === "3D" && !reducedMotion ? wp.pitch : 0,
+     bearing: wp.bearing,
+     duration: reducedMotion ? 0 : 1600,
+   });
+   if (voiceNarration) {
+     void synthesizeVoice({ text: `${wp.title}. ${wp.note}`, voiceId: "Arjun" }).then((v) => {
+       if (!v.audioBase64) return;
+       flyAudioRef.current?.pause();
+       const a = new Audio(`data:audio/mpeg;base64,${v.audioBase64}`);
+       flyAudioRef.current = a;
+       a.play().catch(() => null);
+     });
+   }
+   if (reducedMotion) return;
+   const timer = window.setTimeout(() => {
+     setFlyoverIdx((i) => (i < 0 ? -1 : (i + 1) % FLYOVER_WAYPOINTS.length));
+   }, 4800);
+   return () => window.clearTimeout(timer);
+ }, [flyoverIdx, mapMode, ready, reducedMotion, voiceNarration]);
   // Camera fly + dual-link pulse when Trace Wazirpur Tie toggles on
   useEffect(() => {
     const map = mapRef.current;
@@ -674,6 +715,36 @@ export const DelhiMap: React.FC<Props> = ({
           <span>{live?(liveData?weatherText(liveData):'CAMS model'):(reveal?'CPCB replay':compare.uniqueStationHours.length+' unique station-hours · Issue readings')}</span>
         </span>
         {fallbackReason && <span className="map-status-pill map-status-pill--warn">{fallbackReason}</span>}
+        {flyoverIdx >= 0 && (
+          <div className="flyover-card" role="status">
+            <strong>{FLYOVER_WAYPOINTS[flyoverIdx % FLYOVER_WAYPOINTS.length].title}</strong>
+            <p>{FLYOVER_WAYPOINTS[flyoverIdx % FLYOVER_WAYPOINTS.length].note}</p>
+            <div className="flyover-actions">
+              <button
+                type="button"
+                aria-pressed={voiceNarration}
+                onClick={() => setVoiceNarration((v) => !v)}
+              >
+                <Volume2 size={12} /> {voiceNarration ? "Polly On" : "Polly Voice"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFlyoverIdx((i) => (i + 1) % FLYOVER_WAYPOINTS.length)}
+              >
+                Next Stop →
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  flyAudioRef.current?.pause();
+                  setFlyoverIdx(-1);
+                }}
+              >
+                Stop
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Minimal Top-Right Mode Switcher + North-Up Reset */}
@@ -701,16 +772,35 @@ export const DelhiMap: React.FC<Props> = ({
         </div>
 
         {mapMode !== "Plot" && (
-          <button
-            type="button"
-            className="icon-pill-btn"
-            title="Reset north-up view"
-            aria-label="Reset north-up view"
-            onClick={()=>{orbit(false);resetCamera()}}
-          >
-            <Compass size={14} />
-            <span>Reset</span>
-          </button>
+          <>
+            <button
+              type="button"
+              className="icon-pill-btn"
+              aria-pressed={flyoverIdx >= 0}
+              onClick={() => {
+                orbit(false);
+                if (flyoverIdx >= 0) {
+                  flyAudioRef.current?.pause();
+                  setFlyoverIdx(-1);
+                } else {
+                  setFlyoverIdx(0);
+                }
+              }}
+            >
+              <Navigation size={13} />
+              <span>{flyoverIdx >= 0 ? "Stop Flyover" : "Agent 3D Flyover"}</span>
+            </button>
+            <button
+              type="button"
+              className="icon-pill-btn"
+              title="Reset north-up view"
+              aria-label="Reset north-up view"
+              onClick={()=>{flyAudioRef.current?.pause();setFlyoverIdx(-1);orbit(false);resetCamera()}}
+            >
+              <Compass size={14} />
+              <span>Reset</span>
+            </button>
+          </>
         )}
       </div>
 

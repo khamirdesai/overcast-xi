@@ -1,6 +1,7 @@
 import {HomeView} from './components/HomeView'
 import {RulesView} from './components/RulesView'
 import {LiveDemoView} from './components/LiveDemoView'
+import {VoiceAgentStudio} from './components/VoiceAgentStudio'
 import {useCaptain} from './useCaptain'
 import {CaptainDrawer} from './components/CaptainDrawer'
 import {CoachDrawer} from './components/CoachDrawer'
@@ -36,7 +37,7 @@ import { SystemView } from "./components/SystemView.js";
 const DEFAULT_SNAPSHOT_ID = "delhi-2024-12-05-0900ist";
 const ALL_SLOTS = [11, 12, 13] as const;
 
-export type WorkspaceTab = "home" | "demo" | "rules" | "planner" | "holdout" | "system";
+export type WorkspaceTab = "home" | "demo" | "agents" | "rules" | "planner" | "holdout" | "system";
 
 export const App: React.FC = () => {
   const planner=usePlanner()
@@ -276,7 +277,7 @@ export const App: React.FC = () => {
     setActiveTab(tab)
     window.scrollTo(0,0)
   }
-  const pages = {home:'Home',demo:'Live Demo',planner:'3D Studio',holdout:'Models',rules:'Rules',system:'AWS'} as const
+  const pages = {home:'Home',demo:'Live Demo',agents:'Voice & Agents',planner:'3D Studio',holdout:'Models',rules:'Rules',system:'AWS'} as const
   return (
     <div className={`app-root ${reducedMotion ? "reduced-motion" : ""}`}>
       <header className="mast">
@@ -309,6 +310,7 @@ export const App: React.FC = () => {
       </header>
       {activeTab==='home'&&<HomeView go={navigate} data={planner.liveData}/>}
       {activeTab==='rules'&&<RulesView/>}
+      {activeTab==='agents'&&<VoiceAgentStudio account={account} planner={planner} snapshotId={snapshotId} draft={draft} reducedMotion={reducedMotion} onJump3D={()=>navigate('planner')}/>}
       {activeTab==='demo'&&<LiveDemoView account={account} planner={planner} draft={draft}
         snapshot={snapshot} compare={compare} evaluation={evaluation} reducedMotion={reducedMotion}
         tie={traceTie} outage={simulateOutage} coach={()=>open('coach')}

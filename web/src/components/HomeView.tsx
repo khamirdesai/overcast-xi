@@ -19,7 +19,8 @@ export function HomeView({go,data}:{go:(tab:WorkspaceTab)=>void,data:LiveTelemet
     <h1>Would changing our <em>hour</em> help more than changing our <em>ground?</em></h1>
     <p>Compare Delhi’s air and travel times, choose a cricket practice slot and get the squad’s replies.</p>
     <div className="actions">
-      <button className="solid" onClick={()=>go('demo')}>Try Captain ↔ Squad Live Demo →</button>
+      <button className="solid" onClick={()=>go('agents')}>Launch Voice &amp; Task Agents →</button>
+      <button onClick={()=>go('demo')}>Captain ↔ Squad Live Demo</button>
       <button onClick={()=>go('planner')}>Open 3D Practice Studio</button>
     </div>
     <div className="proof">{[['68,210','CPCB rows'],['28/31','Dec holdout'],['0','harmful switches'],['1.60–2.60','km links']].map(([n,label])=><div key={label}><strong>{n}</strong> {label}</div>)}</div>

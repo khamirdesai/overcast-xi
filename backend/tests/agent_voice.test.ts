@@ -1,0 +1,119 @@
+import { resolve } from "node:path";
+import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
+import { beforeEach, describe, expect, it } from "vitest";
+import { handleAgentEvent, type AgentStore, type StepFunctionsExecutor } from "../src/agentHandler.js";
+import { LocalArtifactStore } from "../src/storage.js";
+import { clearVoiceCacheForTest, handleVoiceEvent, type PollyInvoker } from "../src/voiceHandler.js";
+
+const DATA_DIR = resolve(process.cwd(), "../data");
+
+function makeEvent(method: string, path: string, body?: unknown): APIGatewayProxyEventV2 {
+  return {
+    version: "2.0",
+    routeKey: `${method} ${path}`,
+    rawPath: path,
+    rawQueryString: "",
+    headers: { "content-type": "application/json" },
+    requestContext: {
+      accountId: "test",
+      apiId: "test",
+      domainName: "test",
+      domainPrefix: "test",
+      http: { method, path, protocol: "HTTP/1.1", sourceIp: "127.0.0.1", userAgent: "vitest" },
+      requestId: "test-req-agent",
+      routeKey: `${method} ${path}`,
+      stage: "$default",
+      time: new Date().toISOString(),
+      timeEpoch: Date.now(),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    isBase64Encoded: false,
+  };
+}
+
+class MemoryAgentStore implements AgentStore {
+  public runs: unknown[] = [];
+  public decisions: unknown[] = [];
+  async saveRun(run: unknown) {
+    this.runs.unshift(run);
+  }
+  async listRuns() {
+    return this.runs as never[];
+  }
+  async saveDecisionIfRequested(dec: unknown) {
+    this.decisions.unshift(dec);
+  }
+}
+
+describe("Overcast XI Voice Agent (Polly) & Multi-Agent Orchestrator", () => {
+  beforeEach(() => {
+    clearVoiceCacheForTest();
+  });
+
+  it("synthesizes generative voice via Polly invoker and hits cache on repeat", async () => {
+    let calls = 0;
+    const mockPolly: PollyInvoker = {
+      async synthesize() {
+        calls += 1;
+        return Uint8Array.from([73, 68, 51, 3, 0]);
+      },
+    };
+
+    const r1 = (await handleVoiceEvent(
+      makeEvent("POST", "/api/voice", { text: "Practice at 13:00 IST.", voiceId: "Arjun" }),
+      mockPolly
+    )) as APIGatewayProxyStructuredResultV2;
+    expect(r1.statusCode).toBe(200);
+    const p1 = JSON.parse(r1.body ?? "{}");
+    expect(p1.source).toBe("AWS_POLLY_GENERATIVE");
+    expect(p1.cached).toBe(false);
+    expect(p1.audioBase64.length).toBeGreaterThan(0);
+
+    const r2 = (await handleVoiceEvent(
+      makeEvent("POST", "/api/voice", { text: "Practice at 13:00 IST.", voiceId: "Arjun" }),
+      mockPolly
+    )) as APIGatewayProxyStructuredResultV2;
+    const p2 = JSON.parse(r2.body ?? "{}");
+    expect(p2.cached).toBe(true);
+    expect(calls).toBe(1);
+  });
+
+  it("executes all 4 agents, benchmarks 4 open-source models, calls Step Functions, and flags outage", async () => {
+    const store = new LocalArtifactStore(DATA_DIR);
+    const agentStore = new MemoryAgentStore();
+    const mockPolly: PollyInvoker = {
+      async synthesize() {
+        return Uint8Array.from([73, 68, 51, 4]);
+      },
+    };
+    const mockSfn: StepFunctionsExecutor = {
+      async startSync() {
+        return "arn:aws:states:ap-southeast-2:959442875289:express:OvercastAgentWorkflow:run-123";
+      },
+    };
+
+    const resp = (await handleAgentEvent(
+      makeEvent("POST", "/api/agent/run", {
+        prompt: "Simulate Wazirpur offline outage and update the squad by voice",
+        mode: "REPLAY",
+        voiceId: "Kiara",
+        autoDispatch: true,
+      }),
+      store,
+      agentStore,
+      mockPolly,
+      mockSfn
+    )) as APIGatewayProxyStructuredResultV2;
+
+    expect(resp.statusCode).toBe(200);
+    const body = JSON.parse(resp.body ?? "{}");
+    expect(body.steps).toHaveLength(4);
+    expect(body.steps[0].status).toBe("WARN");
+    expect(body.modelVotes).toHaveLength(4);
+    expect(body.modelVotes[0].winner).toBe(true);
+    expect(body.stepFunctionsExecutionArn).toContain("OvercastAgentWorkflow");
+    expect(body.voice.source).toBe("AWS_POLLY_GENERATIVE");
+    expect(agentStore.runs).toHaveLength(1);
+    expect(agentStore.decisions).toHaveLength(1);
+  });
+});
