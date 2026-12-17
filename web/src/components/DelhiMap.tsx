@@ -211,8 +211,10 @@ export const DelhiMap: React.FC<Props> = ({
     const observer = new ResizeObserver(() => {
       map.resize();
       if (map.getContainer().clientWidth && !map.getPitch()) {
-        map.fitBounds([[77.113, 28.666], [77.185, 28.738]], {
-          padding: 26, duration: 0, maxZoom: 12.5,
+        map.fitBounds([[77.110, 28.666], [77.190, 28.738]], {
+          padding: { top: 36, bottom: 42, left: 32, right: 44 },
+          duration: 0,
+          maxZoom: 12.4,
         });
       }
     });
@@ -290,8 +292,11 @@ export const DelhiMap: React.FC<Props> = ({
         "aria-label",
         `Station ${st.stationName}, ${simOff ? "simulated offline" : obs?.valueUgm3 ?? "stale"}`
       );
+      const isEastEdge = st.stationId === "site_1420";
       el.style.cssText =
-        "display:flex;align-items:center;gap:6px;background:transparent;border:none;padding:0;cursor:pointer;";
+        `display:flex;align-items:center;gap:6px;background:transparent;border:none;padding:0;cursor:pointer;${
+          isEastEdge ? "flex-direction:row-reverse;" : ""
+        }`;
       const sq = document.createElement("span");
       sq.style.cssText = `width:14px;height:14px;display:inline-block;background:${
         simOff ? "#eb6f75" : "#e39e3b"
@@ -316,7 +321,11 @@ export const DelhiMap: React.FC<Props> = ({
         }
       });
 
-      const marker = new maplibregl.Marker({ element: el, anchor: "left", offset: [-7, 0] })
+      const marker = new maplibregl.Marker({
+        element: el,
+        anchor: isEastEdge ? "right" : st.stationId === "site_1434" ? "bottom-left" : "left",
+        offset: isEastEdge ? [7, 4] : st.stationId === "site_1434" ? [-7, 4] : [-7, 0],
+      })
         .setLngLat([st.longitude, st.latitude])
         .addTo(map);
       markersRef.current.push(marker);

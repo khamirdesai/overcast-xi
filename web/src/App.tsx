@@ -501,7 +501,9 @@ export const App: React.FC = () => {
 
               {/* Ground x Time Matrix (all in DOM, keyboard accessible) */}
               <div className="card">
-                <div className="card-label">Availability · Monitor estimates (µg/m³)</div>
+                <div className="card-label" style={{ textTransform: "none" }}>
+                  AVAILABILITY · Monitor estimates (µg/m³)
+                </div>
                 <div className="choice-detail">Select a cell to set the plan. Amber underline marks your plan, mint border marks the server action.</div>
                 <div style={{ overflowX: "auto" }}>
                   <table className="matrix-table">

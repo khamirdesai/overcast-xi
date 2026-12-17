@@ -367,8 +367,8 @@ export function evaluateComparison(
       alternateEstimateUgm3: altAshokOpt?.pointEstimate ?? null,
       flipsOrdering,
       note: flipsOrdering
-        ? `Alternate monitor ${altRef.stationName} (${altRef.distanceKm} km, within 0.25 km of primary) reverses/changes the top ordering (${primaryBestId} -> ${altBestId}). Confident switch suppressed.`
-        : `Alternate monitor ${altRef.stationName} (${altRef.distanceKm} km) preserves the top ordering (${primaryBestId}).`,
+        ? `Alternate monitor ${altRef.stationName} (${altRef.distanceKm.toFixed(2)} km, within 0.25 km of primary) reverses/changes the top ordering (${primaryBestId} -> ${altBestId}). Confident switch suppressed.`
+        : `Alternate monitor ${altRef.stationName} (${altRef.distanceKm.toFixed(2)} km) preserves the top ordering (${primaryBestId}).`,
     };
   }
 
