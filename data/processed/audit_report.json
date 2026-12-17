@@ -1,0 +1,200 @@
+{
+  "year": 2024,
+  "hoursPerStation2024": 8784,
+  "coreUpperBoundCells2024": 35136,
+  "coreActualValidCells2024": 34266,
+  "coreMissingCells2024": 870,
+  "coreUpperBoundCellsNovDec": 5856,
+  "coreActualValidCellsNovDec": 5756,
+  "commonHoursAcrossWazirpurRohiniAshokVihar": 8174,
+  "rowAuditCounts": {
+    "raw_rows": 68210,
+    "rejected_malformed_timestamp": 0,
+    "rejected_out_of_range": 0,
+    "rejected_invalid_unit": 0,
+    "rejected_non_numeric": 0,
+    "rejected_negative_value": 0,
+    "exact_duplicates_collapsed": 0,
+    "rejected_conflicting_duplicates": 0,
+    "flagged_spike_gt_999": 0,
+    "valid_unique_rows": 68210
+  },
+  "perStation": {
+    "site_1434": {
+      "isCore": true,
+      "expectedHours2024": 8784,
+      "validUniqueHours": 8570,
+      "missingHours": 214,
+      "coveragePct": 97.56,
+      "spikeFlaggedCount": 0,
+      "months": {
+        "1": 742,
+        "2": 696,
+        "3": 744,
+        "4": 703,
+        "5": 742,
+        "6": 697,
+        "7": 706,
+        "8": 720,
+        "9": 715,
+        "10": 697,
+        "11": 713,
+        "12": 695
+      }
+    },
+    "site_1420": {
+      "isCore": true,
+      "expectedHours2024": 8784,
+      "validUniqueHours": 8619,
+      "missingHours": 165,
+      "coveragePct": 98.12,
+      "spikeFlaggedCount": 0,
+      "months": {
+        "1": 741,
+        "2": 686,
+        "3": 744,
+        "4": 720,
+        "5": 706,
+        "6": 660,
+        "7": 739,
+        "8": 737,
+        "9": 716,
+        "10": 714,
+        "11": 714,
+        "12": 742
+      }
+    },
+    "site_1430": {
+      "isCore": true,
+      "expectedHours2024": 8784,
+      "validUniqueHours": 8522,
+      "missingHours": 262,
+      "coveragePct": 97.02,
+      "spikeFlaggedCount": 0,
+      "months": {
+        "1": 692,
+        "2": 562,
+        "3": 744,
+        "4": 720,
+        "5": 721,
+        "6": 716,
+        "7": 744,
+        "8": 740,
+        "9": 716,
+        "10": 713,
+        "11": 712,
+        "12": 742
+      }
+    },
+    "site_125": {
+      "isCore": true,
+      "expectedHours2024": 8784,
+      "validUniqueHours": 8555,
+      "missingHours": 229,
+      "coveragePct": 97.39,
+      "spikeFlaggedCount": 0,
+      "months": {
+        "1": 742,
+        "2": 671,
+        "3": 740,
+        "4": 716,
+        "5": 740,
+        "6": 686,
+        "7": 738,
+        "8": 672,
+        "9": 696,
+        "10": 716,
+        "11": 714,
+        "12": 724
+      }
+    },
+    "site_1423": {
+      "isCore": false,
+      "expectedHours2024": 8784,
+      "validUniqueHours": 8454,
+      "missingHours": 330,
+      "coveragePct": 96.24,
+      "spikeFlaggedCount": 0,
+      "months": {
+        "1": 744,
+        "2": 696,
+        "3": 738,
+        "4": 720,
+        "5": 728,
+        "6": 606,
+        "7": 618,
+        "8": 714,
+        "9": 709,
+        "10": 741,
+        "11": 710,
+        "12": 730
+      }
+    },
+    "site_113": {
+      "isCore": false,
+      "expectedHours2024": 8784,
+      "validUniqueHours": 8501,
+      "missingHours": 283,
+      "coveragePct": 96.78,
+      "spikeFlaggedCount": 0,
+      "months": {
+        "1": 732,
+        "2": 672,
+        "3": 732,
+        "4": 690,
+        "5": 731,
+        "6": 670,
+        "7": 735,
+        "8": 724,
+        "9": 695,
+        "10": 717,
+        "11": 696,
+        "12": 707
+      }
+    },
+    "site_105": {
+      "isCore": false,
+      "expectedHours2024": 8784,
+      "validUniqueHours": 8503,
+      "missingHours": 281,
+      "coveragePct": 96.8,
+      "spikeFlaggedCount": 0,
+      "months": {
+        "1": 744,
+        "2": 695,
+        "3": 742,
+        "4": 655,
+        "5": 702,
+        "6": 629,
+        "7": 726,
+        "8": 686,
+        "9": 717,
+        "10": 744,
+        "11": 719,
+        "12": 744
+      }
+    },
+    "site_1561": {
+      "isCore": false,
+      "expectedHours2024": 8784,
+      "validUniqueHours": 8486,
+      "missingHours": 298,
+      "coveragePct": 96.61,
+      "spikeFlaggedCount": 0,
+      "months": {
+        "1": 721,
+        "2": 678,
+        "3": 712,
+        "4": 675,
+        "5": 744,
+        "6": 686,
+        "7": 741,
+        "8": 686,
+        "9": 670,
+        "10": 743,
+        "11": 713,
+        "12": 717
+      }
+    }
+  }
+}

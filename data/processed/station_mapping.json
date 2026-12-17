@@ -1,0 +1,415 @@
+{
+  "mappingVersion": "v1-2024-xkdr-cpcb",
+  "earthRadiusKm": 6371.0,
+  "active2024DelhiPm25StationsWithCoords": 39,
+  "totalDelhiCpcbStationsInRegistry": 59,
+  "distanceGateKm": 3.0,
+  "runnerUpDeltaKm": 0.25,
+  "venues": [
+    {
+      "venueId": "pitampura",
+      "name": "Pitampura Sports Complex",
+      "hindiName": "\u092a\u0940\u0924\u092e\u092a\u0941\u0930\u093e \u0916\u0947\u0932 \u092a\u0930\u093f\u0938\u0930",
+      "latitude": 28.697242,
+      "longitude": 77.14935,
+      "ddaSourceUrl": "https://dda.gov.in/sites/default/files/2023-08/rashtriya_swabhimaan_khel_parisar_rules_regulations_pagenumber.pdf#page=32",
+      "publishedWindowNote": "Dated DDA rules: turf 09:00-15:00 in detailed section, general nets 09:00-16:00; Monday excluded. Narrower 09:00-15:00 used pending user confirmation.",
+      "excludedWeekdays": [
+        0
+      ],
+      "operationalAllowedHours": [
+        11,
+        12,
+        13
+      ],
+      "primaryStationId": "site_1434",
+      "primaryStationName": "Wazirpur, Delhi - DPCC",
+      "primaryDistanceKm": 1.596,
+      "runnerUpStations": [],
+      "nearestFourCandidates": [
+        {
+          "stationId": "site_1434",
+          "stationName": "Wazirpur, Delhi - DPCC",
+          "latitude": 28.699793,
+          "longitude": 77.165453,
+          "distanceKm": 1.596
+        },
+        {
+          "stationId": "site_125",
+          "stationName": "Punjabi Bagh, Delhi - DPCC",
+          "latitude": 28.674045,
+          "longitude": 77.131023,
+          "distanceKm": 3.1384
+        },
+        {
+          "stationId": "site_1420",
+          "stationName": "Ashok Vihar, Delhi - DPCC",
+          "latitude": 28.695381,
+          "longitude": 77.181665,
+          "distanceKm": 3.1587
+        },
+        {
+          "stationId": "site_1423",
+          "stationName": "Jahangirpuri, Delhi - DPCC",
+          "latitude": 28.73282,
+          "longitude": 77.170633,
+          "distanceKm": 4.4675
+        }
+      ]
+    },
+    {
+      "venueId": "rohini_s14",
+      "name": "Rohini Sector 14 Sports Complex",
+      "hindiName": "\u0930\u094b\u0939\u093f\u0923\u0940 \u0938\u0947\u0915\u094d\u091f\u0930 14 \u0916\u0947\u0932 \u092a\u0930\u093f\u0938\u0930",
+      "latitude": 28.710689,
+      "longitude": 77.1295,
+      "ddaSourceUrl": "https://dda.gov.in/sites/default/files/Rules-and-Regulations-rohini.pdf#page=33",
+      "publishedWindowNote": "Dated DDA rules: turf practice 11:00-14:00, Monday excluded. Membership and fee rules apply; does not establish live booking.",
+      "excludedWeekdays": [
+        0
+      ],
+      "operationalAllowedHours": [
+        11,
+        12,
+        13
+      ],
+      "primaryStationId": "site_1430",
+      "primaryStationName": "Rohini, Delhi - DPCC",
+      "primaryDistanceKm": 2.6019,
+      "runnerUpStations": [],
+      "nearestFourCandidates": [
+        {
+          "stationId": "site_1430",
+          "stationName": "Rohini, Delhi - DPCC",
+          "latitude": 28.732528,
+          "longitude": 77.11992,
+          "distanceKm": 2.6019
+        },
+        {
+          "stationId": "site_1434",
+          "stationName": "Wazirpur, Delhi - DPCC",
+          "latitude": 28.699793,
+          "longitude": 77.165453,
+          "distanceKm": 3.7099
+        },
+        {
+          "stationId": "site_125",
+          "stationName": "Punjabi Bagh, Delhi - DPCC",
+          "latitude": 28.674045,
+          "longitude": 77.131023,
+          "distanceKm": 4.0773
+        },
+        {
+          "stationId": "site_1423",
+          "stationName": "Jahangirpuri, Delhi - DPCC",
+          "latitude": 28.73282,
+          "longitude": 77.170633,
+          "distanceKm": 4.7058
+        }
+      ]
+    },
+    {
+      "venueId": "ashok_vihar_mdcsc",
+      "name": "Major Dhyan Chand Sports Complex, Ashok Vihar",
+      "hindiName": "\u092e\u0947\u091c\u0930 \u0927\u094d\u092f\u093e\u0928\u091a\u0902\u0926 \u0916\u0947\u0932 \u092a\u0930\u093f\u0938\u0930, \u0905\u0936\u094b\u0915 \u0935\u093f\u0939\u093e\u0930",
+      "latitude": 28.683828,
+      "longitude": 77.16695,
+      "ddaSourceUrl": "https://dda.gov.in/sites/default/files/Amended_Brochure_MDCSC_03_December_2021.pdf#page=18",
+      "publishedWindowNote": "Dated DDA rules: 3-hour turf block between 09:00 and 16:00, Wednesday exception, advance hire and reconfirmation required.",
+      "excludedWeekdays": [
+        2
+      ],
+      "operationalAllowedHours": [
+        11,
+        12,
+        13
+      ],
+      "primaryStationId": "site_1434",
+      "primaryStationName": "Wazirpur, Delhi - DPCC",
+      "primaryDistanceKm": 1.7812,
+      "runnerUpStations": [
+        {
+          "stationId": "site_1420",
+          "stationName": "Ashok Vihar, Delhi - DPCC",
+          "latitude": 28.695381,
+          "longitude": 77.181665,
+          "distanceKm": 1.9263
+        }
+      ],
+      "nearestFourCandidates": [
+        {
+          "stationId": "site_1434",
+          "stationName": "Wazirpur, Delhi - DPCC",
+          "latitude": 28.699793,
+          "longitude": 77.165453,
+          "distanceKm": 1.7812
+        },
+        {
+          "stationId": "site_1420",
+          "stationName": "Ashok Vihar, Delhi - DPCC",
+          "latitude": 28.695381,
+          "longitude": 77.181665,
+          "distanceKm": 1.9263
+        },
+        {
+          "stationId": "site_125",
+          "stationName": "Punjabi Bagh, Delhi - DPCC",
+          "latitude": 28.674045,
+          "longitude": 77.131023,
+          "distanceKm": 3.6698
+        },
+        {
+          "stationId": "site_113",
+          "stationName": "Shadipur, Delhi - CPCB",
+          "latitude": 28.6514781,
+          "longitude": 77.1473105,
+          "distanceKm": 4.0757
+        }
+      ]
+    }
+  ],
+  "pilotStations": {
+    "site_1434": {
+      "stationId": "site_1434",
+      "stationName": "Wazirpur, Delhi - DPCC",
+      "latitude": 28.699793,
+      "longitude": 77.165453,
+      "coordSource": "cpcb_portal_2026-11-23",
+      "firstSeen": "2018-01-01T00:00:00",
+      "lastSeen": "2026-11-08T23:00:00",
+      "isCore": true
+    },
+    "site_1420": {
+      "stationId": "site_1420",
+      "stationName": "Ashok Vihar, Delhi - DPCC",
+      "latitude": 28.695381,
+      "longitude": 77.181665,
+      "coordSource": "cpcb_portal_2026-11-23",
+      "firstSeen": "2018-01-01T00:00:00",
+      "lastSeen": "2026-11-08T23:00:00",
+      "isCore": true
+    },
+    "site_1430": {
+      "stationId": "site_1430",
+      "stationName": "Rohini, Delhi - DPCC",
+      "latitude": 28.732528,
+      "longitude": 77.11992,
+      "coordSource": "cpcb_portal_2026-11-23",
+      "firstSeen": "2018-01-01T00:00:00",
+      "lastSeen": "2026-11-08T23:00:00",
+      "isCore": true
+    },
+    "site_125": {
+      "stationId": "site_125",
+      "stationName": "Punjabi Bagh, Delhi - DPCC",
+      "latitude": 28.674045,
+      "longitude": 77.131023,
+      "coordSource": "cpcb_portal_2026-11-23",
+      "firstSeen": "2011-05-01T00:00:00",
+      "lastSeen": "2026-11-08T23:00:00",
+      "isCore": true
+    },
+    "site_1423": {
+      "stationId": "site_1423",
+      "stationName": "Jahangirpuri, Delhi - DPCC",
+      "latitude": 28.73282,
+      "longitude": 77.170633,
+      "coordSource": "cpcb_portal_2026-11-23",
+      "firstSeen": "2018-01-01T00:00:00",
+      "lastSeen": "2026-11-08T23:00:00",
+      "isCore": false
+    },
+    "site_113": {
+      "stationId": "site_113",
+      "stationName": "Shadipur, Delhi - CPCB",
+      "latitude": 28.6514781,
+      "longitude": 77.1473105,
+      "coordSource": "cpcb_portal_2026-11-23",
+      "firstSeen": "2009-01-01T01:00:00",
+      "lastSeen": "2026-11-08T23:00:00",
+      "isCore": false
+    },
+    "site_105": {
+      "stationId": "site_105",
+      "stationName": "North Campus, DU, Delhi - IITM",
+      "latitude": 28.689924,
+      "longitude": 77.214261,
+      "coordSource": "cpcb_portal_2026-11-23",
+      "firstSeen": "2017-01-01T00:00:00",
+      "lastSeen": "2026-11-08T23:00:00",
+      "isCore": false
+    },
+    "site_1561": {
+      "stationId": "site_1561",
+      "stationName": "Mundka, Delhi - DPCC",
+      "latitude": 28.684678,
+      "longitude": 77.076574,
+      "coordSource": "cpcb_portal_2026-11-23",
+      "firstSeen": "2018-01-01T00:00:00",
+      "lastSeen": "2026-11-08T23:00:00",
+      "isCore": false
+    }
+  },
+  "stationNeighborsTop3": {
+    "site_1434": [
+      {
+        "stationId": "site_1420",
+        "stationName": "Ashok Vihar, Delhi - DPCC",
+        "distanceKm": 1.6556,
+        "bearingToTargetDeg": 287.24
+      },
+      {
+        "stationId": "site_1423",
+        "stationName": "Jahangirpuri, Delhi - DPCC",
+        "distanceKm": 3.707,
+        "bearingToTargetDeg": 187.83
+      },
+      {
+        "stationId": "site_125",
+        "stationName": "Punjabi Bagh, Delhi - DPCC",
+        "distanceKm": 4.4132,
+        "bearingToTargetDeg": 49.55
+      }
+    ],
+    "site_1420": [
+      {
+        "stationId": "site_1434",
+        "stationName": "Wazirpur, Delhi - DPCC",
+        "distanceKm": 1.6556,
+        "bearingToTargetDeg": 107.23
+      },
+      {
+        "stationId": "site_105",
+        "stationName": "North Campus, DU, Delhi - IITM",
+        "distanceKm": 3.2368,
+        "bearingToTargetDeg": 280.81
+      },
+      {
+        "stationId": "site_1423",
+        "stationName": "Jahangirpuri, Delhi - DPCC",
+        "distanceKm": 4.2998,
+        "bearingToTargetDeg": 165.51
+      }
+    ],
+    "site_1430": [
+      {
+        "stationId": "site_1423",
+        "stationName": "Jahangirpuri, Delhi - DPCC",
+        "distanceKm": 4.9448,
+        "bearingToTargetDeg": 269.64
+      },
+      {
+        "stationId": "site_1434",
+        "stationName": "Wazirpur, Delhi - DPCC",
+        "distanceKm": 5.7416,
+        "bearingToTargetDeg": 309.35
+      },
+      {
+        "stationId": "site_125",
+        "stationName": "Punjabi Bagh, Delhi - DPCC",
+        "distanceKm": 6.5926,
+        "bearingToTargetDeg": 350.55
+      }
+    ],
+    "site_125": [
+      {
+        "stationId": "site_113",
+        "stationName": "Shadipur, Delhi - CPCB",
+        "distanceKm": 2.9702,
+        "bearingToTargetDeg": 327.66
+      },
+      {
+        "stationId": "site_1434",
+        "stationName": "Wazirpur, Delhi - DPCC",
+        "distanceKm": 4.4132,
+        "bearingToTargetDeg": 229.56
+      },
+      {
+        "stationId": "site_1561",
+        "stationName": "Mundka, Delhi - DPCC",
+        "distanceKm": 5.4417,
+        "bearingToTargetDeg": 102.54
+      }
+    ],
+    "site_1423": [
+      {
+        "stationId": "site_1434",
+        "stationName": "Wazirpur, Delhi - DPCC",
+        "distanceKm": 3.707,
+        "bearingToTargetDeg": 7.83
+      },
+      {
+        "stationId": "site_1420",
+        "stationName": "Ashok Vihar, Delhi - DPCC",
+        "distanceKm": 4.2998,
+        "bearingToTargetDeg": 345.51
+      },
+      {
+        "stationId": "site_1430",
+        "stationName": "Rohini, Delhi - DPCC",
+        "distanceKm": 4.9448,
+        "bearingToTargetDeg": 89.61
+      }
+    ],
+    "site_113": [
+      {
+        "stationId": "site_125",
+        "stationName": "Punjabi Bagh, Delhi - DPCC",
+        "distanceKm": 2.9702,
+        "bearingToTargetDeg": 147.65
+      },
+      {
+        "stationId": "site_1434",
+        "stationName": "Wazirpur, Delhi - DPCC",
+        "distanceKm": 5.6564,
+        "bearingToTargetDeg": 198.24
+      },
+      {
+        "stationId": "site_1420",
+        "stationName": "Ashok Vihar, Delhi - DPCC",
+        "distanceKm": 5.9216,
+        "bearingToTargetDeg": 214.48
+      }
+    ],
+    "site_105": [
+      {
+        "stationId": "site_1420",
+        "stationName": "Ashok Vihar, Delhi - DPCC",
+        "distanceKm": 3.2368,
+        "bearingToTargetDeg": 100.8
+      },
+      {
+        "stationId": "site_1434",
+        "stationName": "Wazirpur, Delhi - DPCC",
+        "distanceKm": 4.8855,
+        "bearingToTargetDeg": 102.97
+      },
+      {
+        "stationId": "site_1423",
+        "stationName": "Jahangirpuri, Delhi - DPCC",
+        "distanceKm": 6.3917,
+        "bearingToTargetDeg": 138.26
+      }
+    ],
+    "site_1561": [
+      {
+        "stationId": "site_125",
+        "stationName": "Punjabi Bagh, Delhi - DPCC",
+        "distanceKm": 5.4417,
+        "bearingToTargetDeg": 282.56
+      },
+      {
+        "stationId": "site_1430",
+        "stationName": "Rohini, Delhi - DPCC",
+        "distanceKm": 6.7956,
+        "bearingToTargetDeg": 218.48
+      },
+      {
+        "stationId": "site_113",
+        "stationName": "Shadipur, Delhi - CPCB",
+        "distanceKm": 7.8267,
+        "bearingToTargetDeg": 298.16
+      }
+    ]
+  }
+}

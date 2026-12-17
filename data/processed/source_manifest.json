@@ -1,0 +1,919 @@
+{
+  "schemaVersion": "1.0.0",
+  "provider": "xkdr_india_air_quality_database",
+  "sourceNetwork": "cpcb_caaqm",
+  "citation": "Ayush Patnaik, India Air Quality Database, XKDR Forum, 2026, DOI 10.5281/zenodo.24869180; underlying source CPCB CAAQM.",
+  "license": "Creative Commons Attribution 4.0 International (CC BY 4.0)",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "authMode": "public_demo_key",
+  "retrievedAtUtc": "2026-12-17T02:41:04.358809+00:00",
+  "apiMeta": {
+    "exportedAt": "2026-11-24T06:54:03+00:00",
+    "schemaVersion": "v1",
+    "timezoneNote": "collected_at is naive. CPCB rows (source='cpcb_caaqm') are Indian Standard Time (UTC+05:30), stamped at the start of the hour. US embassy rows (source='us_embassy') are UTC, stamped hh:30 for the hour starting at hh:00 UTC (AirNow convention); add 5:30 to compare them with CPCB.",
+    "measurementsSummary": {
+      "rows": 447092214,
+      "bytes": 846417730,
+      "n_months": 215,
+      "first_month": "2009-01",
+      "last_month": "2026-11"
+    },
+    "url": "https://airquality.xkdr.org/v1/meta",
+    "sha256": "bdebfb7afba79a0594b8638a3415f53d3dd4b80b25ac7ee8d3eb8fcb91bc3d68"
+  },
+  "stationsEndpoint": {
+    "url": "https://airquality.xkdr.org/v1/stations?source=cpcb_caaqm&city=Delhi",
+    "rowCount": 59,
+    "sha256": "92e283ac9bd9d818e29213704d2fca3ccb102fc167a1146bab346fcb6aa20992"
+  },
+  "parametersEndpoint": {
+    "url": "https://airquality.xkdr.org/v1/parameters",
+    "sha256": "7675d6fc88d2121bd4e8b302c51f809b850301a8e546c4dc7ae0f4c4646cf51a"
+  },
+  "stationIds": [
+    "site_1434",
+    "site_1420",
+    "site_1430",
+    "site_125",
+    "site_1423",
+    "site_113",
+    "site_105",
+    "site_1561"
+  ],
+  "coreStationIds": [
+    "site_1434",
+    "site_1420",
+    "site_1430",
+    "site_125"
+  ],
+  "parameter": "PM2.5",
+  "year": 2024,
+  "totalRawRows": 68210,
+  "chunkCount": 96,
+  "chunks": [
+    {
+      "stationId": "site_1434",
+      "isCore": true,
+      "month": "2024-01",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1434&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-01-01&end=2024-01-31&agg=raw&format=json&limit=10000",
+      "rows": 742,
+      "sha256": "9a84e6b12820179964826919a0d22845b33a410d405f841d14d2fbdf6e944368",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1434",
+      "isCore": true,
+      "month": "2024-02",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1434&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-02-01&end=2024-02-29&agg=raw&format=json&limit=10000",
+      "rows": 696,
+      "sha256": "a1fe8a70b1552e00b1e39392613b79a0250e0d3756434cd47688bd7a21493dfb",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1434",
+      "isCore": true,
+      "month": "2024-03",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1434&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-03-01&end=2024-03-31&agg=raw&format=json&limit=10000",
+      "rows": 744,
+      "sha256": "ece79e546c62e9e8f7ed90a18aba59699adaac0dfbdb65471037819cd306c3bc",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1434",
+      "isCore": true,
+      "month": "2024-04",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1434&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-04-01&end=2024-04-30&agg=raw&format=json&limit=10000",
+      "rows": 703,
+      "sha256": "59082a49137ef0ca6514343a401e6288f57fa3b47b80a46404cabca69eb6fbd5",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1434",
+      "isCore": true,
+      "month": "2024-05",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1434&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-05-01&end=2024-05-31&agg=raw&format=json&limit=10000",
+      "rows": 742,
+      "sha256": "4c9b47050cfec454840597c8556bdf8f62db4271ba9ce54c4e58cd11494dbbe1",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1434",
+      "isCore": true,
+      "month": "2024-06",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1434&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-06-01&end=2024-06-30&agg=raw&format=json&limit=10000",
+      "rows": 697,
+      "sha256": "c92504b5029710fec16a74628f3c8e2ae08bc7b4493ad42969db141eff2ac30b",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1434",
+      "isCore": true,
+      "month": "2024-07",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1434&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-07-01&end=2024-07-31&agg=raw&format=json&limit=10000",
+      "rows": 706,
+      "sha256": "155f05291eb9f30bf9fa4f1dfc834af8ef34a24957bf10e269a5aca9c9f6921f",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1434",
+      "isCore": true,
+      "month": "2024-08",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1434&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-08-01&end=2024-08-31&agg=raw&format=json&limit=10000",
+      "rows": 720,
+      "sha256": "5a8091c58d3c7b147ecfb021d6f9c481d51e69bc2d608170861c8184529e0c2a",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1434",
+      "isCore": true,
+      "month": "2024-09",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1434&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-09-01&end=2024-09-30&agg=raw&format=json&limit=10000",
+      "rows": 715,
+      "sha256": "ecb781dd4ae31e3fa6b06d39b1c45be42f41bb93b6b94fa530264ac4a680dc63",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1434",
+      "isCore": true,
+      "month": "2024-10",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1434&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-10-01&end=2024-10-31&agg=raw&format=json&limit=10000",
+      "rows": 697,
+      "sha256": "5e8a88cfec6e2156ee702b2f4adf9c0e3edd448e7c94c57551b75e4e8cb2c38d",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1434",
+      "isCore": true,
+      "month": "2024-11",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1434&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-11-01&end=2024-11-30&agg=raw&format=json&limit=10000",
+      "rows": 713,
+      "sha256": "cdb975f7999e2f30e582382f7011667ca253287614b10586639235a6cc640db2",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1434",
+      "isCore": true,
+      "month": "2024-12",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1434&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-12-01&end=2024-12-31&agg=raw&format=json&limit=10000",
+      "rows": 695,
+      "sha256": "eda66fc59b64b2c3a0acdd2c6911bd4e190b88b5a82a6b4d835bb4d3fd7d0e81",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1420",
+      "isCore": true,
+      "month": "2024-01",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1420&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-01-01&end=2024-01-31&agg=raw&format=json&limit=10000",
+      "rows": 741,
+      "sha256": "13ac6a25888c047eec28afb5d3c1dd67a24c022577e2d24a3ce3a9f8b4a62f0d",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1420",
+      "isCore": true,
+      "month": "2024-02",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1420&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-02-01&end=2024-02-29&agg=raw&format=json&limit=10000",
+      "rows": 686,
+      "sha256": "7d9f886dec4a96ad68a6a2cdb357e5a06463d58518cc3981ed4c29ba910a73de",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1420",
+      "isCore": true,
+      "month": "2024-03",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1420&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-03-01&end=2024-03-31&agg=raw&format=json&limit=10000",
+      "rows": 744,
+      "sha256": "8afb64f705131ef13a12d4989cfdbfe4e4f3450a035855df1b9e665408cfa5f5",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1420",
+      "isCore": true,
+      "month": "2024-04",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1420&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-04-01&end=2024-04-30&agg=raw&format=json&limit=10000",
+      "rows": 720,
+      "sha256": "3721e4807be4877977f72ff2ad7d34259ccf53cb02ecd315e4b906248dd3509a",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1420",
+      "isCore": true,
+      "month": "2024-05",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1420&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-05-01&end=2024-05-31&agg=raw&format=json&limit=10000",
+      "rows": 706,
+      "sha256": "2e40be8fae80e390ec3da1e03150e4d3ada45db10f751e36db556d54883d7724",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1420",
+      "isCore": true,
+      "month": "2024-06",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1420&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-06-01&end=2024-06-30&agg=raw&format=json&limit=10000",
+      "rows": 660,
+      "sha256": "fa38117f8567e2c42d03ce1ba5a6cd2957fe22cc2e9100b263bda428271e031a",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1420",
+      "isCore": true,
+      "month": "2024-07",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1420&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-07-01&end=2024-07-31&agg=raw&format=json&limit=10000",
+      "rows": 739,
+      "sha256": "ebd6c0e7f495670ed472ee4fae348338e08f04110ceab7f97767b67cba7042a3",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1420",
+      "isCore": true,
+      "month": "2024-08",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1420&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-08-01&end=2024-08-31&agg=raw&format=json&limit=10000",
+      "rows": 737,
+      "sha256": "459df7880325ab2f4f4d7e8a3e70b57dde06be119032f54af2fef59f4fe9cfc9",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1420",
+      "isCore": true,
+      "month": "2024-09",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1420&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-09-01&end=2024-09-30&agg=raw&format=json&limit=10000",
+      "rows": 716,
+      "sha256": "27a2761bfe38048c89cbe17ddde31820a7367da77738ba340e5299977170d797",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1420",
+      "isCore": true,
+      "month": "2024-10",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1420&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-10-01&end=2024-10-31&agg=raw&format=json&limit=10000",
+      "rows": 714,
+      "sha256": "6cca76f0c0ba5c8d880bc675ca9ff561cb9925cbbf3579d30ac96c05e11b410f",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1420",
+      "isCore": true,
+      "month": "2024-11",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1420&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-11-01&end=2024-11-30&agg=raw&format=json&limit=10000",
+      "rows": 714,
+      "sha256": "8bf340f83f9f8e160bdc90bac45addb714a655083bd2b2c3d2f14b35fad2a7da",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1420",
+      "isCore": true,
+      "month": "2024-12",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1420&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-12-01&end=2024-12-31&agg=raw&format=json&limit=10000",
+      "rows": 742,
+      "sha256": "83dae81c755e9f54882feb5a411ae8a5eb50e5f32085b7d8b2b58f8e99fcd468",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1430",
+      "isCore": true,
+      "month": "2024-01",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1430&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-01-01&end=2024-01-31&agg=raw&format=json&limit=10000",
+      "rows": 692,
+      "sha256": "bceac8ffc7e2acc3ac121c83cb045fe9cc0a5abfbe038dee6e62a631033ad55d",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1430",
+      "isCore": true,
+      "month": "2024-02",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1430&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-02-01&end=2024-02-29&agg=raw&format=json&limit=10000",
+      "rows": 562,
+      "sha256": "45485dbdcb90aee84e86bf176f83c12e20fdf457cebc45ee91498f506967c5c2",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1430",
+      "isCore": true,
+      "month": "2024-03",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1430&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-03-01&end=2024-03-31&agg=raw&format=json&limit=10000",
+      "rows": 744,
+      "sha256": "6eadfa6e4075151b6826227bdad69b0d0df0160025c1a43fec74885a68ed437b",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1430",
+      "isCore": true,
+      "month": "2024-04",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1430&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-04-01&end=2024-04-30&agg=raw&format=json&limit=10000",
+      "rows": 720,
+      "sha256": "fccd56eebfd06be4bd4349d4efb840ea03204ea6795e025b5079fbd87320d330",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1430",
+      "isCore": true,
+      "month": "2024-05",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1430&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-05-01&end=2024-05-31&agg=raw&format=json&limit=10000",
+      "rows": 721,
+      "sha256": "a6c64523e66969db3ba171a4dbf320d80de026f5dbd9014e3a2481e51b7b0ef8",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1430",
+      "isCore": true,
+      "month": "2024-06",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1430&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-06-01&end=2024-06-30&agg=raw&format=json&limit=10000",
+      "rows": 716,
+      "sha256": "341ca78cc26c0bfa29f44fe22efba41f63ccce7ff4e35acb377379a33b49e0ec",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1430",
+      "isCore": true,
+      "month": "2024-07",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1430&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-07-01&end=2024-07-31&agg=raw&format=json&limit=10000",
+      "rows": 744,
+      "sha256": "47d4e7a7ed9880a906e40d804e6e7940dd5b38a15ae41d06723376f104b0a280",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1430",
+      "isCore": true,
+      "month": "2024-08",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1430&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-08-01&end=2024-08-31&agg=raw&format=json&limit=10000",
+      "rows": 740,
+      "sha256": "bd6ae44be9e7942469288f1ce257213cdef16d5f01482cf80d35276ebedfe478",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1430",
+      "isCore": true,
+      "month": "2024-09",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1430&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-09-01&end=2024-09-30&agg=raw&format=json&limit=10000",
+      "rows": 716,
+      "sha256": "3467b99dbfb794bb7e97323fe4ead3d06d9cdee072cc1111703f94fbb3779189",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1430",
+      "isCore": true,
+      "month": "2024-10",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1430&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-10-01&end=2024-10-31&agg=raw&format=json&limit=10000",
+      "rows": 713,
+      "sha256": "8e17439e7ac80d06ce76f9b8220d9b80dfd45cb36f91d0f959e83d3f4906ece3",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1430",
+      "isCore": true,
+      "month": "2024-11",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1430&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-11-01&end=2024-11-30&agg=raw&format=json&limit=10000",
+      "rows": 712,
+      "sha256": "1aff857626aa5d06905e440280ae079fc9427cc3fc77f20e5150d8bffe5a93bf",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1430",
+      "isCore": true,
+      "month": "2024-12",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1430&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-12-01&end=2024-12-31&agg=raw&format=json&limit=10000",
+      "rows": 742,
+      "sha256": "2600284616a5874256de94ad9e420f1df72b3d37cab9b08377d0aa38e7d5ece8",
+      "truncated": false
+    },
+    {
+      "stationId": "site_125",
+      "isCore": true,
+      "month": "2024-01",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_125&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-01-01&end=2024-01-31&agg=raw&format=json&limit=10000",
+      "rows": 742,
+      "sha256": "4eb3d8405ded3e2bff592d4b0bd2d22cd820608b536e98586c84964142c32cb6",
+      "truncated": false
+    },
+    {
+      "stationId": "site_125",
+      "isCore": true,
+      "month": "2024-02",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_125&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-02-01&end=2024-02-29&agg=raw&format=json&limit=10000",
+      "rows": 671,
+      "sha256": "4df333b4a19ca27ba551461226795bafff52be48bb4de49348b3a92628b04e7c",
+      "truncated": false
+    },
+    {
+      "stationId": "site_125",
+      "isCore": true,
+      "month": "2024-03",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_125&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-03-01&end=2024-03-31&agg=raw&format=json&limit=10000",
+      "rows": 740,
+      "sha256": "e5d6306bdd03fffe9d84244c953b016846567882b0485c2507ae6ada5ad982c4",
+      "truncated": false
+    },
+    {
+      "stationId": "site_125",
+      "isCore": true,
+      "month": "2024-04",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_125&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-04-01&end=2024-04-30&agg=raw&format=json&limit=10000",
+      "rows": 716,
+      "sha256": "26accdbbef0afad9e15c9b964f104c9d3b65af66e9100503837eb01296d950c8",
+      "truncated": false
+    },
+    {
+      "stationId": "site_125",
+      "isCore": true,
+      "month": "2024-05",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_125&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-05-01&end=2024-05-31&agg=raw&format=json&limit=10000",
+      "rows": 740,
+      "sha256": "e5226135858be181b845ebfc8a6bca6a6d5681347ac9300053d26c0a255ed4fb",
+      "truncated": false
+    },
+    {
+      "stationId": "site_125",
+      "isCore": true,
+      "month": "2024-06",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_125&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-06-01&end=2024-06-30&agg=raw&format=json&limit=10000",
+      "rows": 686,
+      "sha256": "f29617dda1c3697ea3218902f6b01e87d64e1b954fa85f61d81f73818acb6993",
+      "truncated": false
+    },
+    {
+      "stationId": "site_125",
+      "isCore": true,
+      "month": "2024-07",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_125&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-07-01&end=2024-07-31&agg=raw&format=json&limit=10000",
+      "rows": 738,
+      "sha256": "28064d081cbdea1e8b773d451b6ade91c3873f36c4602db1d7424678586ae983",
+      "truncated": false
+    },
+    {
+      "stationId": "site_125",
+      "isCore": true,
+      "month": "2024-08",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_125&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-08-01&end=2024-08-31&agg=raw&format=json&limit=10000",
+      "rows": 672,
+      "sha256": "5f1c4937b28fc1546e3f2838fcb222298af1daf03ab87427b7f9c32e2adb390c",
+      "truncated": false
+    },
+    {
+      "stationId": "site_125",
+      "isCore": true,
+      "month": "2024-09",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_125&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-09-01&end=2024-09-30&agg=raw&format=json&limit=10000",
+      "rows": 696,
+      "sha256": "e2114d7fdd486c511296e4efe24f6bdd35bd1a8c698dfdff14dee8825d16c81b",
+      "truncated": false
+    },
+    {
+      "stationId": "site_125",
+      "isCore": true,
+      "month": "2024-10",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_125&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-10-01&end=2024-10-31&agg=raw&format=json&limit=10000",
+      "rows": 716,
+      "sha256": "1fdb61cca95397409f369a77f13805b7605f70b2f6039aa81933fe2df282d105",
+      "truncated": false
+    },
+    {
+      "stationId": "site_125",
+      "isCore": true,
+      "month": "2024-11",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_125&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-11-01&end=2024-11-30&agg=raw&format=json&limit=10000",
+      "rows": 714,
+      "sha256": "54740d3a9614067641349b2bc90e6bd5c85145a49b4b62b0b1d894824f174439",
+      "truncated": false
+    },
+    {
+      "stationId": "site_125",
+      "isCore": true,
+      "month": "2024-12",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_125&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-12-01&end=2024-12-31&agg=raw&format=json&limit=10000",
+      "rows": 724,
+      "sha256": "d1a2586bca543fab0d15aab5364ad13af5a0808887d7db378eb9e09bbfb39d46",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1423",
+      "isCore": false,
+      "month": "2024-01",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1423&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-01-01&end=2024-01-31&agg=raw&format=json&limit=10000",
+      "rows": 744,
+      "sha256": "5e5eda3f643546d12e5d10d5817e585a177aa3ad174f606395aa2a124007ce8e",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1423",
+      "isCore": false,
+      "month": "2024-02",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1423&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-02-01&end=2024-02-29&agg=raw&format=json&limit=10000",
+      "rows": 696,
+      "sha256": "06dc728e05006cb83f63a031d5f887017124555a44adb56069082562fb0a92ae",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1423",
+      "isCore": false,
+      "month": "2024-03",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1423&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-03-01&end=2024-03-31&agg=raw&format=json&limit=10000",
+      "rows": 738,
+      "sha256": "d03643e626780ab306c0f5469f1ccd89c21ab40df67d563b9d14b70f3a12d07a",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1423",
+      "isCore": false,
+      "month": "2024-04",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1423&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-04-01&end=2024-04-30&agg=raw&format=json&limit=10000",
+      "rows": 720,
+      "sha256": "a069a130c5eed55f818ec95e9c51711f60595d81b451f1e3256c24f4bf945e3f",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1423",
+      "isCore": false,
+      "month": "2024-05",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1423&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-05-01&end=2024-05-31&agg=raw&format=json&limit=10000",
+      "rows": 728,
+      "sha256": "b543ea091dfc0d8921e663e7d3b095ca6951e0e157cbb93763850913a1ec87de",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1423",
+      "isCore": false,
+      "month": "2024-06",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1423&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-06-01&end=2024-06-30&agg=raw&format=json&limit=10000",
+      "rows": 606,
+      "sha256": "6204172ff1393ff9e42aa42ab4c3e2fc35029731037b635f37478a13b728389e",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1423",
+      "isCore": false,
+      "month": "2024-07",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1423&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-07-01&end=2024-07-31&agg=raw&format=json&limit=10000",
+      "rows": 618,
+      "sha256": "415f823f08049da9f02b163531507e6feeff216fbbf1f06adb51155523a84638",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1423",
+      "isCore": false,
+      "month": "2024-08",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1423&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-08-01&end=2024-08-31&agg=raw&format=json&limit=10000",
+      "rows": 714,
+      "sha256": "b897fee08beb5027abc253ff84be4042000a6d0cb4a90513c6514debf94b31fa",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1423",
+      "isCore": false,
+      "month": "2024-09",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1423&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-09-01&end=2024-09-30&agg=raw&format=json&limit=10000",
+      "rows": 709,
+      "sha256": "779a88ca9b0728a463715e705bddafb66e163cfc7a4a6b32c30d0cd29a0562bf",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1423",
+      "isCore": false,
+      "month": "2024-10",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1423&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-10-01&end=2024-10-31&agg=raw&format=json&limit=10000",
+      "rows": 741,
+      "sha256": "dffec3fb3bd2c748dd69030f326a9e3f2433d1833b0f72a7a210071e9e386705",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1423",
+      "isCore": false,
+      "month": "2024-11",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1423&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-11-01&end=2024-11-30&agg=raw&format=json&limit=10000",
+      "rows": 710,
+      "sha256": "d108ded641fdaf7e273f2c052410993986173850c92a39c013309ad84533fa66",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1423",
+      "isCore": false,
+      "month": "2024-12",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1423&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-12-01&end=2024-12-31&agg=raw&format=json&limit=10000",
+      "rows": 730,
+      "sha256": "365f1008220c8422ca4e9fbb5b03db6de5998ab03ec7018736bafb680d7e9a43",
+      "truncated": false
+    },
+    {
+      "stationId": "site_113",
+      "isCore": false,
+      "month": "2024-01",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_113&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-01-01&end=2024-01-31&agg=raw&format=json&limit=10000",
+      "rows": 732,
+      "sha256": "013e1cb7ec586cca32324dcbcd6ab97e407435fc7c399c854d23dfbe8abeb372",
+      "truncated": false
+    },
+    {
+      "stationId": "site_113",
+      "isCore": false,
+      "month": "2024-02",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_113&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-02-01&end=2024-02-29&agg=raw&format=json&limit=10000",
+      "rows": 672,
+      "sha256": "4965910e4c23a3abed590801c44a5433f11a6d28aedc7eee12c5d67e191026b8",
+      "truncated": false
+    },
+    {
+      "stationId": "site_113",
+      "isCore": false,
+      "month": "2024-03",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_113&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-03-01&end=2024-03-31&agg=raw&format=json&limit=10000",
+      "rows": 732,
+      "sha256": "d320a5dbfd8077e43cbe04044b8073866614d27e03dca15e559c09c7b03b8d2b",
+      "truncated": false
+    },
+    {
+      "stationId": "site_113",
+      "isCore": false,
+      "month": "2024-04",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_113&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-04-01&end=2024-04-30&agg=raw&format=json&limit=10000",
+      "rows": 690,
+      "sha256": "e4e242b96e0ee415a4d75434873d351705695964adbc79ae1d3f0a9634db998a",
+      "truncated": false
+    },
+    {
+      "stationId": "site_113",
+      "isCore": false,
+      "month": "2024-05",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_113&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-05-01&end=2024-05-31&agg=raw&format=json&limit=10000",
+      "rows": 731,
+      "sha256": "43651c4fc0d85c62669f06a2666a6247610607a82c75ae20e1481c987d4a9829",
+      "truncated": false
+    },
+    {
+      "stationId": "site_113",
+      "isCore": false,
+      "month": "2024-06",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_113&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-06-01&end=2024-06-30&agg=raw&format=json&limit=10000",
+      "rows": 670,
+      "sha256": "232080bf4b2b56752cd7bd62760d938ff2206bf8653513e1c3f7a4a1b09d9216",
+      "truncated": false
+    },
+    {
+      "stationId": "site_113",
+      "isCore": false,
+      "month": "2024-07",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_113&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-07-01&end=2024-07-31&agg=raw&format=json&limit=10000",
+      "rows": 735,
+      "sha256": "9b9fe3db8c446e55363ef91baebf6e0632484557f655bfc0444acdf2877d4e53",
+      "truncated": false
+    },
+    {
+      "stationId": "site_113",
+      "isCore": false,
+      "month": "2024-08",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_113&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-08-01&end=2024-08-31&agg=raw&format=json&limit=10000",
+      "rows": 724,
+      "sha256": "47c5ca206c0b861f1f119614291628f87336af5b50bd42fa8e313eecc1de890c",
+      "truncated": false
+    },
+    {
+      "stationId": "site_113",
+      "isCore": false,
+      "month": "2024-09",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_113&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-09-01&end=2024-09-30&agg=raw&format=json&limit=10000",
+      "rows": 695,
+      "sha256": "89ab6bce92943da40a5fbb803e178569fa698edcff1295ad9b3b7c61dfb78c8c",
+      "truncated": false
+    },
+    {
+      "stationId": "site_113",
+      "isCore": false,
+      "month": "2024-10",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_113&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-10-01&end=2024-10-31&agg=raw&format=json&limit=10000",
+      "rows": 717,
+      "sha256": "204ab2f0262a0c561dd11849a2548d5acc683b4690802951159dd34a23facbc2",
+      "truncated": false
+    },
+    {
+      "stationId": "site_113",
+      "isCore": false,
+      "month": "2024-11",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_113&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-11-01&end=2024-11-30&agg=raw&format=json&limit=10000",
+      "rows": 696,
+      "sha256": "b195890c19ad75774cff763405a582ec5847c4763cf50e842f56eb1d17a3e6ab",
+      "truncated": false
+    },
+    {
+      "stationId": "site_113",
+      "isCore": false,
+      "month": "2024-12",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_113&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-12-01&end=2024-12-31&agg=raw&format=json&limit=10000",
+      "rows": 707,
+      "sha256": "50bfdc6ce42f7a30648a68df8cd176787845c2ab8e4a2e874281b8403643fdd6",
+      "truncated": false
+    },
+    {
+      "stationId": "site_105",
+      "isCore": false,
+      "month": "2024-01",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_105&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-01-01&end=2024-01-31&agg=raw&format=json&limit=10000",
+      "rows": 744,
+      "sha256": "bba910454f4380f61e26700c8e5d4cb55a37fedb7b38381fb9013e20d7b68968",
+      "truncated": false
+    },
+    {
+      "stationId": "site_105",
+      "isCore": false,
+      "month": "2024-02",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_105&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-02-01&end=2024-02-29&agg=raw&format=json&limit=10000",
+      "rows": 695,
+      "sha256": "d93ec63e01c46d6438af789be7830c58e506495fd03d05e9d0cff9f0905ac628",
+      "truncated": false
+    },
+    {
+      "stationId": "site_105",
+      "isCore": false,
+      "month": "2024-03",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_105&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-03-01&end=2024-03-31&agg=raw&format=json&limit=10000",
+      "rows": 742,
+      "sha256": "09223b6c1145ddaf48bf1f8bc030ea0f142578faa126e61422e9dd58625a0b72",
+      "truncated": false
+    },
+    {
+      "stationId": "site_105",
+      "isCore": false,
+      "month": "2024-04",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_105&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-04-01&end=2024-04-30&agg=raw&format=json&limit=10000",
+      "rows": 655,
+      "sha256": "9d1a47b281e8fc4019a6e5cf76ea1632457a8686b2e4c8ad33b9778bae020a9a",
+      "truncated": false
+    },
+    {
+      "stationId": "site_105",
+      "isCore": false,
+      "month": "2024-05",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_105&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-05-01&end=2024-05-31&agg=raw&format=json&limit=10000",
+      "rows": 702,
+      "sha256": "c74891847dc2e424d52e51202b6c862b44e1ea76c23670a636fc0dadd79067d1",
+      "truncated": false
+    },
+    {
+      "stationId": "site_105",
+      "isCore": false,
+      "month": "2024-06",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_105&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-06-01&end=2024-06-30&agg=raw&format=json&limit=10000",
+      "rows": 629,
+      "sha256": "a39cc0fa499e6b02c56f6482242dd7381dcf21735b280497a96d6a3784a127c7",
+      "truncated": false
+    },
+    {
+      "stationId": "site_105",
+      "isCore": false,
+      "month": "2024-07",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_105&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-07-01&end=2024-07-31&agg=raw&format=json&limit=10000",
+      "rows": 726,
+      "sha256": "9968218d9ff875283ac081fb0b059f1408d62bf295df6640055660dbe835e083",
+      "truncated": false
+    },
+    {
+      "stationId": "site_105",
+      "isCore": false,
+      "month": "2024-08",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_105&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-08-01&end=2024-08-31&agg=raw&format=json&limit=10000",
+      "rows": 686,
+      "sha256": "206dcad231b07942286b71a589e98b74624bfa5caaa5504ea88bfee13c967193",
+      "truncated": false
+    },
+    {
+      "stationId": "site_105",
+      "isCore": false,
+      "month": "2024-09",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_105&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-09-01&end=2024-09-30&agg=raw&format=json&limit=10000",
+      "rows": 717,
+      "sha256": "7c6a20249ab4f349ff1f55411966ac8b0fb144985152a92a8caa79427fdd416b",
+      "truncated": false
+    },
+    {
+      "stationId": "site_105",
+      "isCore": false,
+      "month": "2024-10",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_105&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-10-01&end=2024-10-31&agg=raw&format=json&limit=10000",
+      "rows": 744,
+      "sha256": "ab7407f0808f83e89d13ef21602ee2af130a0b55848471a404ba42d630155e38",
+      "truncated": false
+    },
+    {
+      "stationId": "site_105",
+      "isCore": false,
+      "month": "2024-11",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_105&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-11-01&end=2024-11-30&agg=raw&format=json&limit=10000",
+      "rows": 719,
+      "sha256": "c35d2e79dab3d70aabd7fba6f38aaf590453052ace0718d7c636191bb2d54001",
+      "truncated": false
+    },
+    {
+      "stationId": "site_105",
+      "isCore": false,
+      "month": "2024-12",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_105&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-12-01&end=2024-12-31&agg=raw&format=json&limit=10000",
+      "rows": 744,
+      "sha256": "e16ecfe83f9bf2c08743f5a828b09ffe910c00ced2e9dd57ad522bc37927fcc3",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1561",
+      "isCore": false,
+      "month": "2024-01",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1561&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-01-01&end=2024-01-31&agg=raw&format=json&limit=10000",
+      "rows": 721,
+      "sha256": "7bc64fb50c45c9ef1d789f4db78ae1796f0ba7eb2fe4c00e1c80b9028ba6ced3",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1561",
+      "isCore": false,
+      "month": "2024-02",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1561&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-02-01&end=2024-02-29&agg=raw&format=json&limit=10000",
+      "rows": 678,
+      "sha256": "4b764f090ee26c709d9a1ac4e3c7f70f373b7bbf62d4cbab3e5e26c878f77143",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1561",
+      "isCore": false,
+      "month": "2024-03",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1561&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-03-01&end=2024-03-31&agg=raw&format=json&limit=10000",
+      "rows": 712,
+      "sha256": "70827472f2609337896e1931dac3a33b7dec6bc95c7ee8297f879fb5d36debaa",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1561",
+      "isCore": false,
+      "month": "2024-04",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1561&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-04-01&end=2024-04-30&agg=raw&format=json&limit=10000",
+      "rows": 675,
+      "sha256": "f62c122924a5664a313bca43f22cdcc196ff47fdeaac48843d0cc7833ac2d485",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1561",
+      "isCore": false,
+      "month": "2024-05",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1561&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-05-01&end=2024-05-31&agg=raw&format=json&limit=10000",
+      "rows": 744,
+      "sha256": "e9ef464658d7178a250d9b4d138d940f99e1d83793cd07b770119c989919c494",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1561",
+      "isCore": false,
+      "month": "2024-06",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1561&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-06-01&end=2024-06-30&agg=raw&format=json&limit=10000",
+      "rows": 686,
+      "sha256": "b0e9f28829c9981670852bafeedea68fcfb87f603e8b6a11e9db6bb27880e41b",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1561",
+      "isCore": false,
+      "month": "2024-07",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1561&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-07-01&end=2024-07-31&agg=raw&format=json&limit=10000",
+      "rows": 741,
+      "sha256": "a78012d022d23d92e51b942577c6380fa341486b2e1669b901cb59e3101d8777",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1561",
+      "isCore": false,
+      "month": "2024-08",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1561&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-08-01&end=2024-08-31&agg=raw&format=json&limit=10000",
+      "rows": 686,
+      "sha256": "b7a088e94ada9c0bb2ff9d8e8bd5b4f68a4b94a17c10aeac570f485aeec570c9",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1561",
+      "isCore": false,
+      "month": "2024-09",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1561&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-09-01&end=2024-09-30&agg=raw&format=json&limit=10000",
+      "rows": 670,
+      "sha256": "774377bcdee6c30bb858f4ddda05f6f40ad1a73d38134021cb2357a3bed162c5",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1561",
+      "isCore": false,
+      "month": "2024-10",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1561&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-10-01&end=2024-10-31&agg=raw&format=json&limit=10000",
+      "rows": 743,
+      "sha256": "2f5fab38da1e5adccd6623e6e126dc6717bc8dc36e84ee0853e4b653b092caff",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1561",
+      "isCore": false,
+      "month": "2024-11",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1561&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-11-01&end=2024-11-30&agg=raw&format=json&limit=10000",
+      "rows": 713,
+      "sha256": "f42fd2b3f0b8aab6db0f0ab7f33eccd038efde4a355c6a6073a1787da849562c",
+      "truncated": false
+    },
+    {
+      "stationId": "site_1561",
+      "isCore": false,
+      "month": "2024-12",
+      "url": "https://airquality.xkdr.org/v1/measurements?station=site_1561&parameter=PM2.5&source=cpcb_caaqm&city=Delhi&start=2024-12-01&end=2024-12-31&agg=raw&format=json&limit=10000",
+      "rows": 717,
+      "sha256": "755c0f09e8053534d2dde1f0610105da5d9c345d4a21096b617079a5bcc9744a",
+      "truncated": false
+    }
+  ]
+}
