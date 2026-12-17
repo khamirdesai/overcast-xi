@@ -104,6 +104,224 @@
       "source": "xkdr_cpcb_caaqm"
     }
   ],
+  "hourlyTimeline": [
+    {
+      "stationId": "site_1434",
+      "hourIst": 6,
+      "valueUgm3": 247.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1434",
+      "hourIst": 7,
+      "valueUgm3": 240.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1434",
+      "hourIst": 8,
+      "valueUgm3": 234.33,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1434",
+      "hourIst": 9,
+      "valueUgm3": 214.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1434",
+      "hourIst": 10,
+      "valueUgm3": 187.33,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1434",
+      "hourIst": 11,
+      "valueUgm3": 169.5,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1434",
+      "hourIst": 12,
+      "valueUgm3": 175.25,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1434",
+      "hourIst": 13,
+      "valueUgm3": 175.75,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1434",
+      "hourIst": 14,
+      "valueUgm3": 172.75,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1420",
+      "hourIst": 6,
+      "valueUgm3": 227.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1420",
+      "hourIst": 7,
+      "valueUgm3": 210.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1420",
+      "hourIst": 8,
+      "valueUgm3": 204.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1420",
+      "hourIst": 9,
+      "valueUgm3": 222.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1420",
+      "hourIst": 10,
+      "valueUgm3": 185.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1420",
+      "hourIst": 11,
+      "valueUgm3": 158.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1420",
+      "hourIst": 12,
+      "valueUgm3": 166.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1420",
+      "hourIst": 13,
+      "valueUgm3": 172.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1420",
+      "hourIst": 14,
+      "valueUgm3": 158.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1430",
+      "hourIst": 6,
+      "valueUgm3": 241.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1430",
+      "hourIst": 7,
+      "valueUgm3": 239.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1430",
+      "hourIst": 8,
+      "valueUgm3": 254.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1430",
+      "hourIst": 9,
+      "valueUgm3": 221.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1430",
+      "hourIst": 10,
+      "valueUgm3": 183.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1430",
+      "hourIst": 11,
+      "valueUgm3": 160.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1430",
+      "hourIst": 12,
+      "valueUgm3": 155.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1430",
+      "hourIst": 13,
+      "valueUgm3": 163.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_1430",
+      "hourIst": 14,
+      "valueUgm3": 161.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_125",
+      "hourIst": 6,
+      "valueUgm3": 210.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_125",
+      "hourIst": 7,
+      "valueUgm3": 213.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_125",
+      "hourIst": 8,
+      "valueUgm3": 221.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_125",
+      "hourIst": 9,
+      "valueUgm3": 210.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_125",
+      "hourIst": 10,
+      "valueUgm3": 200.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_125",
+      "hourIst": 11,
+      "valueUgm3": 196.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_125",
+      "hourIst": 12,
+      "valueUgm3": 186.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_125",
+      "hourIst": 13,
+      "valueUgm3": 182.0,
+      "sourceState": "OBSERVED"
+    },
+    {
+      "stationId": "site_125",
+      "hourIst": 14,
+      "valueUgm3": 147.0,
+      "sourceState": "OBSERVED"
+    }
+  ],
   "attribution": "Data: India Air Quality Database (Patnaik 2026, XKDR Forum, DOI 10.5281/zenodo.24869180, CC BY 4.0) & CPCB CAAQM. Venue references: Delhi Development Authority (dated rules, not live bookings).",
   "disclaimer": "Measured CPCB station-hour observations for replay verification only. Station readings do not establish pitch-level exposure or safety."
 }

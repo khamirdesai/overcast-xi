@@ -55,8 +55,8 @@ function labelLayer(place: boolean): LayerSpecification {
     },
     paint: {
       "text-color": place ? "#E6ECF1" : "#9BB0BF",
-      "text-opacity": place ? 0.86 : 0.72,
-      "text-halo-color": "#08121A",
+      "text-opacity": place ? 1 : 0.45,
+      "text-halo-color": "#0A1118",
       "text-halo-width": place ? 1.8 : 1.3,
     },
   };
@@ -83,7 +83,7 @@ export function createOvercastMapStyle(): StyleSpecification {
       {
         id: "bg",
         type: "background",
-        paint: { "background-color": "#08121A" },
+        paint: { "background-color": "#0A1118" },
       },
       {
         id: "landcover-grass",
@@ -96,7 +96,7 @@ export function createOvercastMapStyle(): StyleSpecification {
         type: "fill",
         ...src("park"),
         paint: {
-          "fill-color": "#102E2C",
+          "fill-color": "#0D2524",
           "fill-outline-color": "#1B4B44",
         },
       },
@@ -105,7 +105,7 @@ export function createOvercastMapStyle(): StyleSpecification {
         type: "fill",
         ...src("landuse", "pitch", "track"),
         paint: {
-          "fill-color": "#184C42",
+          "fill-color": "#14483D",
           "fill-opacity": zoom(12, 0.75, 15, 0.95),
         },
       },
@@ -134,7 +134,7 @@ export function createOvercastMapStyle(): StyleSpecification {
           "line-width": zoom(11, 0.8, 16, 3.2),
         },
       },
-      road("road-minor", "#112230", zoom(13, 0.45, 17, 3.8), "minor", "service"),
+      road("road-minor", "#0F202C", zoom(13, 0.45, 17, 3.8), "minor", "service"),
       road(
         "road-tert-sec",
         "#172D3E",
@@ -142,8 +142,8 @@ export function createOvercastMapStyle(): StyleSpecification {
         "tertiary",
         "secondary"
       ),
-      road("road-primary", "#1F3D52", zoom(11, 0.9, 17, 9.5), "primary", "trunk"),
-      road("road-motorway", "#284E68", zoom(11, 1.3, 17, 12), "motorway"),
+      road("road-primary", "#1B364B", zoom(11, 0.9, 17, 9.5), "primary", "trunk"),
+      road("road-motorway", "#264963", zoom(11, 1.3, 17, 12), "motorway"),
       {
         id: "rail",
         type: "line",

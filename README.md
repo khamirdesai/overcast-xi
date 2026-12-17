@@ -35,13 +35,16 @@ Offline / Scheduled Ingest (Python)
         ├── eval/*        <── Read-only CompareLambda
         └── outcomes/*    <── Read-only RevealLambda  (explicit DENY on snapshots/*)
 
-Browser (React + TypeScript + MapLibre GL JS + WGS84 SVG Plot Fallback)
+Browser (React + TypeScript + MapLibre GL JS 3D + WGS84 SVG Plot Fallback)
   ├── Static Shell ── CloudFront + OAC ── Private S3 Web Bucket
-  └── /api/compare, /api/snapshots, /api/reveal/{id} ── HTTP API Gateway (throttled)
+  ├── /api/compare, /api/snapshots, /api/evaluation, /api/spatial, /api/system ── CompareLambda
+  ├── /api/reveal/{id} ── RevealLambda (bounded actuals + 06:00–14:00 replay timeline)
+  └── /api/live, /api/route ── LiveProxyLambda (cached Open-Meteo CAMS + OSRM Delhi driving routes)
 ```
 
+- **Autonomous Live + Morning Replay Modes**: On load, the frontend autonomously fetches `GET /api/live` (Open-Meteo CAMS/ECMWF atmospheric model + live NW Delhi wind/temperature, clearly labelled `LIVE MODELLED`, distinct from calibrated CPCB sensors) alongside `GET /api/route` (street-following OSRM driving routes with animated team routing and optional browser geolocation). Switching to `REPLAY · 2024 CPCB` runs causal 09:00 IST decision comparisons and lets the captain scrub/play the morning `06:00 → 14:00 IST` CPCB evolution across 3D extruded PM2.5 station towers, Pitampura TV Tower (`235m`), cricket stadium bowls, and diurnal sun lighting.
 - **Compare vs Reveal Isolation**: `CompareLambda` (`backend/src/compareHandler.ts`) can never read `outcomes/*`, enforced by explicit IAM `Deny` statements in both [infra/lib/overcast-xi-stack.ts](infra/lib/overcast-xi-stack.ts) and [infra/template.yaml](infra/template.yaml). Future outcomes are never shipped in snapshot payloads or prefetched on load.
-- **Zero-WebGL / Zero-Tile Fallback**: [DelhiMap.tsx](web/src/components/DelhiMap.tsx) uses a self-contained ink-blue NW Delhi GeoJSON scene with automatic and manual fallback to [CoordinatePlotFallback.tsx](web/src/components/CoordinatePlotFallback.tsx), keeping every comparison and accessibility control in the DOM.
+- **Zero-WebGL / Zero-Tile Fallback**: [DelhiMap.tsx](web/src/components/DelhiMap.tsx) renders over OpenFreeMap vector tiles with no political boundaries and automatic/manual fallback to [CoordinatePlotFallback.tsx](web/src/components/CoordinatePlotFallback.tsx), keeping every comparison and accessibility control accessible.
 
 ---
 
@@ -82,5 +85,6 @@ See [infra/scripts/deploy_and_teardown.md](infra/scripts/deploy_and_teardown.md)
 
 ## Data & License Attributions
 
-- **Air Quality Data**: Ayush Patnaik, *India Air Quality Database*, XKDR Forum, 2026, DOI `10.5281/zenodo.24869180` ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); underlying network **CPCB CAAQM**.
+- **Air Quality Data**: Ayush Patnaik, *India Air Quality Database*, XKDR Forum, 2026, DOI `10.5281/zenodo.24869180` ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); underlying network **CPCB CAAQM**; autonomous live modelled overlay via **Open-Meteo CAMS/ECMWF** ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
+- **Maps & Routing**: © OpenStreetMap contributors, OpenFreeMap vector tiles, and OSRM street-following routes.
 - **Venue References**: Delhi Development Authority (DDA) Sports Facilities and dated complex brochures (reference only; not live bookings).

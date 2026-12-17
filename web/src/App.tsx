@@ -1,3 +1,4 @@
+import {usePlanner} from './usePlanner'
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, BarChart3, Calendar, Compass, Server, Sparkles } from "lucide-react";
 import type {
@@ -29,6 +30,8 @@ const ALL_SLOTS = [11, 12, 13] as const;
 type WorkspaceTab = "planner" | "holdout" | "system";
 
 export const App: React.FC = () => {
+  const planner=usePlanner()
+  const live=planner.dataMode==="live"
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("planner");
   const [indexItems, setIndexItems] = useState<SnapshotIndexItem[]>([]);
   const [snapshotId, setSnapshotId] = useState<string>(DEFAULT_SNAPSHOT_ID);
@@ -195,6 +198,7 @@ export const App: React.FC = () => {
   };
 
   const handleReset = () => {
+    planner.select("pitampura");
     setIncumbentGround("pitampura");
     setIncumbentHour(11);
     setActiveHour(11);
@@ -225,7 +229,7 @@ export const App: React.FC = () => {
         setReveal(data);
       }
     } catch {
-      setErrorMsg("Later readings unavailable for this snapshot");
+      if(seq===revealSeqRef.current)setErrorMsg("Later readings unavailable for this snapshot");
     }
   };
 
@@ -262,7 +266,7 @@ export const App: React.FC = () => {
             onClick={() => setActiveTab("holdout")}
           >
             <BarChart3 size={14} />
-            <span>Holdout & Spatial</span>
+            <span>Models & Holdout</span>
           </button>
           <button
             type="button"
@@ -275,7 +279,7 @@ export const App: React.FC = () => {
         </nav>
 
         <div className="topbar-right">
-          <div className="date-pills" role="group" aria-label="Curated morning snapshots">
+          {!live&&<><div className="date-pills" role="group" aria-label="Curated morning snapshots">
             {curatedDates.map((cd) => {
               const item = indexItems.find((x) => x.dateIst.endsWith(cd.suffix));
               return (
@@ -313,7 +317,7 @@ export const App: React.FC = () => {
             title={snapshot?.accessSource ?? "Historical replay with assumed practice block"}
           >
             REPLAY · {accessConfirmed ? "CONFIRMED" : "ASSUMED"}
-          </span>
+          </span></>}
 
           <button
             type="button"
@@ -333,7 +337,7 @@ export const App: React.FC = () => {
         <div className="planner-workspace">
           {snapshot && compare && !loading ? (
             <>
-              <PlannerSidebar
+              <PlannerSidebar planner={planner} activeHour={activeHour}
                 snapshot={snapshot}
                 compare={compare}
                 cacheStatus={cacheStatus}
@@ -348,6 +352,7 @@ export const App: React.FC = () => {
                 simulateOutage={simulateOutage}
                 errorMsg={errorMsg}
                 onSelectPlan={(vid, hr) => {
+                  planner.select(vid);
                   setIncumbentGround(vid);
                   setIncumbentHour(hr);
                   setActiveHour(hr);
@@ -374,19 +379,22 @@ export const App: React.FC = () => {
                   </button>
                 </div>
                 <div className={`map-pane-inner ${mobileMapOpen ? "" : "map-pane-inner--closed"}`}>
-                  <DelhiMap
+                  <DelhiMap planner={planner} reveal={reveal} onReveal={handleToggleReveal}
                     snapshot={snapshot}
                     compare={compare}
                     activeHour={activeHour}
                     mapMode={mapMode}
-                    traceTie={traceTie}
+                    traceTie={!live&&traceTie}
                     reducedMotion={reducedMotion}
                     onChangeMode={setMapMode}
                     onSelectHour={(hr) => {
                       setActiveHour(hr);
                       setIncumbentHour(hr);
                     }}
-                    onSelectGround={(vid) => setIncumbentGround(vid)}
+                    onSelectGround={(vid) => {
+                      planner.select(vid);
+                      setIncumbentGround(vid);
+                    }}
                   />
                 </div>
               </section>
@@ -400,7 +408,7 @@ export const App: React.FC = () => {
       )}
 
       {activeTab === "holdout" && (
-        <HoldoutView evaluation={evaluation} spatial={spatial} />
+        <HoldoutView reducedMotion={reducedMotion} evaluation={evaluation} spatial={spatial} />
       )}
 
       {activeTab === "system" && (

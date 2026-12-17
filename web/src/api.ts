@@ -142,3 +142,14 @@ export function fetchSpatialTest(): Promise<SpatialTestBundle> {
 export function fetchSystemTelemetry(): Promise<SystemTelemetry> {
   return fetchJson<SystemTelemetry>(`${API_BASE}/system`);
 }
+
+import type { LiveTelemetryResponse, RouteResponse } from "@overcast-xi/shared";
+
+export function fetchLiveTelemetry(): Promise<LiveTelemetryResponse> {
+  return fetchJson(`${API_BASE}/live`);
+}
+
+export function fetchDrivingRoute(fromLon:number, fromLat:number, toVenue:string, originLabel:string): Promise<RouteResponse> {
+  const query = new URLSearchParams({fromLon:String(fromLon),fromLat:String(fromLat),toVenue,originLabel});
+  return fetchJson(`${API_BASE}/route?${query}`);
+}

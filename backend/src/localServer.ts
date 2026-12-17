@@ -2,6 +2,7 @@ import http from "node:http";
 import { resolve } from "node:path";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { handleCompareEvent } from "./compareHandler.js";
+import { handleLiveEvent } from "./liveHandler.js";
 import { handleRevealEvent } from "./revealHandler.js";
 import { LocalArtifactStore } from "./storage.js";
 
@@ -12,14 +13,21 @@ const store = new LocalArtifactStore(DATA_DIR);
 
 function toLambdaEvent(
   req: http.IncomingMessage,
-  rawPath: string,
+  url: URL,
   body: string | undefined
 ): APIGatewayProxyEventV2 {
+  const rawPath = url.pathname;
+  const rawQueryString = url.search.startsWith("?") ? url.search.slice(1) : "";
+  const queryStringParameters: Record<string, string> = {};
+  for (const [k, v] of url.searchParams.entries()) {
+    queryStringParameters[k] = v;
+  }
   return {
     version: "2.0",
     routeKey: `${req.method ?? "GET"} ${rawPath}`,
     rawPath,
-    rawQueryString: "",
+    rawQueryString,
+    queryStringParameters,
     headers: Object.fromEntries(
       Object.entries(req.headers).map(([k, v]) => [k, Array.isArray(v) ? v.join(",") : v ?? ""])
     ),
@@ -56,11 +64,18 @@ export function createLocalServer(customStore = store): http.Server {
       chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
     }
     const body = chunks.length > 0 ? Buffer.concat(chunks).toString("utf-8") : undefined;
-    const event = toLambdaEvent(req, rawPath, body);
+    const event = toLambdaEvent(req, url, body);
 
     const isReveal = rawPath.startsWith("/api/reveal/") || rawPath.startsWith("/reveal/");
+    const isLive =
+      rawPath === "/api/live" ||
+      rawPath === "/live" ||
+      rawPath === "/api/route" ||
+      rawPath === "/route";
     const result = (await (isReveal
       ? handleRevealEvent(event, customStore)
+      : isLive
+      ? handleLiveEvent(event)
       : handleCompareEvent(event, customStore))) as APIGatewayProxyStructuredResultV2;
 
     res.writeHead(result.statusCode ?? 200, result.headers as Record<string, string>);

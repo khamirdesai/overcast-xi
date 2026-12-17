@@ -1,13 +1,14 @@
+import {ModelArenaView} from "./ModelArenaView"
 import React, { useState } from "react";
 import { Activity, AlertCircle, Calendar, MapPin } from "lucide-react";
 import type { EvaluationBundle, SpatialTestBundle } from "../api.js";
 
-interface Props {
+interface Props { reducedMotion:boolean;
   evaluation: EvaluationBundle | null;
   spatial: SpatialTestBundle | null;
 }
 
-export const HoldoutView: React.FC<Props> = ({ evaluation, spatial }) => {
+export const HoldoutView: React.FC<Props> = ({ evaluation, spatial,reducedMotion }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   if (!evaluation) {
@@ -64,6 +65,7 @@ export const HoldoutView: React.FC<Props> = ({ evaluation, spatial }) => {
 
   return (
     <div className="workspace-page">
+<ModelArenaView evaluation={evaluation} reducedMotion={reducedMotion}/>
       <div className="page-header">
         <div>
           <span className="mono-tag">PRE-REGISTERED TEMPORAL EVALUATION · SPEC {evaluation.specHash.slice(0, 12)}</span>

@@ -1,3 +1,5 @@
+import {ModeStrip} from './ModeStrip'
+import type {Planner} from '../usePlanner'
 import React, { useState } from "react";
 import {
   AlertTriangle,
@@ -29,6 +31,7 @@ export function shortGroundName(venueId: string): string {
 }
 
 interface Props {
+ planner:Planner; activeHour:number;
   snapshot: Snapshot;
   compare: CompareResponse;
   cacheStatus: string;
@@ -53,7 +56,7 @@ interface Props {
 }
 
 export const PlannerSidebar: React.FC<Props> = ({
-  snapshot,
+  planner,activeHour,snapshot,
   compare,
   cacheStatus,
   handlerMs,
@@ -107,7 +110,8 @@ export const PlannerSidebar: React.FC<Props> = ({
 
   return (
     <aside className="planner-sidebar" aria-label="Practice decision planner">
-      {/* 1. Verdict Section */}
+      <ModeStrip planner={planner} hour={activeHour} pick={onSelectPlan}/>
+{planner.dataMode==="replay"&&<>
       <section
         className={`sidebar-section verdict-block ${
           isDanger ? "verdict-block--danger" : isWarn ? "verdict-block--warn" : ""
@@ -474,6 +478,6 @@ export const PlannerSidebar: React.FC<Props> = ({
           </div>
         )}
       </section>
-    </aside>
+    </>}</aside>
   );
 };

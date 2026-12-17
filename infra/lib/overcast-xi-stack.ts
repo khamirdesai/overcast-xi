@@ -271,6 +271,44 @@ export class OvercastXiStack extends cdk.Stack {
       },
     });
 
+    // 8b. Autonomous Live Proxy Lambda (Open-Meteo CAMS + OSRM routing; zero S3 outcomes/ access)
+    const liveLogGroup = new logs.LogGroup(this, "LiveProxyLogGroup", {
+      retention: logs.RetentionDays.ONE_WEEK,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+    const liveRole = new iam.Role(this, "LiveProxyLambdaRole", {
+      assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
+      description: "Read-only public upstream proxy for /api/live and /api/route; zero S3 bucket access.",
+    });
+    liveRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["logs:CreateLogStream", "logs:PutLogEvents"],
+        resources: [liveLogGroup.logGroupArn, `${liveLogGroup.logGroupArn}:*`],
+      })
+    );
+    liveRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.DENY,
+        actions: ["s3:*"],
+        resources: [dataBucket.bucketArn, `${dataBucket.bucketArn}/*`],
+      })
+    );
+
+    const liveFn = new lambda.Function(this, "LiveProxyLambda", {
+      runtime: lambda.Runtime.NODEJS_22_X,
+      handler: "liveHandler.handler",
+      code: lambda.Code.fromAsset(backendBundlePath),
+      role: liveRole,
+      memorySize: 256,
+      timeout: cdk.Duration.seconds(5),
+      reservedConcurrentExecutions: 10,
+      logGroup: liveLogGroup,
+      environment: {
+        ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
+      },
+    });
+
     new events.Rule(this, "HourlyIngestSchedule", {
       schedule: events.Schedule.rate(cdk.Duration.hours(1)),
       enabled: false, // Enable only when authorised OpenAQ live credentials are provisioned
@@ -298,6 +336,10 @@ export class OvercastXiStack extends cdk.Stack {
       "RevealIntegration",
       revealFn
     );
+    const liveIntegration = new integrations.HttpLambdaIntegration(
+      "LiveIntegration",
+      liveFn
+    );
 
     for (const path of [
       "/api/snapshots",
@@ -310,6 +352,13 @@ export class OvercastXiStack extends cdk.Stack {
         path,
         methods: [apigwv2.HttpMethod.GET],
         integration: compareIntegration,
+      });
+    }
+    for (const path of ["/api/live", "/api/route"]) {
+      httpApi.addRoutes({
+        path,
+        methods: [apigwv2.HttpMethod.GET],
+        integration: liveIntegration,
       });
     }
     httpApi.addRoutes({

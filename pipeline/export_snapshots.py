@@ -328,12 +328,29 @@ def export_all_snapshots(repo_root: Path) -> dict[str, Any]:
                     }
                 )
 
+        # Export full morning-to-afternoon hourly replay trajectory (06:00-14:00 IST)
+        # strictly into outcomes/ (never snapshots/) so causal separation stays intact.
+        hourly_timeline: list[dict[str, Any]] = []
+        for sid in CORE_STATION_IDS:
+            for hr in range(6, 15):
+                hr_dt = issue_dt_ist.replace(hour=hr)
+                val = store.get_value(sid, dt_to_hour_idx(hr_dt))
+                hourly_timeline.append(
+                    {
+                        "stationId": sid,
+                        "hourIst": hr,
+                        "valueUgm3": round(float(val), 2) if val is not None else None,
+                        "sourceState": "OBSERVED" if val is not None else "MISSING",
+                    }
+                )
+
         outcome_obj = {
             "requestId": "static-export",
             "snapshotId": snapshot_id,
             "mode": "REPLAY",
             "dateIst": date_str,
             "actuals": actuals,
+            "hourlyTimeline": hourly_timeline,
             "attribution": ATTRIBUTION,
             "disclaimer": (
                 "Measured CPCB station-hour observations for replay verification only. "

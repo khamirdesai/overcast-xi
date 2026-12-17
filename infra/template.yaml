@@ -1,26 +1,15 @@
-AWSTemplateFormatVersion: "2010-09-09"
-Description: >-
-  Overcast XI Clear Air Window: Scoped CloudFormation stack (no broad CDK bootstrap
-  needed). Private S3 web + CloudFront OAC, isolated S3 data bucket, HTTP API Gateway,
-  and least-privilege Compare/Reveal Lambdas with explicit prefix denies.
-
+Description: "Overcast XI Clear Air Window: CloudFront + OAC private S3 web, isolated Compare/Reveal HTTP API Lambdas"
 Parameters:
   AllowedOrigin:
     Type: String
     Default: "*"
-    Description: Allowed CORS origin (set CloudFront domain after initial deploy).
-  LambdaCodeBucket:
-    Type: String
-    Description: Private artefact bucket holding compareHandler.zip and revealHandler.zip.
-  CompareCodeKey:
-    Type: String
-    Default: artifacts/compareHandler.zip
-  RevealCodeKey:
-    Type: String
-    Default: artifacts/revealHandler.zip
-
+    Description: Allowed CORS origin for the HTTP API (set CloudFront URL in production).
+  BootstrapVersion:
+    Type: AWS::SSM::Parameter::Value<String>
+    Default: /cdk-bootstrap/hnb659fds/version
+    Description: Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]
 Resources:
-  WebAssetsBucket:
+  WebAssetsBucket1C161BBF:
     Type: AWS::S3::Bucket
     Properties:
       BucketEncryption:
@@ -34,317 +23,1130 @@ Resources:
         RestrictPublicBuckets: true
       VersioningConfiguration:
         Status: Enabled
-
-  DataArtifactsBucket:
-    Type: AWS::S3::Bucket
-    Properties:
-      BucketEncryption:
-        ServerSideEncryptionConfiguration:
-          - ServerSideEncryptionByDefault:
-              SSEAlgorithm: AES256
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        BlockPublicPolicy: true
-        IgnorePublicAcls: true
-        RestrictPublicBuckets: true
-      VersioningConfiguration:
-        Status: Enabled
-
-  WebOriginAccessControl:
-    Type: AWS::CloudFront::OriginAccessControl
-    Properties:
-      OriginAccessControlConfig:
-        Name: !Sub "${AWS::StackName}-web-oac"
-        OriginAccessControlOriginType: s3
-        SigningBehavior: always
-        SigningProtocol: sigv4
-
-  WebDistribution:
-    Type: AWS::CloudFront::Distribution
-    Properties:
-      DistributionConfig:
-        Enabled: true
-        DefaultRootObject: index.html
-        Origins:
-          - Id: WebS3Origin
-            DomainName: !GetAtt WebAssetsBucket.RegionalDomainName
-            OriginAccessControlId: !GetAtt WebOriginAccessControl.Id
-            S3OriginConfig:
-              OriginAccessIdentity: ""
-        DefaultCacheBehavior:
-          TargetOriginId: WebS3Origin
-          ViewerProtocolPolicy: redirect-to-https
-          AllowedMethods: [GET, HEAD]
-          CachedMethods: [GET, HEAD]
-          Compress: true
-          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # CachingOptimized
-        CustomErrorResponses:
-          - ErrorCode: 403
-            ResponseCode: 200
-            ResponsePagePath: /index.html
-            ErrorCachingMinTTL: 300
-
-  WebAssetsBucketPolicy:
+    UpdateReplacePolicy: Retain
+    DeletionPolicy: Retain
+    Metadata:
+      aws:cdk:path: OvercastXiStack/WebAssetsBucket/Resource
+  WebAssetsBucketPolicy63904EDA:
     Type: AWS::S3::BucketPolicy
     Properties:
-      Bucket: !Ref WebAssetsBucket
+      Bucket:
+        Ref: WebAssetsBucket1C161BBF
       PolicyDocument:
-        Version: "2012-10-17"
         Statement:
-          - Sid: AllowCloudFrontOACReadOnly
+          - Action: s3:*
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+            Effect: Deny
+            Principal:
+              AWS: "*"
+            Resource:
+              - Fn::GetAtt:
+                  - WebAssetsBucket1C161BBF
+                  - Arn
+              - Fn::Join:
+                  - ""
+                  - - Fn::GetAtt:
+                        - WebAssetsBucket1C161BBF
+                        - Arn
+                    - /*
+          - Action: s3:GetObject
+            Condition:
+              StringEquals:
+                AWS:SourceArn:
+                  Fn::Join:
+                    - ""
+                    - - "arn:"
+                      - Ref: AWS::Partition
+                      - ":cloudfront::"
+                      - Ref: AWS::AccountId
+                      - :distribution/
+                      - Ref: WebDistribution59C46482
             Effect: Allow
             Principal:
               Service: cloudfront.amazonaws.com
-            Action: s3:GetObject
-            Resource: !Sub "${WebAssetsBucket.Arn}/*"
+            Resource:
+              Fn::Join:
+                - ""
+                - - Fn::GetAtt:
+                      - WebAssetsBucket1C161BBF
+                      - Arn
+                  - /*
+        Version: "2012-10-17"
+    Metadata:
+      aws:cdk:path: OvercastXiStack/WebAssetsBucket/Policy/Resource
+  DataArtifactsBucket4D058A8A:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+    UpdateReplacePolicy: Retain
+    DeletionPolicy: Retain
+    Metadata:
+      aws:cdk:path: OvercastXiStack/DataArtifactsBucket/Resource
+  DataArtifactsBucketPolicy62237DE0:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket:
+        Ref: DataArtifactsBucket4D058A8A
+      PolicyDocument:
+        Statement:
+          - Action: s3:*
             Condition:
-              StringEquals:
-                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${WebDistribution}"
-
-  CompareLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      RetentionInDays: 7
-
-  RevealLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      RetentionInDays: 7
-
-  CompareLambdaRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
+              Bool:
+                aws:SecureTransport: "false"
+            Effect: Deny
             Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      Policies:
-        - PolicyName: CompareLeastPrivilege
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !GetAtt CompareLogGroup.Arn
-              - Effect: Allow
-                Action: s3:GetObject
-                Resource:
-                  - !Sub "${DataArtifactsBucket.Arn}/snapshots/*"
-                  - !Sub "${DataArtifactsBucket.Arn}/eval/*"
-              - Effect: Deny
-                Action:
-                  - s3:GetObject
-                  - s3:ListBucket
-                  - s3:PutObject
-                Resource:
-                  - !Sub "${DataArtifactsBucket.Arn}/outcomes/*"
-
-  RevealLambdaRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
+              AWS: "*"
+            Resource:
+              - Fn::GetAtt:
+                  - DataArtifactsBucket4D058A8A
+                  - Arn
+              - Fn::Join:
+                  - ""
+                  - - Fn::GetAtt:
+                        - DataArtifactsBucket4D058A8A
+                        - Arn
+                    - /*
         Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      Policies:
-        - PolicyName: RevealLeastPrivilege
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !GetAtt RevealLogGroup.Arn
-              - Effect: Allow
-                Action: s3:GetObject
-                Resource:
-                  - !Sub "${DataArtifactsBucket.Arn}/outcomes/*"
-              - Effect: Deny
-                Action:
-                  - s3:GetObject
-                  - s3:ListBucket
-                  - s3:PutObject
-                Resource:
-                  - !Sub "${DataArtifactsBucket.Arn}/snapshots/*"
-                  - !Sub "${DataArtifactsBucket.Arn}/eval/*"
-
-  CompareLambda:
-    Type: AWS::Lambda::Function
-    Properties:
-      Runtime: nodejs22.x
-      Handler: compareHandler.handler
-      Role: !GetAtt CompareLambdaRole.Arn
-      MemorySize: 256
-      Timeout: 10
-      ReservedConcurrentExecutions: 10
-      Code:
-        S3Bucket: !Ref LambdaCodeBucket
-        S3Key: !Ref CompareCodeKey
-      LoggingConfig:
-        LogGroup: !Ref CompareLogGroup
-      Environment:
-        Variables:
-          DATA_BUCKET_NAME: !Ref DataArtifactsBucket
-          SNAPSHOT_PREFIX: snapshots/
-          EVAL_PREFIX: eval/
-          ALLOWED_ORIGINS: !Ref AllowedOrigin
-
-  RevealLambda:
-    Type: AWS::Lambda::Function
-    Properties:
-      Runtime: nodejs22.x
-      Handler: revealHandler.handler
-      Role: !GetAtt RevealLambdaRole.Arn
-      MemorySize: 256
-      Timeout: 10
-      ReservedConcurrentExecutions: 10
-      Code:
-        S3Bucket: !Ref LambdaCodeBucket
-        S3Key: !Ref RevealCodeKey
-      LoggingConfig:
-        LogGroup: !Ref RevealLogGroup
-      Environment:
-        Variables:
-          DATA_BUCKET_NAME: !Ref DataArtifactsBucket
-          OUTCOME_PREFIX: outcomes/
-          ALLOWED_ORIGINS: !Ref AllowedOrigin
-
-  OvercastHttpApi:
-    Type: AWS::ApiGatewayV2::Api
-    Properties:
-      Name: !Sub "${AWS::StackName}-http-api"
-      ProtocolType: HTTP
-      CorsConfiguration:
-        AllowOrigins: [!Ref AllowedOrigin]
-        AllowMethods: [GET, POST, OPTIONS]
-        AllowHeaders: [content-type]
-
-  CompareIntegration:
-    Type: AWS::ApiGatewayV2::Integration
-    Properties:
-      ApiId: !Ref OvercastHttpApi
-      IntegrationType: AWS_PROXY
-      IntegrationUri: !GetAtt CompareLambda.Arn
-      PayloadFormatVersion: "2.0"
-
-  RevealIntegration:
-    Type: AWS::ApiGatewayV2::Integration
-    Properties:
-      ApiId: !Ref OvercastHttpApi
-      IntegrationType: AWS_PROXY
-      IntegrationUri: !GetAtt RevealLambda.Arn
-      PayloadFormatVersion: "2.0"
-
-  RouteSnapshots:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId: !Ref OvercastHttpApi
-      RouteKey: "GET /api/snapshots"
-      Target: !Sub "integrations/${CompareIntegration}"
-
-  RouteSnapshotById:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId: !Ref OvercastHttpApi
-      RouteKey: "GET /api/snapshots/{id}"
-      Target: !Sub "integrations/${CompareIntegration}"
-
-  RouteEvaluation:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId: !Ref OvercastHttpApi
-      RouteKey: "GET /api/evaluation"
-      Target: !Sub "integrations/${CompareIntegration}"
-
-  RouteSpatial:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId: !Ref OvercastHttpApi
-      RouteKey: "GET /api/spatial"
-      Target: !Sub "integrations/${CompareIntegration}"
-
-  RouteSystem:
-    Type: AWS::ApiGatewayV2::Route
-    Properties:
-      ApiId: !Ref OvercastHttpApi
-      RouteKey: "GET /api/system"
-      Target: !Sub "integrations/${CompareIntegration}"
-
-  CityPointerTable:
+    Metadata:
+      aws:cdk:path: OvercastXiStack/DataArtifactsBucket/Policy/Resource
+  CityPointerTable402009CA:
     Type: AWS::DynamoDB::Table
     Properties:
-      BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: cityId
           AttributeType: S
+      BillingMode: PAY_PER_REQUEST
       KeySchema:
         - AttributeName: cityId
           KeyType: HASH
-
-  IngestDeadLetterQueue:
+      SSESpecification:
+        SSEEnabled: true
+    UpdateReplacePolicy: Delete
+    DeletionPolicy: Delete
+    Metadata:
+      aws:cdk:path: OvercastXiStack/CityPointerTable/Resource
+  IngestDeadLetterQueue48D59084:
     Type: AWS::SQS::Queue
     Properties:
       MessageRetentionPeriod: 1209600
-
-  RouteCompare:
-    Type: AWS::ApiGatewayV2::Route
+      SqsManagedSseEnabled: true
+    UpdateReplacePolicy: Delete
+    DeletionPolicy: Delete
+    Metadata:
+      aws:cdk:path: OvercastXiStack/IngestDeadLetterQueue/Resource
+  TileRangeCorsHeadersF02A1792:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
     Properties:
-      ApiId: !Ref OvercastHttpApi
-      RouteKey: "POST /api/compare"
-      Target: !Sub "integrations/${CompareIntegration}"
-
-  RouteReveal:
-    Type: AWS::ApiGatewayV2::Route
+      ResponseHeadersPolicyConfig:
+        CorsConfig:
+          AccessControlAllowCredentials: false
+          AccessControlAllowHeaders:
+            Items:
+              - Range
+              - If-Range
+          AccessControlAllowMethods:
+            Items:
+              - GET
+              - HEAD
+          AccessControlAllowOrigins:
+            Items:
+              - "*"
+          AccessControlExposeHeaders:
+            Items:
+              - Accept-Ranges
+              - Content-Range
+              - Content-Length
+              - ETag
+          OriginOverride: true
+        Name: OvercastXiStackTileRangeCorsHeaders4AC70F55
+    Metadata:
+      aws:cdk:path: OvercastXiStack/TileRangeCorsHeaders/Resource
+  WebDistributionOrigin1S3OriginAccessControl83AD2F73:
+    Type: AWS::CloudFront::OriginAccessControl
     Properties:
-      ApiId: !Ref OvercastHttpApi
-      RouteKey: "GET /api/reveal/{snapshotId}"
-      Target: !Sub "integrations/${RevealIntegration}"
-
-  DefaultStage:
+      OriginAccessControlConfig:
+        Name: OvercastXiStackWebDistributiOrigin1S3OriginAccessControl63A23D02
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+    Metadata:
+      aws:cdk:path: OvercastXiStack/WebDistribution/Origin1/S3OriginAccessControl/Resource
+  WebDistribution59C46482:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        CacheBehaviors:
+          - AllowedMethods:
+              - GET
+              - HEAD
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+            CachedMethods:
+              - GET
+              - HEAD
+            Compress: true
+            PathPattern: tiles/*
+            ResponseHeadersPolicyId:
+              Ref: TileRangeCorsHeadersF02A1792
+            TargetOriginId: OvercastXiStackWebDistributionOrigin1BA37617A
+            ViewerProtocolPolicy: redirect-to-https
+        CustomErrorResponses:
+          - ErrorCachingMinTTL: 300
+            ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+        DefaultCacheBehavior:
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          Compress: true
+          TargetOriginId: OvercastXiStackWebDistributionOrigin1BA37617A
+          ViewerProtocolPolicy: redirect-to-https
+        DefaultRootObject: index.html
+        Enabled: true
+        HttpVersion: http2
+        IPV6Enabled: true
+        Origins:
+          - DomainName:
+              Fn::GetAtt:
+                - WebAssetsBucket1C161BBF
+                - RegionalDomainName
+            Id: OvercastXiStackWebDistributionOrigin1BA37617A
+            OriginAccessControlId:
+              Fn::GetAtt:
+                - WebDistributionOrigin1S3OriginAccessControl83AD2F73
+                - Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+    Metadata:
+      aws:cdk:path: OvercastXiStack/WebDistribution/Resource
+  CompareLogGroup70E7C75F:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 7
+    UpdateReplacePolicy: Delete
+    DeletionPolicy: Delete
+    Metadata:
+      aws:cdk:path: OvercastXiStack/CompareLogGroup/Resource
+  CompareLambdaRole54B7AB3E:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Action: sts:AssumeRole
+            Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+        Version: "2012-10-17"
+      Description: Least-privilege role for Overcast XI CompareLambda (no outcomes/ read access).
+    Metadata:
+      aws:cdk:path: OvercastXiStack/CompareLambdaRole/Resource
+  CompareLambdaRoleDefaultPolicy44D813D6:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyDocument:
+        Statement:
+          - Action:
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Effect: Allow
+            Resource:
+              - Fn::GetAtt:
+                  - CompareLogGroup70E7C75F
+                  - Arn
+              - Fn::Join:
+                  - ""
+                  - - Fn::GetAtt:
+                        - CompareLogGroup70E7C75F
+                        - Arn
+                    - :*
+          - Action: s3:GetObject
+            Effect: Allow
+            Resource:
+              - Fn::Join:
+                  - ""
+                  - - Fn::GetAtt:
+                        - DataArtifactsBucket4D058A8A
+                        - Arn
+                    - /snapshots/*
+              - Fn::Join:
+                  - ""
+                  - - Fn::GetAtt:
+                        - DataArtifactsBucket4D058A8A
+                        - Arn
+                    - /eval/*
+          - Action:
+              - s3:GetObject
+              - s3:ListBucket
+              - s3:PutObject
+            Effect: Deny
+            Resource:
+              Fn::Join:
+                - ""
+                - - Fn::GetAtt:
+                      - DataArtifactsBucket4D058A8A
+                      - Arn
+                  - /outcomes/*
+        Version: "2012-10-17"
+      PolicyName: CompareLambdaRoleDefaultPolicy44D813D6
+      Roles:
+        - Ref: CompareLambdaRole54B7AB3E
+    Metadata:
+      aws:cdk:path: OvercastXiStack/CompareLambdaRole/DefaultPolicy/Resource
+  CompareLambda7E7E8B3D:
+    Type: AWS::Lambda::Function
+    Properties:
+      Code:
+        S3Bucket:
+          Fn::Sub: cdk-hnb659fds-assets-${AWS::AccountId}-us-east-1
+        S3Key: bd627396aacd2ea41c4f5175e06515217d025f7c23b7061e0529eca4c4acb7a1.zip
+      Environment:
+        Variables:
+          DATA_BUCKET_NAME:
+            Ref: DataArtifactsBucket4D058A8A
+          SNAPSHOT_PREFIX: snapshots/
+          EVAL_PREFIX: eval/
+          ALLOWED_ORIGINS:
+            Ref: AllowedOrigin
+      Handler: compareHandler.handler
+      LoggingConfig:
+        LogGroup:
+          Ref: CompareLogGroup70E7C75F
+      MemorySize: 256
+      ReservedConcurrentExecutions: 10
+      Role:
+        Fn::GetAtt:
+          - CompareLambdaRole54B7AB3E
+          - Arn
+      Runtime: nodejs22.x
+      Timeout: 10
+    DependsOn:
+      - CompareLambdaRoleDefaultPolicy44D813D6
+      - CompareLambdaRole54B7AB3E
+    Metadata:
+      aws:cdk:path: OvercastXiStack/CompareLambda/Resource
+      aws:asset:path: asset.bd627396aacd2ea41c4f5175e06515217d025f7c23b7061e0529eca4c4acb7a1
+      aws:asset:is-bundled: false
+      aws:asset:property: Code
+  RevealLogGroupF3A47E89:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 7
+    UpdateReplacePolicy: Delete
+    DeletionPolicy: Delete
+    Metadata:
+      aws:cdk:path: OvercastXiStack/RevealLogGroup/Resource
+  RevealLambdaRole781782FD:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Action: sts:AssumeRole
+            Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+        Version: "2012-10-17"
+      Description: Least-privilege role for Overcast XI RevealLambda (outcomes/ read only).
+    Metadata:
+      aws:cdk:path: OvercastXiStack/RevealLambdaRole/Resource
+  RevealLambdaRoleDefaultPolicyEA1D380B:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyDocument:
+        Statement:
+          - Action:
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Effect: Allow
+            Resource:
+              - Fn::GetAtt:
+                  - RevealLogGroupF3A47E89
+                  - Arn
+              - Fn::Join:
+                  - ""
+                  - - Fn::GetAtt:
+                        - RevealLogGroupF3A47E89
+                        - Arn
+                    - :*
+          - Action: s3:GetObject
+            Effect: Allow
+            Resource:
+              Fn::Join:
+                - ""
+                - - Fn::GetAtt:
+                      - DataArtifactsBucket4D058A8A
+                      - Arn
+                  - /outcomes/*
+          - Action:
+              - s3:GetObject
+              - s3:ListBucket
+              - s3:PutObject
+            Effect: Deny
+            Resource:
+              - Fn::Join:
+                  - ""
+                  - - Fn::GetAtt:
+                        - DataArtifactsBucket4D058A8A
+                        - Arn
+                    - /snapshots/*
+              - Fn::Join:
+                  - ""
+                  - - Fn::GetAtt:
+                        - DataArtifactsBucket4D058A8A
+                        - Arn
+                    - /eval/*
+        Version: "2012-10-17"
+      PolicyName: RevealLambdaRoleDefaultPolicyEA1D380B
+      Roles:
+        - Ref: RevealLambdaRole781782FD
+    Metadata:
+      aws:cdk:path: OvercastXiStack/RevealLambdaRole/DefaultPolicy/Resource
+  RevealLambda4029EC4D:
+    Type: AWS::Lambda::Function
+    Properties:
+      Code:
+        S3Bucket:
+          Fn::Sub: cdk-hnb659fds-assets-${AWS::AccountId}-us-east-1
+        S3Key: bd627396aacd2ea41c4f5175e06515217d025f7c23b7061e0529eca4c4acb7a1.zip
+      Environment:
+        Variables:
+          DATA_BUCKET_NAME:
+            Ref: DataArtifactsBucket4D058A8A
+          OUTCOME_PREFIX: outcomes/
+          ALLOWED_ORIGINS:
+            Ref: AllowedOrigin
+      Handler: revealHandler.handler
+      LoggingConfig:
+        LogGroup:
+          Ref: RevealLogGroupF3A47E89
+      MemorySize: 256
+      ReservedConcurrentExecutions: 10
+      Role:
+        Fn::GetAtt:
+          - RevealLambdaRole781782FD
+          - Arn
+      Runtime: nodejs22.x
+      Timeout: 10
+    DependsOn:
+      - RevealLambdaRoleDefaultPolicyEA1D380B
+      - RevealLambdaRole781782FD
+    Metadata:
+      aws:cdk:path: OvercastXiStack/RevealLambda/Resource
+      aws:asset:path: asset.bd627396aacd2ea41c4f5175e06515217d025f7c23b7061e0529eca4c4acb7a1
+      aws:asset:is-bundled: false
+      aws:asset:property: Code
+  IngestLogGroup131E2484:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 7
+    UpdateReplacePolicy: Delete
+    DeletionPolicy: Delete
+    Metadata:
+      aws:cdk:path: OvercastXiStack/IngestLogGroup/Resource
+  IngestLambdaRole4C0D6793:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Action: sts:AssumeRole
+            Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+        Version: "2012-10-17"
+      Description: "Hourly collector role: writes snapshots/* and CAS pointer only; no outcomes/*."
+    Metadata:
+      aws:cdk:path: OvercastXiStack/IngestLambdaRole/Resource
+  IngestLambdaRoleDefaultPolicyE0E6B3B3:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyDocument:
+        Statement:
+          - Action:
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Effect: Allow
+            Resource:
+              - Fn::GetAtt:
+                  - IngestLogGroup131E2484
+                  - Arn
+              - Fn::Join:
+                  - ""
+                  - - Fn::GetAtt:
+                        - IngestLogGroup131E2484
+                        - Arn
+                    - :*
+          - Action: s3:PutObject
+            Effect: Allow
+            Resource:
+              Fn::Join:
+                - ""
+                - - Fn::GetAtt:
+                      - DataArtifactsBucket4D058A8A
+                      - Arn
+                  - /snapshots/*
+          - Action:
+              - dynamodb:GetItem
+              - dynamodb:PutItem
+            Effect: Allow
+            Resource:
+              Fn::GetAtt:
+                - CityPointerTable402009CA
+                - Arn
+          - Action: sqs:SendMessage
+            Effect: Allow
+            Resource:
+              Fn::GetAtt:
+                - IngestDeadLetterQueue48D59084
+                - Arn
+          - Action:
+              - s3:GetObject
+              - s3:ListBucket
+              - s3:PutObject
+            Effect: Deny
+            Resource:
+              Fn::Join:
+                - ""
+                - - Fn::GetAtt:
+                      - DataArtifactsBucket4D058A8A
+                      - Arn
+                  - /outcomes/*
+        Version: "2012-10-17"
+      PolicyName: IngestLambdaRoleDefaultPolicyE0E6B3B3
+      Roles:
+        - Ref: IngestLambdaRole4C0D6793
+    Metadata:
+      aws:cdk:path: OvercastXiStack/IngestLambdaRole/DefaultPolicy/Resource
+  IngestLambda9890CC8D:
+    Type: AWS::Lambda::Function
+    Properties:
+      Code:
+        S3Bucket:
+          Fn::Sub: cdk-hnb659fds-assets-${AWS::AccountId}-us-east-1
+        S3Key: bd627396aacd2ea41c4f5175e06515217d025f7c23b7061e0529eca4c4acb7a1.zip
+      DeadLetterConfig:
+        TargetArn:
+          Fn::GetAtt:
+            - IngestDeadLetterQueue48D59084
+            - Arn
+      Environment:
+        Variables:
+          DATA_BUCKET_NAME:
+            Ref: DataArtifactsBucket4D058A8A
+          CITY_POINTER_TABLE:
+            Ref: CityPointerTable402009CA
+          ENABLE_LIVE_INGEST: "false"
+      Handler: ingestHandler.handler
+      LoggingConfig:
+        LogGroup:
+          Ref: IngestLogGroup131E2484
+      MemorySize: 256
+      ReservedConcurrentExecutions: 2
+      Role:
+        Fn::GetAtt:
+          - IngestLambdaRole4C0D6793
+          - Arn
+      Runtime: nodejs22.x
+      Timeout: 30
+    DependsOn:
+      - IngestLambdaRoleDefaultPolicyE0E6B3B3
+      - IngestLambdaRole4C0D6793
+    Metadata:
+      aws:cdk:path: OvercastXiStack/IngestLambda/Resource
+      aws:asset:path: asset.bd627396aacd2ea41c4f5175e06515217d025f7c23b7061e0529eca4c4acb7a1
+      aws:asset:is-bundled: false
+      aws:asset:property: Code
+  LiveProxyLogGroupB01C86AA:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      RetentionInDays: 7
+    UpdateReplacePolicy: Delete
+    DeletionPolicy: Delete
+    Metadata:
+      aws:cdk:path: OvercastXiStack/LiveProxyLogGroup/Resource
+  LiveProxyLambdaRole2F1CC12D:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Action: sts:AssumeRole
+            Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+        Version: "2012-10-17"
+      Description: Read-only public upstream proxy for /api/live and /api/route; zero S3 bucket access.
+    Metadata:
+      aws:cdk:path: OvercastXiStack/LiveProxyLambdaRole/Resource
+  LiveProxyLambdaRoleDefaultPolicy250A355A:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyDocument:
+        Statement:
+          - Action:
+              - logs:CreateLogStream
+              - logs:PutLogEvents
+            Effect: Allow
+            Resource:
+              - Fn::GetAtt:
+                  - LiveProxyLogGroupB01C86AA
+                  - Arn
+              - Fn::Join:
+                  - ""
+                  - - Fn::GetAtt:
+                        - LiveProxyLogGroupB01C86AA
+                        - Arn
+                    - :*
+          - Action: s3:*
+            Effect: Deny
+            Resource:
+              - Fn::GetAtt:
+                  - DataArtifactsBucket4D058A8A
+                  - Arn
+              - Fn::Join:
+                  - ""
+                  - - Fn::GetAtt:
+                        - DataArtifactsBucket4D058A8A
+                        - Arn
+                    - /*
+        Version: "2012-10-17"
+      PolicyName: LiveProxyLambdaRoleDefaultPolicy250A355A
+      Roles:
+        - Ref: LiveProxyLambdaRole2F1CC12D
+    Metadata:
+      aws:cdk:path: OvercastXiStack/LiveProxyLambdaRole/DefaultPolicy/Resource
+  LiveProxyLambdaF92C2FD8:
+    Type: AWS::Lambda::Function
+    Properties:
+      Code:
+        S3Bucket:
+          Fn::Sub: cdk-hnb659fds-assets-${AWS::AccountId}-us-east-1
+        S3Key: bd627396aacd2ea41c4f5175e06515217d025f7c23b7061e0529eca4c4acb7a1.zip
+      Environment:
+        Variables:
+          ALLOWED_ORIGINS:
+            Ref: AllowedOrigin
+      Handler: liveHandler.handler
+      LoggingConfig:
+        LogGroup:
+          Ref: LiveProxyLogGroupB01C86AA
+      MemorySize: 256
+      ReservedConcurrentExecutions: 10
+      Role:
+        Fn::GetAtt:
+          - LiveProxyLambdaRole2F1CC12D
+          - Arn
+      Runtime: nodejs22.x
+      Timeout: 5
+    DependsOn:
+      - LiveProxyLambdaRoleDefaultPolicy250A355A
+      - LiveProxyLambdaRole2F1CC12D
+    Metadata:
+      aws:cdk:path: OvercastXiStack/LiveProxyLambda/Resource
+      aws:asset:path: asset.bd627396aacd2ea41c4f5175e06515217d025f7c23b7061e0529eca4c4acb7a1
+      aws:asset:is-bundled: false
+      aws:asset:property: Code
+  HourlyIngestScheduleE219F2EE:
+    Type: AWS::Events::Rule
+    Properties:
+      ScheduleExpression: rate(1 hour)
+      State: DISABLED
+      Targets:
+        - Arn:
+            Fn::GetAtt:
+              - IngestLambda9890CC8D
+              - Arn
+          Id: Target0
+    Metadata:
+      aws:cdk:path: OvercastXiStack/HourlyIngestSchedule/Resource
+  HourlyIngestScheduleAllowEventRuleOvercastXiStackIngestLambdaB04A3A19C30E116D:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName:
+        Fn::GetAtt:
+          - IngestLambda9890CC8D
+          - Arn
+      Principal: events.amazonaws.com
+      SourceArn:
+        Fn::GetAtt:
+          - HourlyIngestScheduleE219F2EE
+          - Arn
+    Metadata:
+      aws:cdk:path: OvercastXiStack/HourlyIngestSchedule/AllowEventRuleOvercastXiStackIngestLambdaB04A3A19
+  OvercastXiHttpApi349D33A7:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      CorsConfiguration:
+        AllowHeaders:
+          - content-type
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowOrigins:
+          - Ref: AllowedOrigin
+      Name: OvercastXiHttpApi
+      ProtocolType: HTTP
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/Resource
+  OvercastXiHttpApiDefaultStage3DE3D912:
     Type: AWS::ApiGatewayV2::Stage
     Properties:
-      ApiId: !Ref OvercastHttpApi
-      StageName: "$default"
+      ApiId:
+        Ref: OvercastXiHttpApi349D33A7
       AutoDeploy: true
       DefaultRouteSettings:
         ThrottlingBurstLimit: 50
         ThrottlingRateLimit: 25
-
-  CompareInvokePermission:
+      StageName: $default
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/DefaultStage/Resource
+  OvercastXiHttpApiGETapisnapshotsCompareIntegration6727E6AC:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId:
+        Ref: OvercastXiHttpApi349D33A7
+      IntegrationType: AWS_PROXY
+      IntegrationUri:
+        Fn::GetAtt:
+          - CompareLambda7E7E8B3D
+          - Arn
+      PayloadFormatVersion: "2.0"
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--snapshots/CompareIntegration/Resource
+  OvercastXiHttpApiGETapisnapshotsCompareIntegrationPermission99E78C7E:
     Type: AWS::Lambda::Permission
     Properties:
-      FunctionName: !Ref CompareLambda
       Action: lambda:InvokeFunction
+      FunctionName:
+        Fn::GetAtt:
+          - CompareLambda7E7E8B3D
+          - Arn
       Principal: apigateway.amazonaws.com
-      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${OvercastHttpApi}/*/*/api/*"
-
-  RevealInvokePermission:
+      SourceArn:
+        Fn::Join:
+          - ""
+          - - "arn:"
+            - Ref: AWS::Partition
+            - ":execute-api:us-east-1:"
+            - Ref: AWS::AccountId
+            - ":"
+            - Ref: OvercastXiHttpApi349D33A7
+            - /*/*/api/snapshots
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--snapshots/CompareIntegration-Permission
+  OvercastXiHttpApiGETapisnapshots4F7A1560:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Ref: OvercastXiHttpApi349D33A7
+      AuthorizationType: NONE
+      RouteKey: GET /api/snapshots
+      Target:
+        Fn::Join:
+          - ""
+          - - integrations/
+            - Ref: OvercastXiHttpApiGETapisnapshotsCompareIntegration6727E6AC
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--snapshots/Resource
+  OvercastXiHttpApiGETapisnapshotsidCompareIntegrationPermission7FF0E7B8:
     Type: AWS::Lambda::Permission
     Properties:
-      FunctionName: !Ref RevealLambda
       Action: lambda:InvokeFunction
+      FunctionName:
+        Fn::GetAtt:
+          - CompareLambda7E7E8B3D
+          - Arn
       Principal: apigateway.amazonaws.com
-      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${OvercastHttpApi}/*/GET/api/reveal/*"
-
+      SourceArn:
+        Fn::Join:
+          - ""
+          - - "arn:"
+            - Ref: AWS::Partition
+            - ":execute-api:us-east-1:"
+            - Ref: AWS::AccountId
+            - ":"
+            - Ref: OvercastXiHttpApi349D33A7
+            - /*/*/api/snapshots/{id}
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--snapshots--{id}/CompareIntegration-Permission
+  OvercastXiHttpApiGETapisnapshotsid2FEFD425:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Ref: OvercastXiHttpApi349D33A7
+      AuthorizationType: NONE
+      RouteKey: GET /api/snapshots/{id}
+      Target:
+        Fn::Join:
+          - ""
+          - - integrations/
+            - Ref: OvercastXiHttpApiGETapisnapshotsCompareIntegration6727E6AC
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--snapshots--{id}/Resource
+  OvercastXiHttpApiGETapievaluationCompareIntegrationPermission468791EF:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName:
+        Fn::GetAtt:
+          - CompareLambda7E7E8B3D
+          - Arn
+      Principal: apigateway.amazonaws.com
+      SourceArn:
+        Fn::Join:
+          - ""
+          - - "arn:"
+            - Ref: AWS::Partition
+            - ":execute-api:us-east-1:"
+            - Ref: AWS::AccountId
+            - ":"
+            - Ref: OvercastXiHttpApi349D33A7
+            - /*/*/api/evaluation
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--evaluation/CompareIntegration-Permission
+  OvercastXiHttpApiGETapievaluation3A6AC466:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Ref: OvercastXiHttpApi349D33A7
+      AuthorizationType: NONE
+      RouteKey: GET /api/evaluation
+      Target:
+        Fn::Join:
+          - ""
+          - - integrations/
+            - Ref: OvercastXiHttpApiGETapisnapshotsCompareIntegration6727E6AC
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--evaluation/Resource
+  OvercastXiHttpApiGETapispatialCompareIntegrationPermission1ED9A713:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName:
+        Fn::GetAtt:
+          - CompareLambda7E7E8B3D
+          - Arn
+      Principal: apigateway.amazonaws.com
+      SourceArn:
+        Fn::Join:
+          - ""
+          - - "arn:"
+            - Ref: AWS::Partition
+            - ":execute-api:us-east-1:"
+            - Ref: AWS::AccountId
+            - ":"
+            - Ref: OvercastXiHttpApi349D33A7
+            - /*/*/api/spatial
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--spatial/CompareIntegration-Permission
+  OvercastXiHttpApiGETapispatial8210FB32:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Ref: OvercastXiHttpApi349D33A7
+      AuthorizationType: NONE
+      RouteKey: GET /api/spatial
+      Target:
+        Fn::Join:
+          - ""
+          - - integrations/
+            - Ref: OvercastXiHttpApiGETapisnapshotsCompareIntegration6727E6AC
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--spatial/Resource
+  OvercastXiHttpApiGETapisystemCompareIntegrationPermission90009851:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName:
+        Fn::GetAtt:
+          - CompareLambda7E7E8B3D
+          - Arn
+      Principal: apigateway.amazonaws.com
+      SourceArn:
+        Fn::Join:
+          - ""
+          - - "arn:"
+            - Ref: AWS::Partition
+            - ":execute-api:us-east-1:"
+            - Ref: AWS::AccountId
+            - ":"
+            - Ref: OvercastXiHttpApi349D33A7
+            - /*/*/api/system
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--system/CompareIntegration-Permission
+  OvercastXiHttpApiGETapisystem49271FBE:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Ref: OvercastXiHttpApi349D33A7
+      AuthorizationType: NONE
+      RouteKey: GET /api/system
+      Target:
+        Fn::Join:
+          - ""
+          - - integrations/
+            - Ref: OvercastXiHttpApiGETapisnapshotsCompareIntegration6727E6AC
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--system/Resource
+  OvercastXiHttpApiGETapiliveLiveIntegration9C6A0BD0:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId:
+        Ref: OvercastXiHttpApi349D33A7
+      IntegrationType: AWS_PROXY
+      IntegrationUri:
+        Fn::GetAtt:
+          - LiveProxyLambdaF92C2FD8
+          - Arn
+      PayloadFormatVersion: "2.0"
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--live/LiveIntegration/Resource
+  OvercastXiHttpApiGETapiliveLiveIntegrationPermission1BD9F19D:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName:
+        Fn::GetAtt:
+          - LiveProxyLambdaF92C2FD8
+          - Arn
+      Principal: apigateway.amazonaws.com
+      SourceArn:
+        Fn::Join:
+          - ""
+          - - "arn:"
+            - Ref: AWS::Partition
+            - ":execute-api:us-east-1:"
+            - Ref: AWS::AccountId
+            - ":"
+            - Ref: OvercastXiHttpApi349D33A7
+            - /*/*/api/live
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--live/LiveIntegration-Permission
+  OvercastXiHttpApiGETapilive8BE1A8AC:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Ref: OvercastXiHttpApi349D33A7
+      AuthorizationType: NONE
+      RouteKey: GET /api/live
+      Target:
+        Fn::Join:
+          - ""
+          - - integrations/
+            - Ref: OvercastXiHttpApiGETapiliveLiveIntegration9C6A0BD0
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--live/Resource
+  OvercastXiHttpApiGETapirouteLiveIntegrationPermission10D5850F:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName:
+        Fn::GetAtt:
+          - LiveProxyLambdaF92C2FD8
+          - Arn
+      Principal: apigateway.amazonaws.com
+      SourceArn:
+        Fn::Join:
+          - ""
+          - - "arn:"
+            - Ref: AWS::Partition
+            - ":execute-api:us-east-1:"
+            - Ref: AWS::AccountId
+            - ":"
+            - Ref: OvercastXiHttpApi349D33A7
+            - /*/*/api/route
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--route/LiveIntegration-Permission
+  OvercastXiHttpApiGETapirouteEB058AF5:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Ref: OvercastXiHttpApi349D33A7
+      AuthorizationType: NONE
+      RouteKey: GET /api/route
+      Target:
+        Fn::Join:
+          - ""
+          - - integrations/
+            - Ref: OvercastXiHttpApiGETapiliveLiveIntegration9C6A0BD0
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--route/Resource
+  OvercastXiHttpApiPOSTapicompareCompareIntegrationPermission3987E015:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName:
+        Fn::GetAtt:
+          - CompareLambda7E7E8B3D
+          - Arn
+      Principal: apigateway.amazonaws.com
+      SourceArn:
+        Fn::Join:
+          - ""
+          - - "arn:"
+            - Ref: AWS::Partition
+            - ":execute-api:us-east-1:"
+            - Ref: AWS::AccountId
+            - ":"
+            - Ref: OvercastXiHttpApi349D33A7
+            - /*/*/api/compare
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/POST--api--compare/CompareIntegration-Permission
+  OvercastXiHttpApiPOSTapicompare7CE239A4:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Ref: OvercastXiHttpApi349D33A7
+      AuthorizationType: NONE
+      RouteKey: POST /api/compare
+      Target:
+        Fn::Join:
+          - ""
+          - - integrations/
+            - Ref: OvercastXiHttpApiGETapisnapshotsCompareIntegration6727E6AC
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/POST--api--compare/Resource
+  OvercastXiHttpApiGETapirevealsnapshotIdRevealIntegration0A9E3DE6:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId:
+        Ref: OvercastXiHttpApi349D33A7
+      IntegrationType: AWS_PROXY
+      IntegrationUri:
+        Fn::GetAtt:
+          - RevealLambda4029EC4D
+          - Arn
+      PayloadFormatVersion: "2.0"
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--reveal--{snapshotId}/RevealIntegration/Resource
+  OvercastXiHttpApiGETapirevealsnapshotIdRevealIntegrationPermission799C145C:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName:
+        Fn::GetAtt:
+          - RevealLambda4029EC4D
+          - Arn
+      Principal: apigateway.amazonaws.com
+      SourceArn:
+        Fn::Join:
+          - ""
+          - - "arn:"
+            - Ref: AWS::Partition
+            - ":execute-api:us-east-1:"
+            - Ref: AWS::AccountId
+            - ":"
+            - Ref: OvercastXiHttpApi349D33A7
+            - /*/*/api/reveal/{snapshotId}
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--reveal--{snapshotId}/RevealIntegration-Permission
+  OvercastXiHttpApiGETapirevealsnapshotId907830D0:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId:
+        Ref: OvercastXiHttpApi349D33A7
+      AuthorizationType: NONE
+      RouteKey: GET /api/reveal/{snapshotId}
+      Target:
+        Fn::Join:
+          - ""
+          - - integrations/
+            - Ref: OvercastXiHttpApiGETapirevealsnapshotIdRevealIntegration0A9E3DE6
+    Metadata:
+      aws:cdk:path: OvercastXiStack/OvercastXiHttpApi/GET--api--reveal--{snapshotId}/Resource
+  CompareErrorsAlarm359A97B6:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Ref: CompareLambda7E7E8B3D
+      EvaluationPeriods: 1
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Period: 300
+      Statistic: Sum
+      Threshold: 1
+      TreatMissingData: notBreaching
+    Metadata:
+      aws:cdk:path: OvercastXiStack/CompareErrorsAlarm/Resource
+  RevealErrorsAlarm4B0A437D:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Dimensions:
+        - Name: FunctionName
+          Value:
+            Ref: RevealLambda4029EC4D
+      EvaluationPeriods: 1
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Period: 300
+      Statistic: Sum
+      Threshold: 1
+      TreatMissingData: notBreaching
+    Metadata:
+      aws:cdk:path: OvercastXiStack/RevealErrorsAlarm/Resource
+  IngestDlqAlarmE10CD565:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Dimensions:
+        - Name: QueueName
+          Value:
+            Fn::GetAtt:
+              - IngestDeadLetterQueue48D59084
+              - QueueName
+      EvaluationPeriods: 1
+      MetricName: ApproximateNumberOfMessagesVisible
+      Namespace: AWS/SQS
+      Period: 300
+      Statistic: Maximum
+      Threshold: 1
+      TreatMissingData: notBreaching
+    Metadata:
+      aws:cdk:path: OvercastXiStack/IngestDlqAlarm/Resource
 Outputs:
   CloudFrontUrl:
-    Value: !Sub "https://${WebDistribution.DomainName}"
+    Value:
+      Fn::Join:
+        - ""
+        - - https://
+          - Fn::GetAtt:
+              - WebDistribution59C46482
+              - DomainName
   HttpApiUrl:
-    Value: !GetAtt OvercastHttpApi.ApiEndpoint
+    Value:
+      Fn::GetAtt:
+        - OvercastXiHttpApi349D33A7
+        - ApiEndpoint
   WebBucketName:
-    Value: !Ref WebAssetsBucket
+    Value:
+      Ref: WebAssetsBucket1C161BBF
   DataBucketName:
-    Value: !Ref DataArtifactsBucket
+    Value:
+      Ref: DataArtifactsBucket4D058A8A
+  CityPointerTableName:
+    Value:
+      Ref: CityPointerTable402009CA
   CompareRoleArn:
-    Value: !GetAtt CompareLambdaRole.Arn
+    Value:
+      Fn::GetAtt:
+        - CompareLambdaRole54B7AB3E
+        - Arn
   RevealRoleArn:
-    Value: !GetAtt RevealLambdaRole.Arn
+    Value:
+      Fn::GetAtt:
+        - RevealLambdaRole781782FD
+        - Arn
+

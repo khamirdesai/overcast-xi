@@ -309,16 +309,84 @@ export const OutcomeRowSchema = z.object({
 });
 export type OutcomeRow = z.infer<typeof OutcomeRowSchema>;
 
+export const HourlyStationPointSchema = z.object({
+  stationId: z.string(),
+  hourIst: z.number().int().min(0).max(23),
+  valueUgm3: z.number().nullable(),
+  sourceState: z.enum(["OBSERVED", "MISSING"]),
+});
+export type HourlyStationPoint = z.infer<typeof HourlyStationPointSchema>;
+
 export const RevealResponseSchema = z.object({
   requestId: z.string(),
   snapshotId: z.string(),
   mode: z.literal("REPLAY"),
   dateIst: z.string(),
   actuals: z.array(OutcomeRowSchema),
+  hourlyTimeline: z.array(HourlyStationPointSchema).optional(),
   attribution: z.string(),
   disclaimer: z.string(),
 });
 export type RevealResponse = z.infer<typeof RevealResponseSchema>;
+
+export const LiveStationReadingSchema = z.object({
+  stationId: z.string(),
+  stationName: z.string(),
+  latitude: z.number(),
+  longitude: z.number(),
+  currentPm25: z.number().nullable(),
+  currentPm10: z.number().nullable(),
+});
+export type LiveStationReading = z.infer<typeof LiveStationReadingSchema>;
+
+export const LiveGroundSlotSchema = z.object({
+  venueId: z.string(),
+  venueName: z.string(),
+  slotHour: z.number().int().min(0).max(23),
+  stationId: z.string(),
+  stationName: z.string(),
+  pm25Ugm3: z.number().nullable(),
+  deltaVsIncumbent: z.number().nullable(),
+});
+export type LiveGroundSlot = z.infer<typeof LiveGroundSlotSchema>;
+
+export const LiveHourlyCurvePointSchema = z.object({
+  stationId: z.string(),
+  hourIst: z.number().int().min(0).max(23),
+  pm25Ugm3: z.number().nullable(),
+});
+export type LiveHourlyCurvePoint = z.infer<typeof LiveHourlyCurvePointSchema>;
+
+export const LiveTelemetryResponseSchema = z.object({
+  requestId: z.string(),
+  mode: z.literal("LIVE_MODELLED"),
+  fetchedAtIst: z.string(),
+  sourceAttribution: z.string(),
+  weather: z.object({
+    tempC: z.number().nullable(),
+    windSpeedKmh: z.number().nullable(),
+    windDirDeg: z.number().nullable(),
+  }),
+  stations: z.array(LiveStationReadingSchema),
+  groundSlots: z.array(LiveGroundSlotSchema),
+  hourlyCurve: z.array(LiveHourlyCurvePointSchema),
+  bestSlot: LiveGroundSlotSchema.nullable(),
+  fallbackUsed: z.boolean(),
+  cacheStatus: z.enum(["HIT", "MISS", "FALLBACK"]),
+});
+export type LiveTelemetryResponse = z.infer<typeof LiveTelemetryResponseSchema>;
+
+export const RouteResponseSchema = z.object({
+  originLabel: z.string(),
+  originLon: z.number(),
+  originLat: z.number(),
+  venueId: z.string(),
+  distanceKm: z.number().nonnegative(),
+  durationMin: z.number().nonnegative(),
+  geometry: z.array(z.tuple([z.number(), z.number()])),
+  source: z.enum(["OSRM_LIVE", "PRECOMPUTED_OSM_ROAD"]),
+});
+export type RouteResponse = z.infer<typeof RouteResponseSchema>;
 
 export { CITY_PACKS, CityPackSpecSchema, type CityPackSpec } from "./cityPacks.js";
 import { CityPackSpecSchema } from "./cityPacks.js";

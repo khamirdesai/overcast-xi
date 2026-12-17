@@ -1,3 +1,9 @@
+import {useMemo} from 'react'
+import {Play,Pause} from 'lucide-react'
+import {type Planner,weatherText} from '../usePlanner'
+import {type RevealResponse} from '@overcast-xi/shared'
+import {buildStationTowerGeoJson,LANDMARK_LABELS} from '../data/delhiLandmarks'
+import {addScene,along,empty,interpolate,light,traffic} from './scene'
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Compass, Layers, Radio } from "lucide-react";
 import maplibregl from "maplibre-gl";
@@ -9,14 +15,10 @@ import { shortGroundName } from "./PlannerSidebar.js";
 
 const CORE_MONITOR_IDS = ["site_1434", "site_1420", "site_1430", "site_125"] as const;
 const NW_DELHI_CENTER: [number, number] = [77.149, 28.698];
-const NW_DELHI_BOUNDS: [[number, number], [number, number]] = [
-  [77.05, 28.63],
-  [77.24, 28.78],
-];
-
 export type MapMode = "3D" | "2D" | "Plot";
 
 interface Props {
+ planner:Planner;reveal:RevealResponse|null;onReveal:()=>void;
   snapshot: Snapshot;
   compare: CompareResponse;
   activeHour: number;
@@ -93,7 +95,7 @@ function buildLinkMidpointsGeoJson(
 
 export const DelhiMap: React.FC<Props> = ({
   snapshot,
-  compare,
+  compare:replay,planner,reveal,onReveal,
   activeHour,
   mapMode,
   traceTie,
@@ -111,6 +113,47 @@ export const DelhiMap: React.FC<Props> = ({
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
   const [pulseCount, setPulseCount] = useState<number>(0);
 
+ const [ready,setReady]=useState(false)
+ const [simHour,setHour]=useState(9)
+ const [playing,play]=useState(false)
+ const [tour,orbit]=useState(false)
+ const {dataMode,liveData,origin,destination,routes}=planner
+ const live=dataMode==='live'
+ const route=routes[destination]
+ const labels=useRef(new Map<string,HTMLSpanElement>())
+ const compare=useMemo(()=>live?{
+ ...replay,
+ links:snapshot.eligibleGrounds.map(g=>({venueId:g.venueId,stationId:g.primaryStationId,distanceKm:g.primaryDistanceKm,active:true,stale:false,simulatedOffline:false,isAlternateReference:false})),
+ action:{...replay.action,venueId:liveData?.bestSlot?.venueId??replay.action.venueId,stationId:liveData?.bestSlot?.stationId??replay.action.stationId},
+ options:replay.options.map(o=>{
+ const val=liveData?.groundSlots.find(s=>s.venueId===o.venueId&&s.slotHour===o.slotHour)?.pm25Ugm3??null
+ return {...o,pointEstimate:val,q50:val}
+ })
+ }:replay,[live,replay,snapshot,liveData])
+ const stations=useMemo(()=>snapshot.stations.filter(s=>s.isCore).map(s=>{
+ const id=s.stationId
+ const obs=snapshot.observations.find(o=>o.stationId===id)?.valueUgm3??null
+ const current=liveData?.stations.find(o=>o.stationId===id)?.currentPm25??null
+ const curve=live?liveData?.hourlyCurve.map(o=>({...o,value:o.pm25Ugm3})):reveal?.hourlyTimeline?.map(o=>({...o,value:o.valueUgm3}))
+ const valueUgm3=!live&&simHour===9?obs:interpolate(curve?.filter(o=>o.stationId===id)??[],simHour,live?current:obs)
+ return {...s,valueUgm3}
+ }),[snapshot,live,liveData,reveal,simHour])
+ useEffect(()=>{play(false);setHour(9)},[dataMode,snapshot])
+ useEffect(()=>{
+ if(!playing)return
+ const timer=window.setInterval(()=>setHour(h=>Math.min(14,h+1/60)),65)
+ return ()=>clearInterval(timer)
+ },[playing])
+ useEffect(()=>{if(simHour>=14)play(false)},[simHour])
+ const togglePlay=()=>{
+ if(!playing){
+ if(!live&&!reveal)onReveal()
+ if(simHour===9||simHour>=14)setHour(6)
+ }
+ play(!playing)
+ }
+ const minutes=Math.round(simHour*60)
+ const clock=[Math.floor(minutes/60),minutes%60].map(v=>String(v).padStart(2,'0')).join(':')
   const wazirpurShared = ["pitampura", "ashok_vihar_mdcsc"].every((vid) =>
     compare.links.some(
       (l) =>
@@ -141,12 +184,12 @@ export const DelhiMap: React.FC<Props> = ({
         style: createOvercastMapStyle(),
         center: NW_DELHI_CENTER,
         zoom: mobile ? 12.1 : 12.7,
-        minZoom: 11,
+        minZoom: 9,
         maxZoom: 16.5,
         maxPitch: 60,
-        maxBounds: NW_DELHI_BOUNDS,
-        pitch: reducedMotion || mapMode === "2D" ? 0 : 42,
-        bearing: reducedMotion || mapMode === "2D" ? 0 : -12,
+        
+        pitch: reducedMotion || mapMode === "2D" ? 0 : 52,
+        bearing: reducedMotion || mapMode === "2D" ? 0 : -14,
         cooperativeGestures: mobile,
         attributionControl: false,
       });
@@ -163,12 +206,12 @@ export const DelhiMap: React.FC<Props> = ({
       map.fitBounds(
         [
           [77.108, 28.668],
-          [77.188, 28.738],
+          [77.219, 28.753],
         ],
         {
           padding: mobile
-            ? { top: 46, bottom: 26, left: 72, right: 56 }
-            : { top: 54, bottom: 96, left: 86, right: 86 },
+            ? { top: 46, bottom: 26, left: 30, right: 30 }
+            : { top: 54, bottom: 160, left: 86, right: 86 },
           duration: 0,
           maxZoom: mobile ? 11.7 : 12.6,
         }
@@ -176,7 +219,10 @@ export const DelhiMap: React.FC<Props> = ({
     };
 
     map.on("load", () => {
+      if (mapRef.current !== map || !(map as unknown as { style?: unknown }).style) return;
       fitPilotBounds();
+      addScene(map)
+      setReady(true)
       if (!map.getSource("overcast-links")) {
         map.addSource("overcast-links", {
           type: "geojson",
@@ -206,7 +252,7 @@ export const DelhiMap: React.FC<Props> = ({
         });
 
         map.addLayer({
-          id: "overcast-links-solid",
+          id: "overcast-links",
           type: "line",
           source: "overcast-links",
           filter: [
@@ -216,7 +262,7 @@ export const DelhiMap: React.FC<Props> = ({
           ],
           paint: {
             "line-color": ["case", ["get", "active"], "#34D399", "#647A8A"],
-            "line-width": 2.4,
+            "line-dasharray":[2,1.6],"line-width": 2.4,
             "line-opacity": 0.92,
           },
         });
@@ -269,6 +315,7 @@ export const DelhiMap: React.FC<Props> = ({
     });
 
     map.on("error", () => {
+ if(mapRef.current!==map)return;
       const now = Date.now();
       tileErrorsRef.current = tileErrorsRef.current.filter((t) => now - t < 10_000);
       tileErrorsRef.current.push(now);
@@ -280,7 +327,7 @@ export const DelhiMap: React.FC<Props> = ({
 
     let lastWidth = hostRef.current.clientWidth;
     const ro = new ResizeObserver(() => {
-      map.resize();
+      if(mapRef.current!==map)return;map.resize();
       const nextWidth = hostRef.current?.clientWidth ?? lastWidth;
       if (Math.abs(nextWidth - lastWidth) > 40) {
         lastWidth = nextWidth;
@@ -291,7 +338,7 @@ export const DelhiMap: React.FC<Props> = ({
     mapRef.current = map;
 
     return () => {
-      ro.disconnect();
+      setReady(false);tileErrorsRef.current=[];ro.disconnect();
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
       mapRef.current = null;
@@ -307,7 +354,8 @@ export const DelhiMap: React.FC<Props> = ({
     const applyMode = () => {
       if (mapRef.current !== map || !(map as unknown as { style?: unknown }).style) return;
       const is3D = mapMode === "3D" && !reducedMotion;
-      if (map.getLayer("bldg-3d")) {
+      for(const id of ["overcast-pm25-towers","overcast-landmarks"])map.setLayoutProperty(id,"visibility",mapMode==="3D"?"visible":"none");
+ if (map.getLayer("bldg-3d")) {
         map.setLayoutProperty("bldg-3d", "visibility", mapMode === "3D" ? "visible" : "none");
       }
       if (map.getLayer("bldg-flat")) {
@@ -317,15 +365,14 @@ export const DelhiMap: React.FC<Props> = ({
         );
       }
       map.easeTo({
-        pitch: is3D ? 42 : 0,
-        bearing: is3D ? -12 : 0,
+        pitch: is3D ? 52 : 0,
+        bearing: is3D ? -14 : 0,
         duration: reducedMotion ? 0 : 600,
       });
     };
 
-    if (map.isStyleLoaded()) applyMode();
-    else map.once("load", applyMode);
-  }, [mapMode, reducedMotion]);
+    if(ready)applyMode();
+  }, [ready,mapMode, reducedMotion]);
 
   // Sync GeoJSON sources & collision-free DOM markers
   useEffect(() => {
@@ -340,8 +387,8 @@ export const DelhiMap: React.FC<Props> = ({
       if (midSrc) midSrc.setData(buildLinkMidpointsGeoJson(snapshot, compare));
     };
 
-    if (map.isStyleLoaded()) syncSources();
-    else map.once("load", syncSources);
+    if(ready)syncSources();
+ labels.current.clear()
 
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
@@ -381,7 +428,7 @@ export const DelhiMap: React.FC<Props> = ({
         ? `${name} · ${Math.round(obs.valueUgm3)} obs`
         : `${name} · STALE`;
 
-      btn.append(dot, text);
+      labels.current.set(st.stationId,text);btn.append(dot, text);
       btn.addEventListener("click", () => {
         setSelectedStationId(st.stationId);
         if (isWazirpur) triggerPulse();
@@ -439,8 +486,87 @@ export const DelhiMap: React.FC<Props> = ({
         .addTo(map);
       markersRef.current.push(marker);
     }
-  }, [snapshot, compare, activeHour, selectedStationId, mapMode, reducedMotion, onSelectGround, triggerPulse]);
+  }, [ready,snapshot, compare, activeHour, selectedStationId, mapMode, reducedMotion, onSelectGround, triggerPulse]);
 
+ useEffect(()=>{
+ const map=mapRef.current
+ if(!map||!ready||mapMode==='Plot')return
+ if (mapRef.current !== map || !(map as unknown as { style?: unknown }).style) return;
+ const towers=buildStationTowerGeoJson(stations,selectedStationId)
+ map.getSource<maplibregl.GeoJSONSource>('towers')?.setData(towers)
+ map.getSource<maplibregl.GeoJSONSource>('rings')?.setData({type:'FeatureCollection',features:stations.map((s,i)=>({type:'Feature',properties:towers.features[i].properties,geometry:{type:'Point',coordinates:[s.longitude,s.latitude]}}))})
+ map.setLight(light(simHour))
+ for(const s of stations){
+ const label=labels.current.get(s.stationId)
+ if(!label||compare.links.some(l=>l.stationId===s.stationId&&l.simulatedOffline))continue
+ label.textContent=s.stationName.split(',')[0]+' · '+(s.valueUgm3?.toFixed(0)??'—')
+ label.parentElement?.setAttribute('aria-label',label.textContent+' µg/m³')
+ }
+ },[ready,stations,selectedStationId,simHour,mapMode,compare,activeHour,reducedMotion,onSelectGround])
+ useEffect(()=>{
+ const map=mapRef.current
+ if(!map||!ready||mapMode==='Plot')return
+ if (mapRef.current !== map || !(map as unknown as { style?: unknown }).style) return;
+ const activeRouteCoords=route?.geometry
+ map.getSource<maplibregl.GeoJSONSource>('route')?.setData(activeRouteCoords?{type:'LineString',coordinates:activeRouteCoords}:empty)
+ const tags:maplibregl.Marker[]=[]
+ function tag(point:[number,number],title:string,offset:number,kind=''){
+ const el=document.createElement('span')
+ el.className='geo-tag '+kind
+ el.textContent=title
+ const marker=new maplibregl.Marker({element:el,offset:[0,offset]}).setLngLat(point).addTo(map!)
+ tags.push(marker)
+ return marker
+ }
+ for(const l of LANDMARK_LABELS) {
+  if (origin.id === 'du_north' && l.id === 'du_north_campus') continue
+  tag([l.lon,l.lat],l.kind==='tower'?l.name+' · 235m':l.name,-34)
+ }
+ tag([origin.lon,origin.lat],'Origin · '+origin.shortLabel,18,'origin')
+ const sample=activeRouteCoords&&along(activeRouteCoords)
+ const van=sample&&tag(sample(.38),route.durationMin.toFixed(1)+'m · '+route.distanceKm.toFixed(1)+'km',-18,'van')
+ let frame=0,last=-100
+ const dashSeq: number[][] = [
+  [0, 3.6, 3.2],
+  [0.8, 3.6, 2.4],
+  [1.6, 3.6, 1.6],
+  [2.4, 3.6, 0.8],
+  [3.2, 3.6, 0],
+ ]
+ let dashIdx = 0
+ const animate=(now:number)=>{
+ if (mapRef.current !== map || !(map as unknown as { style?: unknown }).style) return;
+ if(sample&&van)van.setLngLat(sample(((now+9500)%26000)/26000))
+ if(now-last>55){
+ map.getSource<maplibregl.GeoJSONSource>('traffic')?.setData(traffic(now))
+ if (map.getLayer('overcast-pm25-rings')) {
+  map.setPaintProperty('overcast-pm25-rings','circle-radius',23+6*Math.sin(now/440))
+ }
+ if (map.getLayer('overcast-route-dash')) {
+  dashIdx = (dashIdx + 1) % dashSeq.length
+  map.setPaintProperty('overcast-route-dash', 'line-dasharray', dashSeq[dashIdx])
+ }
+ last=now
+ }
+ frame=requestAnimationFrame(animate)
+ }
+ if(!reducedMotion)frame=requestAnimationFrame(animate)
+ return ()=>{cancelAnimationFrame(frame);tags.forEach(t=>t.remove())}
+ },[ready,route,origin,mapMode,reducedMotion])
+ useEffect(()=>{
+ if(reducedMotion||mapMode==='Plot'){orbit(false);return}
+ const map=mapRef.current
+ if(!map||!ready||!tour)return
+ const start=performance.now(),bearing=map.getBearing()
+ let frame=0
+ const tick=(now:number)=>{
+ if(mapRef.current!==map)return
+ map.jumpTo({bearing:bearing+(now-start)*.006})
+ frame=requestAnimationFrame(tick)
+ }
+ frame=requestAnimationFrame(tick)
+ return ()=>cancelAnimationFrame(frame)
+ },[tour,ready,mapMode,reducedMotion])
   // Camera fly + dual-link pulse when Trace Wazirpur Tie toggles on
   useEffect(() => {
     const map = mapRef.current;
@@ -478,9 +604,8 @@ export const DelhiMap: React.FC<Props> = ({
     raf = requestAnimationFrame(step);
     return () => {
       cancelAnimationFrame(raf);
-      if (
-        mapRef.current === map &&
-        (map as unknown as { style?: unknown }).style &&
+      if (mapRef.current !== map || !(map as unknown as { style?: unknown }).style) return;
+ if (
         map.getLayer("overcast-links-pulse")
       ) {
         map.setPaintProperty("overcast-links-pulse", "line-opacity", 0);
@@ -494,7 +619,7 @@ export const DelhiMap: React.FC<Props> = ({
     map.easeTo({
       center: NW_DELHI_CENTER,
       zoom: window.innerWidth <= 720 ? 12.1 : 12.7,
-      pitch: mapMode === "3D" && !reducedMotion ? 42 : 0,
+      pitch: mapMode === "3D" && !reducedMotion ? 52 : 0,
       bearing: 0,
       duration: reducedMotion ? 0 : 650,
     });
@@ -506,7 +631,7 @@ export const DelhiMap: React.FC<Props> = ({
         <CoordinatePlotFallback
           pulse={pulseCount}
           hour={activeHour}
-          snapshot={snapshot}
+          snapshot={{...snapshot,observations:snapshot.observations.map(o=>({...o,valueUgm3:stations.find(s=>s.stationId===o.stationId)?.valueUgm3??null}))}}
           compare={compare}
           selectedStationId={selectedStationId}
           onSelectStation={(id) => {
@@ -523,7 +648,7 @@ export const DelhiMap: React.FC<Props> = ({
       <div className="map-hud-tl">
         <span className="map-status-pill">
           <Radio size={13} className="text-mint" />
-          <span>{compare.uniqueStationHours.length} unique station-hours</span>
+          <span>{live?(liveData?weatherText(liveData):'CAMS model'):(reveal?'CPCB replay':compare.uniqueStationHours.length+' unique station-hours · Issue readings')}</span>
         </span>
         {fallbackReason && <span className="map-status-pill map-status-pill--warn">{fallbackReason}</span>}
       </div>
@@ -555,7 +680,7 @@ export const DelhiMap: React.FC<Props> = ({
             className="icon-pill-btn"
             title="Reset north-up view"
             aria-label="Reset north-up view"
-            onClick={resetCamera}
+            onClick={()=>{orbit(false);resetCamera()}}
           >
             <Compass size={14} />
             <span>Reset</span>
@@ -565,6 +690,12 @@ export const DelhiMap: React.FC<Props> = ({
 
       {/* Bottom Morning Timeline Dock + Attribution */}
       <div className="map-hud-bottom">
+{mapMode!=='Plot'&&<span className="map-status-pill"><b style={{color:'#00E5FF'}}>Road route</b> · <b className="text-mint">Proxy beam</b> · Traffic (illustrative)</span>}
+ <div className="scrub controls">
+ <button type="button" onClick={togglePlay}>{playing?<Pause size={12}/>:<Play size={12}/>}{playing?'Pause':'Play Morning'}</button>
+ <input aria-label="Morning time IST" type="range" min={360} max={840} value={minutes} onChange={e=>{play(false);setHour(+e.target.value/60)}}/>
+ <b>{clock} IST</b>
+ <button type="button" disabled={reducedMotion||mapMode==='Plot'} aria-pressed={tour} onClick={()=>orbit(!tour)}>Tour</button></div>
         <div className="timeline-dock" role="group" aria-label="Morning decision sequence">
           <div className="timeline-step">
             <span className="mono-time">{snapshot.modelInputCutoff.slice(11, 16)}</span>
@@ -583,7 +714,7 @@ export const DelhiMap: React.FC<Props> = ({
                 type="button"
                 className={`slot-chip ${activeHour === hr ? "slot-chip--active" : ""}`}
                 aria-pressed={activeHour === hr}
-                onClick={() => onSelectHour(hr)}
+                onClick={() => {play(false);setHour(hr);onSelectHour(hr)}}
               >
                 {hr}:00
               </button>
