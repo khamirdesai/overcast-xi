@@ -5,11 +5,13 @@
   "workspaces": [
     "shared",
     "backend",
-    "infra"
+    "infra",
+    "web"
   ],
   "scripts": {
     "test:backend": "npm --workspace=backend test",
     "build:backend": "npm --workspace=backend run build",
+    "build:web": "npm --workspace=web run build",
     "synth:infra": "npm --workspace=infra run synth"
   }
 }
