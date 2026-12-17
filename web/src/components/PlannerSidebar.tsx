@@ -31,6 +31,7 @@ export function shortGroundName(venueId: string): string {
 }
 
 interface Props {
+  dispatch:()=>void; coach:()=>void;
  planner:Planner; activeHour:number;
   snapshot: Snapshot;
   compare: CompareResponse;
@@ -56,7 +57,7 @@ interface Props {
 }
 
 export const PlannerSidebar: React.FC<Props> = ({
-  planner,activeHour,snapshot,
+  dispatch,coach,planner,activeHour,snapshot,
   compare,
   cacheStatus,
   handlerMs,
@@ -110,7 +111,7 @@ export const PlannerSidebar: React.FC<Props> = ({
 
   return (
     <aside className="planner-sidebar" aria-label="Practice decision planner">
-      <ModeStrip planner={planner} hour={activeHour} pick={onSelectPlan}/>
+      <ModeStrip dispatch={dispatch} coach={coach} planner={planner} hour={activeHour} pick={onSelectPlan}/>
 {planner.dataMode==="replay"&&<>
       <section
         className={`sidebar-section verdict-block ${
@@ -151,6 +152,8 @@ export const PlannerSidebar: React.FC<Props> = ({
             <span>Evidence</span>
             {whyOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
           </button>
+          <button className="btn btn--ghost" onClick={dispatch}>Dispatch</button>
+          <button className="btn btn--ghost" onClick={coach}>Ask Coach</button>
         </div>
 
         {showNoteFallback && (

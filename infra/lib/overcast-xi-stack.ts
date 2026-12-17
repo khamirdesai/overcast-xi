@@ -5,6 +5,7 @@ import * as integrations from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as cloudwatch from "aws-cdk-lib/aws-cloudwatch";
+import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as events from "aws-cdk-lib/aws-events";
 import * as targets from "aws-cdk-lib/aws-events-targets";
@@ -315,13 +316,132 @@ export class OvercastXiStack extends cdk.Stack {
       targets: [new targets.LambdaFunction(ingestFn)],
     });
 
+    // 8c. Captain Auth, Team Profile & Saved Dispatches (Cognito UserPool + DynamoDB CaptainStateTable)
+    const captainUserPool = new cognito.UserPool(this, "CaptainUserPool", {
+      selfSignUpEnabled: true,
+      signInAliases: { email: true },
+      autoVerify: { email: true },
+      passwordPolicy: { minLength: 8, requireLowercase: true, requireDigits: true },
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+    const captainUserPoolClient = captainUserPool.addClient("CaptainWebClient", {
+      authFlows: { userPassword: true, userSrp: true },
+    });
+
+    const captainStateTable = new dynamodb.Table(this, "CaptainStateTable", {
+      partitionKey: { name: "pk", type: dynamodb.AttributeType.STRING },
+      sortKey: { name: "sk", type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      encryption: dynamodb.TableEncryption.AWS_MANAGED,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const captainLogGroup = new logs.LogGroup(this, "CaptainLogGroup", {
+      retention: logs.RetentionDays.ONE_WEEK,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+    const captainRole = new iam.Role(this, "CaptainLambdaRole", {
+      assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
+      description: "Captain auth/profile/decision persistence; zero access to S3 air-quality buckets.",
+    });
+    captainRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["logs:CreateLogStream", "logs:PutLogEvents"],
+        resources: [captainLogGroup.logGroupArn, `${captainLogGroup.logGroupArn}:*`],
+      })
+    );
+    captainRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:Query", "dynamodb:DeleteItem"],
+        resources: [captainStateTable.tableArn],
+      })
+    );
+    captainRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.DENY,
+        actions: ["s3:*"],
+        resources: [dataBucket.bucketArn, `${dataBucket.bucketArn}/*`],
+      })
+    );
+
+    const captainFn = new lambda.Function(this, "CaptainLambda", {
+      runtime: lambda.Runtime.NODEJS_22_X,
+      handler: "captainHandler.handler",
+      code: lambda.Code.fromAsset(backendBundlePath),
+      role: captainRole,
+      memorySize: 256,
+      timeout: cdk.Duration.seconds(10),
+      reservedConcurrentExecutions: 10,
+      logGroup: captainLogGroup,
+      environment: {
+        CAPTAIN_TABLE_NAME: captainStateTable.tableName,
+        CAPTAIN_USER_POOL_ID: captainUserPool.userPoolId,
+        ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
+      },
+    });
+
+    // 8d. Grounded AI Captain Coach (Amazon Bedrock Converse API; zero S3 outcomes access)
+    const coachLogGroup = new logs.LogGroup(this, "CoachLogGroup", {
+      retention: logs.RetentionDays.ONE_WEEK,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+    const coachRole = new iam.Role(this, "CoachLambdaRole", {
+      assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
+      description: "Grounded captain coach via Bedrock Converse API; zero S3 bucket access.",
+    });
+    coachRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["logs:CreateLogStream", "logs:PutLogEvents"],
+        resources: [coachLogGroup.logGroupArn, `${coachLogGroup.logGroupArn}:*`],
+      })
+    );
+    coachRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["bedrock:InvokeModel"],
+        resources: [
+          "arn:aws:bedrock:*::foundation-model/*",
+          "arn:aws:bedrock:*:*:inference-profile/*",
+        ],
+      })
+    );
+    coachRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.DENY,
+        actions: ["s3:*"],
+        resources: [dataBucket.bucketArn, `${dataBucket.bucketArn}/*`],
+      })
+    );
+
+    const coachFn = new lambda.Function(this, "CoachLambda", {
+      runtime: lambda.Runtime.NODEJS_22_X,
+      handler: "coachHandler.handler",
+      code: lambda.Code.fromAsset(backendBundlePath),
+      role: coachRole,
+      memorySize: 256,
+      timeout: cdk.Duration.seconds(15),
+      reservedConcurrentExecutions: 10,
+      logGroup: coachLogGroup,
+      environment: {
+        ENABLE_BEDROCK_COACH: "true",
+        BEDROCK_REGION: "ap-south-1",
+        BEDROCK_MODEL_ID: "apac.amazon.nova-lite-v1:0",
+        ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
+      },
+    });
+
     // 9. HTTP API Gateway with explicit CORS & bounded throttling
     const httpApi = new apigwv2.HttpApi(this, "OvercastXiHttpApi", {
       corsPreflight: {
-        allowHeaders: ["content-type"],
+        allowHeaders: ["content-type", "authorization", "x-captain-token"],
         allowMethods: [
           apigwv2.CorsHttpMethod.GET,
           apigwv2.CorsHttpMethod.POST,
+          apigwv2.CorsHttpMethod.PUT,
+          apigwv2.CorsHttpMethod.DELETE,
           apigwv2.CorsHttpMethod.OPTIONS,
         ],
         allowOrigins: [allowedOriginParam.valueAsString],
@@ -339,6 +459,14 @@ export class OvercastXiStack extends cdk.Stack {
     const liveIntegration = new integrations.HttpLambdaIntegration(
       "LiveIntegration",
       liveFn
+    );
+    const captainIntegration = new integrations.HttpLambdaIntegration(
+      "CaptainIntegration",
+      captainFn
+    );
+    const coachIntegration = new integrations.HttpLambdaIntegration(
+      "CoachIntegration",
+      coachFn
     );
 
     for (const path of [
@@ -365,6 +493,31 @@ export class OvercastXiStack extends cdk.Stack {
       path: "/api/compare",
       methods: [apigwv2.HttpMethod.POST],
       integration: compareIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/coach",
+      methods: [apigwv2.HttpMethod.POST],
+      integration: coachIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/captain/auth",
+      methods: [apigwv2.HttpMethod.POST],
+      integration: captainIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/captain/profile",
+      methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.PUT],
+      integration: captainIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/captain/decisions",
+      methods: [apigwv2.HttpMethod.GET, apigwv2.HttpMethod.POST],
+      integration: captainIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/captain/decisions/{decisionId}",
+      methods: [apigwv2.HttpMethod.DELETE],
+      integration: captainIntegration,
     });
     httpApi.addRoutes({
       path: "/api/reveal/{snapshotId}",
@@ -416,6 +569,15 @@ export class OvercastXiStack extends cdk.Stack {
     });
     new cdk.CfnOutput(this, "CityPointerTableName", {
       value: cityPointerTable.tableName,
+    });
+    new cdk.CfnOutput(this, "CaptainStateTableName", {
+      value: captainStateTable.tableName,
+    });
+    new cdk.CfnOutput(this, "CaptainUserPoolId", {
+      value: captainUserPool.userPoolId,
+    });
+    new cdk.CfnOutput(this, "CaptainUserPoolClientId", {
+      value: captainUserPoolClient.userPoolClientId,
     });
     new cdk.CfnOutput(this, "CompareRoleArn", {
       value: compareRole.roleArn,

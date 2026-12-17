@@ -1530,3 +1530,68 @@ a:focus-visible,
 .geo-tag:not(.van):not(.origin){display:none}
 .workspace-page{padding:12px;max-width:100%}
 }
+
+/* Captain workspace */
+.team-chip span {max-width:148px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#83efcd}
+.drawer {position:fixed;inset:0 0 0 auto;width:420px;height:100dvh;max-width:100%;max-height:none;margin:0;padding:0;color:#eaf4fa;background:#09141f;border:0;border-left:1px solid #294355;overflow-wrap:anywhere}
+.drawer::backdrop {background:#020810aa;backdrop-filter:blur(3px)}
+body:has(.drawer[open]) {overflow:hidden}
+@media(prefers-reduced-motion:no-preference){
+.app-root:not(.reduced-motion) .drawer[open]{animation:slide-in .23s ease-out}
+@keyframes slide-in{from{transform:translateX(100%)}}
+}
+.drawer section,.drawer form,.drawer label,.hero {display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.drawer section {padding:22px;min-height:100%;align-content:start;font-size:14px;line-height:1.55}
+.drawer header,.morning div,.controls .verdict-pick {display:flex;align-items:center;justify-content:space-between}
+.drawer h2,.drawer h3 {margin:0}
+.drawer label {gap:4px;color:#b5cede}
+.drawer fieldset {border:1px solid #294355;border-radius:10px}
+.drawer fieldset label {display:flex;gap:8px;padding:3px}
+.drawer input {accent-color:#34d399}
+.drawer button,.drawer input:not([type=checkbox]),.drawer select,.judge button {border:1px solid #304b61;background:#102334;color:#deebf5;border-radius:8px;font:inherit;font-size:13px;padding:9px;min-width:0}
+.drawer button,.judge button {cursor:pointer;font-weight:600}
+.drawer button:hover,.judge button:hover,.drawer button[aria-pressed=true] {border-color:#34d399;color:#74edc7}
+.drawer button:disabled,.judge button:disabled {opacity:.5;cursor:default}
+.drawer article,.hero {background:linear-gradient(120deg,#102f32,#0e1d2b);padding:14px;border-radius:12px;border:1px solid #26554f}
+.drawer article {white-space:pre-wrap}
+.drawer small,.drawer p {color:#afc7d6}
+.drawer [role=alert] {color:#ffb884}
+.drawer .mint,.controls .mint,.drawer .mint:hover {background:#56e1b5;color:#05201d;border-color:#56e1b5}
+.hero {gap:8px;padding:11px}
+.hero small {line-height:1.4}
+.controls .verdict-pick {background:none;border:none;padding:0;flex-wrap:wrap;gap:5px;color:white;font-size:17px;letter-spacing:-.4px}
+.engine {justify-self:start;background:#114339;border-radius:20px;padding:4px 8px;color:#81f3d0;font-size:11px;letter-spacing:0}
+.verdict-actions {display:grid;grid-template-columns:1.4fr 1fr}
+.judge {position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:7px;height:44px;padding:5px 8px 5px 16px;background:#102634;border:1px solid #388876;border-radius:12px;box-shadow:0 6px 24px #0008;z-index:40;font-size:13px;white-space:nowrap}
+.judge button {padding:6px 10px}
+.judge~.planner-workspace .map-hud-bottom {bottom:66px}
+.morning {background:#081520f5;width:100%;padding:5px 12px;border:1px solid #284155;border-radius:9px;font-size:10px;color:#afc7d6}
+.morning span:first-child{color:#f59e0b}
+.morning span:last-child{color:#34d399}
+.morning svg {display:block;height:38px;width:100%}
+@media(min-width:1081px){
+.workspace-page {height:calc(100dvh - 52px);overflow:auto;display:block}
+.workspace-page>* {margin-bottom:18px}
+}
+@media(max-width:1550px){
+.topbar-right .hide-sm,.topbar-right .replay-badge {display:none}
+.topbar-right .date-select {width:146px}
+.nav-tab {padding-inline:9px}
+}
+@media(max-width:1290px){.topbar-right .date-pills {display:none}}
+@media(max-width:820px){
+.map-hud-bottom {width:100%}
+.judge {width:100%;bottom:0;height:auto;flex-wrap:wrap;justify-content:center}
+.judge strong {width:100%;text-align:center}
+.app-root:has(.judge){padding-bottom:90px}
+}
+@media(max-width:520px){
+.drawer {width:100%}
+.drawer section {padding:14px}
+.topbar-right .date-select-wrap {order:5;flex:1 0 100%}
+.topbar-right .date-select {width:100%}
+.team-chip span {max-width:126px}
+.geo-tag.origin,.geo-tag.van {font-size:0;padding:2px;gap:0}
+.geo-tag.origin {width:10px;height:10px;background:#00e5ff}
+.pin-label {padding:2px}
+}

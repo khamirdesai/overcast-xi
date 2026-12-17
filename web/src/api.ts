@@ -153,3 +153,15 @@ export function fetchDrivingRoute(fromLon:number, fromLat:number, toVenue:string
   const query = new URLSearchParams({fromLon:String(fromLon),fromLat:String(fromLat),toVenue,originLabel});
   return fetchJson(`${API_BASE}/route?${query}`);
 }
+
+import type {CaptainAuthRequest,CaptainAuthResponse,CaptainProfile,CaptainProfileUpdate,SavedDecisionRecord,SaveDecisionInput,CoachQuestionRequest,CoachAnswerResponse} from '@overcast-xi/shared'
+function request<T>(path:string,method:string,token?:string,data?:unknown){
+ return fetchJson<T>(API_BASE+path,{method,headers:{...(token&&{Authorization:'Bearer '+token}),...(!!data&&{'Content-Type':'application/json'})},body:JSON.stringify(data)})
+}
+export const captainAuth=(req:CaptainAuthRequest)=>request<CaptainAuthResponse>('/captain/auth','POST',undefined,req)
+export const fetchCaptainProfile=(token:string)=>request<CaptainProfile>('/captain/profile','GET',token)
+export const updateCaptainProfile=(token:string,patch:CaptainProfileUpdate)=>request<CaptainProfile>('/captain/profile','PUT',token,patch)
+export const fetchSavedDecisions=(token:string)=>request<{decisions:SavedDecisionRecord[]}>('/captain/decisions','GET',token)
+export const saveDecision=(token:string,input:SaveDecisionInput)=>request<SavedDecisionRecord>('/captain/decisions','POST',token,input)
+export const deleteDecision=(token:string,id:string)=>request<{deleted:string}>('/captain/decisions/'+encodeURIComponent(id),'DELETE',token)
+export const askCaptainCoach=(req:CoachQuestionRequest)=>request<CoachAnswerResponse>('/coach','POST',undefined,req)

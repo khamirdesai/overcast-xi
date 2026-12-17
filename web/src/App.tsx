@@ -1,3 +1,9 @@
+import {useCaptain} from './useCaptain'
+import {CaptainDrawer} from './components/CaptainDrawer'
+import {CoachDrawer} from './components/CoachDrawer'
+import {JudgeTourBar} from './components/JudgeTourBar'
+import {CAMPUS_ORIGINS} from './data/delhiRoutes'
+import {recommendation} from './recommendation'
 import {usePlanner} from './usePlanner'
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, BarChart3, Calendar, Compass, Server, Sparkles } from "lucide-react";
@@ -233,6 +239,34 @@ export const App: React.FC = () => {
     }
   };
 
+  const account=useCaptain()
+  const [drawer,open]=useState<'profile'|'dispatch'|'coach'|null>(null)
+  const [step,setStep]=useState(-1)
+  const draft=recommendation(planner,loading||errorMsg?null:compare,snapshotId)
+  useEffect(()=>{
+    const c=account.captain
+    if(!c||step>=0)return
+    const origin=CAMPUS_ORIGINS.find(o=>o.id===c.defaultOriginId)
+    if(origin)planner.choose(origin)
+    planner.select(c.homeGround)
+    setIncumbentGround(c.homeGround)
+    setIncumbentHour(c.defaultSlotHour)
+    setActiveHour(c.defaultSlotHour)
+    setAllowedSlotsByVenue(Object.fromEntries(allowedGrounds.map(v=>[v,!c.bookedGrounds.length||c.bookedGrounds.includes(v)?[...ALL_SLOTS]:[]])))
+  },[account.captain])
+  function tour(n:number){
+    setStep(n)
+    if(n<0)return
+    setActiveTab(n===4?'holdout':'planner')
+    if(n===4)return
+    handleReset()
+    planner.setMode(n===0?'live':'replay')
+    setMapMode('3D')
+    setMobileMapOpen(true)
+    setSnapshotId(n===3?'delhi-2024-12-26-0900ist':DEFAULT_SNAPSHOT_ID)
+    setTraceTie(n===1)
+    setSimulateOutage(n===2)
+  }
   const curatedDates = [
     { suffix: "12-05", label: "5 Dec" },
     { suffix: "12-26", label: "26 Dec" },
@@ -279,6 +313,8 @@ export const App: React.FC = () => {
         </nav>
 
         <div className="topbar-right">
+          <button className="icon-btn" onClick={()=>tour(0)}>Judge Tour</button>
+          <button className="icon-btn team-chip" onClick={()=>open('profile')}><span>{account.captain?.teamName||'Captain'}</span></button>
           {!live&&<><div className="date-pills" role="group" aria-label="Curated morning snapshots">
             {curatedDates.map((cd) => {
               const item = indexItems.find((x) => x.dateIst.endsWith(cd.suffix));
@@ -332,12 +368,22 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* Main Content Area */}
+      {step>=0&&<JudgeTourBar step={step} go={tour} system={()=>setActiveTab('system')}/>}
+      {(drawer==='profile'||drawer==='dispatch')&&<CaptainDrawer account={account} draft={draft} dispatch={drawer==='dispatch'} close={()=>open(null)}/>}
+      {drawer==='coach'&&draft&&compare&&<CoachDrawer close={()=>open(null)} context={{
+        mode:draft.mode,snapshotId:draft.snapshotId,venueId:draft.venueId,slotHour:draft.slotHour,
+        contextSummary:{
+          headline:draft.headline,reasonSummary:(live?draft.whatsappMessage:compare.reasonSummary).slice(0,600),
+          livePm25:live?draft.pm25Ugm3:null,
+          routeSummary:draft.routeDistanceKm==null?undefined: draft.originLabel+' · '+draft.routeDistanceKm+' km · '+draft.routeDurationMin+' min',
+          stationReadings:live?planner.liveData?.stations.slice(0,8).map(s=>({name:s.stationName.slice(0,80),pm25:s.currentPm25})):snapshot?.stations.filter(s=>s.isCore).slice(0,8).map(s=>({name:s.stationName.slice(0,80),pm25:simulateOutage&&s.stationId==='site_1434'?null:snapshot.observations.find(o=>o.stationId===s.stationId)?.valueUgm3??null}))
+        }
+      }}/>}
       {activeTab === "planner" && (
         <div className="planner-workspace">
           {snapshot && compare && !loading ? (
             <>
-              <PlannerSidebar planner={planner} activeHour={activeHour}
+              <PlannerSidebar dispatch={()=>open('dispatch')} coach={()=>open('coach')} planner={planner} activeHour={activeHour}
                 snapshot={snapshot}
                 compare={compare}
                 cacheStatus={cacheStatus}

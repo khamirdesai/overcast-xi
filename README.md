@@ -39,7 +39,9 @@ Browser (React + TypeScript + MapLibre GL JS 3D + WGS84 SVG Plot Fallback)
   ├── Static Shell ── CloudFront + OAC ── Private S3 Web Bucket
   ├── /api/compare, /api/snapshots, /api/evaluation, /api/spatial, /api/system ── CompareLambda
   ├── /api/reveal/{id} ── RevealLambda (bounded actuals + 06:00–14:00 replay timeline)
-  └── /api/live, /api/route ── LiveProxyLambda (cached Open-Meteo CAMS + OSRM Delhi driving routes)
+  ├── /api/live, /api/route ── LiveProxyLambda (cached Open-Meteo CAMS + OSRM Delhi driving routes)
+  ├── /api/captain/* ── CaptainLambda (Amazon Cognito + DynamoDB CaptainStateTable: profiles & .ics dispatches)
+  └── /api/coach ── CoachLambda (Amazon Bedrock Converse API / grounded deterministic policy explainer)
 ```
 
 - **Autonomous Live + Morning Replay Modes**: On load, the frontend autonomously fetches `GET /api/live` (Open-Meteo CAMS/ECMWF atmospheric model + live NW Delhi wind/temperature, clearly labelled `LIVE MODELLED`, distinct from calibrated CPCB sensors) alongside `GET /api/route` (street-following OSRM driving routes with animated team routing and optional browser geolocation). Switching to `REPLAY · 2024 CPCB` runs causal 09:00 IST decision comparisons and lets the captain scrub/play the morning `06:00 → 14:00 IST` CPCB evolution across 3D extruded PM2.5 station towers, Pitampura TV Tower (`235m`), cricket stadium bowls, and diurnal sun lighting.

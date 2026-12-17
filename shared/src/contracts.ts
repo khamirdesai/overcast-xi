@@ -442,3 +442,115 @@ export const SystemTelemetrySchema = z.object({
   recentTraces: z.array(RequestTraceEntrySchema),
 });
 export type SystemTelemetry = z.infer<typeof SystemTelemetrySchema>;
+
+export const CaptainProfileSchema = z.object({
+  captainId: z.string().min(1).max(64),
+  name: z.string().min(1).max(80),
+  email: z.string().email().max(120),
+  teamName: z.string().min(1).max(80),
+  homeGround: z.string().min(1).max(64),
+  defaultSlotHour: z.number().int().refine((h) => [11, 12, 13].includes(h), {
+    message: "defaultSlotHour must be 11, 12, or 13",
+  }),
+  defaultOriginId: z.string().min(1).max(64),
+  squadSize: z.number().int().min(1).max(40),
+  bookedGrounds: z.array(z.string().min(1).max(64)).max(10),
+  createdAtUtc: z.string(),
+  updatedAtUtc: z.string(),
+});
+export type CaptainProfile = z.infer<typeof CaptainProfileSchema>;
+
+export const CaptainAuthRequestSchema = z.object({
+  action: z.enum(["demo", "login", "register"]),
+  email: z.string().email().max(120).optional(),
+  password: z.string().min(6).max(120).optional(),
+  name: z.string().min(1).max(80).optional(),
+  teamName: z.string().min(1).max(80).optional(),
+});
+export type CaptainAuthRequest = z.infer<typeof CaptainAuthRequestSchema>;
+
+export const CaptainAuthResponseSchema = z.object({
+  token: z.string().min(1),
+  captain: CaptainProfileSchema,
+  authMode: z.enum(["LOCAL_HMAC_SESSION", "AWS_COGNITO_JWT"]),
+});
+export type CaptainAuthResponse = z.infer<typeof CaptainAuthResponseSchema>;
+
+export const CaptainProfileUpdateSchema = z.object({
+  name: z.string().min(1).max(80).optional(),
+  teamName: z.string().min(1).max(80).optional(),
+  homeGround: z.string().min(1).max(64).optional(),
+  defaultSlotHour: z
+    .number()
+    .int()
+    .refine((h) => [11, 12, 13].includes(h))
+    .optional(),
+  defaultOriginId: z.string().min(1).max(64).optional(),
+  squadSize: z.number().int().min(1).max(40).optional(),
+  bookedGrounds: z.array(z.string().min(1).max(64)).max(10).optional(),
+});
+export type CaptainProfileUpdate = z.infer<typeof CaptainProfileUpdateSchema>;
+
+export const SavedDecisionRecordSchema = z.object({
+  decisionId: z.string().min(1).max(80),
+  captainId: z.string().min(1).max(64),
+  createdAtIst: z.string(),
+  mode: z.enum(["LIVE_MODELLED", "REPLAY"]),
+  snapshotId: z.string().nullable(),
+  requestId: z.string(),
+  venueId: z.string(),
+  venueName: z.string(),
+  slotHour: z.number().int().min(0).max(23),
+  headline: z.string().max(240),
+  pm25Ugm3: z.number().nullable(),
+  originLabel: z.string().max(100),
+  routeDistanceKm: z.number().nullable(),
+  routeDurationMin: z.number().nullable(),
+  whatsappMessage: z.string().max(1200),
+  status: z.enum(["DISPATCHED", "SAVED"]),
+});
+export type SavedDecisionRecord = z.infer<typeof SavedDecisionRecordSchema>;
+
+export const SaveDecisionInputSchema = SavedDecisionRecordSchema.omit({
+  decisionId: true,
+  captainId: true,
+  createdAtIst: true,
+});
+export type SaveDecisionInput = z.infer<typeof SaveDecisionInputSchema>;
+
+export const CoachQuestionRequestSchema = z.object({
+  question: z.string().min(2).max(400),
+  mode: z.enum(["LIVE_MODELLED", "REPLAY"]),
+  snapshotId: z.string().nullable().optional(),
+  venueId: z.string().min(1).max(64),
+  slotHour: z.number().int().min(0).max(23),
+  contextSummary: z.object({
+    headline: z.string().max(240),
+    reasonSummary: z.string().max(600),
+    bestTimeSummary: z.string().max(200).optional(),
+    bestGroundSummary: z.string().max(200).optional(),
+    livePm25: z.number().nullable().optional(),
+    routeSummary: z.string().max(200).optional(),
+    stationReadings: z
+      .array(
+        z.object({
+          name: z.string().max(80),
+          pm25: z.number().nullable(),
+        })
+      )
+      .max(8)
+      .optional(),
+  }),
+});
+export type CoachQuestionRequest = z.infer<typeof CoachQuestionRequestSchema>;
+
+export const CoachAnswerResponseSchema = z.object({
+  requestId: z.string(),
+  answer: z.string(),
+  bulletPoints: z.array(z.string()),
+  whatsappDraft: z.string(),
+  engine: z.enum(["AWS_BEDROCK_CONVERSE", "DETERMINISTIC_GROUNDED_LOCAL"]),
+  modelId: z.string(),
+  groundedDisclaimer: z.string(),
+});
+export type CoachAnswerResponse = z.infer<typeof CoachAnswerResponseSchema>;

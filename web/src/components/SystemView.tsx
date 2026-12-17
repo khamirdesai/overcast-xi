@@ -17,7 +17,7 @@ interface Props {
   onRefresh: () => void;
 }
 
-type ArchNodeId = "cloudfront" | "apigw" | "compare" | "reveal" | "ingest" | "s3" | "ddb";
+type ArchNodeId = "cloudfront" | "apigw" | "compare" | "reveal" | "ingest" | "s3" | "ddb" | "captain" | "coach";
 
 const ARCH_DETAILS: Record<
   ArchNodeId,
@@ -82,13 +82,31 @@ const ARCH_DETAILS: Record<
     iam: "BlockPublicAccess: BLOCK_ALL; prefix policies verified by automated IAM tests.",
   },
   ddb: {
-    title: "DynamoDB CityPointerTable (CAS)",
-    role: "Monotonic Pointer Advancement",
+    title: "DynamoDB CityPointerTable + CaptainStateTable",
+    role: "Monotonic City Pointer (CAS) + Captain Dispatches",
     details: [
-      "PAY_PER_REQUEST table keyed by cityId storing active snapshotKey, issueEpoch, and sourceDigest.",
-      "Conditional write: attribute_not_exists(issueEpoch) OR issueEpoch < :newIssueEpoch prevents out-of-order workers from moving backwards.",
+      "CityPointerTable stores active snapshotKey & issueEpoch with conditional writes (attribute_not_exists(issueEpoch) OR issueEpoch < :newIssueEpoch).",
+      "CaptainStateTable (PAY_PER_REQUEST) persists team profiles and timestamped WhatsApp / .ics squad dispatches partitioned by captainId.",
     ],
-    iam: "Scoped exclusively to IngestLambdaRole.",
+    iam: "CityPointerTable scoped to IngestLambdaRole; CaptainStateTable scoped exclusively to CaptainLambdaRole.",
+  },
+  captain: {
+    title: "CaptainLambda + Amazon Cognito UserPool",
+    role: "Non-Blocking Captain Auth, Team Profile & Saved Dispatches",
+    details: [
+      "Supports instant 1-click Demo Captain plus full email/password Sign In & Team Registration.",
+      "Persists squad home ground, default practice hour, campus origin, booked grounds, and timestamped dispatches to DynamoDB.",
+    ],
+    iam: "ALLOW dynamodb:GetItem,PutItem,Query,DeleteItem on CaptainStateTable | EXPLICIT DENY on DataArtifactsBucket.",
+  },
+  coach: {
+    title: "CoachLambda (Amazon Bedrock Converse API)",
+    role: "Grounded Captain Explainer & Brief Composer",
+    details: [
+      "Invokes Amazon Bedrock Nova Lite with strict JSON output constrained exclusively to active monitor/route context.",
+      "Gracefully serves identical structured explanations locally via Deterministic Policy Explainer when offline.",
+    ],
+    iam: "ALLOW bedrock:InvokeModel on foundation-model/* & inference-profile/* | EXPLICIT DENY on S3.",
   },
 };
 
@@ -164,28 +182,33 @@ export const SystemView: React.FC<Props> = ({ telemetry, onRefresh }) => {
             </div>
           </div>
 
-          <svg viewBox="0 0 780 310" className="arch-svg" role="img" aria-label="Overcast XI AWS serverless architecture diagram">
+          <svg viewBox="0 0 810 350" className="arch-svg" role="img" aria-label="Overcast XI AWS serverless architecture diagram">
             {/* Connectors */}
             <g stroke="#294A60" strokeWidth={2} fill="none">
-              <path d="M165 75 L235 75" />
-              <path d="M375 65 L455 55" />
-              <path d="M375 90 L455 150" />
-              <path d="M605 55 L650 55" />
-              <path d="M605 150 L650 110" />
-              <path d="M235 235 L455 235" strokeDasharray="5 4" />
-              <path d="M605 225 L650 130" strokeDasharray="5 4" />
-              <path d="M605 250 L650 250" strokeDasharray="5 4" />
+              <path d="M165 65 L220 65" />
+              <path d="M360 55 L440 48" />
+              <path d="M360 78 L440 132" />
+              <path d="M290 102 L290 175" />
+              <path d="M290 135 H108 V175" />
+              <path d="M590 48 L645 48" />
+              <path d="M590 132 L645 98" />
+              <path d="M230 300 L440 300" strokeDasharray="5 4" />
+              <path d="M590 290 L645 120" strokeDasharray="5 4" />
+              <path d="M590 308 L645 215" strokeDasharray="5 4" />
+              <path d="M200 212 H645" strokeDasharray="3 4" />
             </g>
 
             {/* Nodes */}
             {[
-              { id: "cloudfront" as const, x: 15, y: 35, w: 150, h: 80, label: "CloudFront + OAC", sub: "Private S3 Web + /tiles/*", color: "#34D399" },
-              { id: "apigw" as const, x: 235, y: 35, w: 140, h: 80, label: "HTTP API v2", sub: "25 rps throttle · CORS", color: "#9BB0BF" },
-              { id: "compare" as const, x: 455, y: 15, w: 150, h: 80, label: "CompareLambda", sub: "LRU + EMF · DENY outcomes", color: "#34D399" },
-              { id: "reveal" as const, x: 455, y: 112, w: 150, h: 78, label: "RevealLambda", sub: "outcomes/* ONLY", color: "#F59E0B" },
-              { id: "ingest" as const, x: 455, y: 205, w: 150, h: 80, label: "IngestLambda", sub: "EventBridge + DLQ", color: "#647A8A" },
-              { id: "s3" as const, x: 650, y: 25, w: 118, h: 125, label: "Private S3 Data", sub: "snapshots/\neval/\noutcomes/", color: "#34D399" },
-              { id: "ddb" as const, x: 650, y: 205, w: 118, h: 80, label: "DynamoDB CAS", sub: "CityPointerTable", color: "#9BB0BF" },
+              { id: "cloudfront" as const, x: 15, y: 28, w: 150, h: 74, label: "CloudFront + OAC", sub: "Private S3 Web + /tiles/*", color: "#34D399" },
+              { id: "apigw" as const, x: 220, y: 28, w: 140, h: 74, label: "HTTP API v2", sub: "25 rps throttle · CORS", color: "#9BB0BF" },
+              { id: "compare" as const, x: 432, y: 12, w: 166, h: 72, label: "CompareLambda", sub: "LRU + EMF · DENY outcomes", color: "#34D399" },
+              { id: "reveal" as const, x: 432, y: 96, w: 166, h: 72, label: "RevealLambda", sub: "outcomes/* ONLY", color: "#F59E0B" },
+              { id: "captain" as const, x: 15, y: 175, w: 185, h: 74, label: "CaptainLambda", sub: "Cognito + CaptainState", color: "#34D399" },
+              { id: "coach" as const, x: 220, y: 175, w: 155, h: 74, label: "CoachLambda", sub: "Bedrock Converse API", color: "#34D399" },
+              { id: "ingest" as const, x: 432, y: 264, w: 166, h: 72, label: "IngestLambda", sub: "EventBridge + DLQ", color: "#647A8A" },
+              { id: "s3" as const, x: 645, y: 18, w: 150, h: 120, label: "Private S3 Data", sub: "snapshots/\neval/\noutcomes/", color: "#34D399" },
+              { id: "ddb" as const, x: 645, y: 175, w: 150, h: 86, label: "DynamoDB Tables", sub: "CityPointer (CAS)\nCaptainStateTable", color: "#9BB0BF" },
             ].map((n) => {
               const active = selectedNode === n.id;
               return (
@@ -215,7 +238,7 @@ export const SystemView: React.FC<Props> = ({ telemetry, onRefresh }) => {
                   />
                   <text
                     x={n.x + 12}
-                    y={n.y + 26}
+                    y={n.y + 24}
                     fill="#F2EFE9"
                     fontSize={12.5}
                     fontWeight={700}
@@ -227,9 +250,9 @@ export const SystemView: React.FC<Props> = ({ telemetry, onRefresh }) => {
                     <text
                       key={idx}
                       x={n.x + 12}
-                      y={n.y + 46 + idx * 15}
+                      y={n.y + 44 + idx * 14}
                       fill="#9BB0BF"
-                      fontSize={10.5}
+                      fontSize={10.2}
                       fontFamily="JetBrains Mono, monospace"
                     >
                       {line}
@@ -239,14 +262,14 @@ export const SystemView: React.FC<Props> = ({ telemetry, onRefresh }) => {
               );
             })}
 
-            <rect x={15} y={205} width={220} height={80} rx={8} fill="#0B141D" stroke="rgba(255,255,255,0.08)" />
-            <text x={27} y={230} fill="#9BB0BF" fontSize={11.5} fontWeight={600}>
+            <rect x={15} y={264} width={215} height={72} rx={8} fill="#0B141D" stroke="rgba(255,255,255,0.08)" />
+            <text x={27} y={288} fill="#9BB0BF" fontSize={11.5} fontWeight={600}>
               EventBridge Schedule (rate 1h)
             </text>
-            <text x={27} y={248} fill="#647A8A" fontSize={10.5} fontFamily="JetBrains Mono, monospace">
+            <text x={27} y={306} fill="#647A8A" fontSize={10.2} fontFamily="JetBrains Mono, monospace">
               Disabled in replay mode
             </text>
-            <text x={27} y={265} fill="#647A8A" fontSize={10.5} fontFamily="JetBrains Mono, monospace">
+            <text x={27} y={322} fill="#647A8A" fontSize={10.2} fontFamily="JetBrains Mono, monospace">
               S3 IfNoneMatch + DDB CAS
             </text>
           </svg>
@@ -334,7 +357,7 @@ export const SystemView: React.FC<Props> = ({ telemetry, onRefresh }) => {
               </tr>
             </thead>
             <tbody>
-              {(telemetry?.recentTraces ?? []).slice(0, 10).map((t) => (
+              {(telemetry?.recentTraces ?? []).slice(0, 16).map((t) => (
                 <tr key={t.requestId + t.timestampUtc}>
                   <td className="mono">{t.timestampUtc.slice(11, 19)}</td>
                   <td className="mono">{t.requestId.slice(0, 14)}</td>

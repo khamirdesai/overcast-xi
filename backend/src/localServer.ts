@@ -1,6 +1,8 @@
 import http from "node:http";
 import { resolve } from "node:path";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
+import { handleCaptainEvent } from "./captainHandler.js";
+import { handleCoachEvent } from "./coachHandler.js";
 import { handleCompareEvent } from "./compareHandler.js";
 import { handleLiveEvent } from "./liveHandler.js";
 import { handleRevealEvent } from "./revealHandler.js";
@@ -72,10 +74,16 @@ export function createLocalServer(customStore = store): http.Server {
       rawPath === "/live" ||
       rawPath === "/api/route" ||
       rawPath === "/route";
+    const isCaptain = rawPath.startsWith("/api/captain/") || rawPath.startsWith("/captain/");
+    const isCoach = rawPath === "/api/coach" || rawPath === "/coach";
     const result = (await (isReveal
       ? handleRevealEvent(event, customStore)
       : isLive
       ? handleLiveEvent(event)
+      : isCaptain
+      ? handleCaptainEvent(event)
+      : isCoach
+      ? handleCoachEvent(event)
       : handleCompareEvent(event, customStore))) as APIGatewayProxyStructuredResultV2;
 
     res.writeHead(result.statusCode ?? 200, result.headers as Record<string, string>);

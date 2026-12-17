@@ -93,6 +93,19 @@ function buildLinkMidpointsGeoJson(
   return { type: "FeatureCollection", features };
 }
 
+const codes:Record<string,string>={site_1434:'WZP',site_1430:'RHN',site_1420:'AVH',site_125:'PJB',pitampura:'PIT',ashok_vihar_mdcsc:'MDCSC',rohini_s14:'RHN'}
+
+function MorningChart({points,hour}:{points:{stationId:string,hourIst:number,value:number|null}[],hour:number}){
+ const series=['site_1434','site_1430'].map(id=>Array.from({length:9},(_,i)=>points.find(p=>p.stationId===id&&p.hourIst===i+6)?.value))
+ const values=series.flat().filter((v):v is number=>v!=null)
+ const low=Math.min(...values),range=Math.max(1,Math.max(...values)-low)
+ return <div className="morning">
+ <div>06:00 <span>Wazirpur</span><span>Rohini</span>14:00 IST</div>
+ {values.length?<svg viewBox="0 0 400 38" preserveAspectRatio="none" role="img" aria-label="Hourly PM2.5 from 06:00 to 14:00 IST">
+ {series.map((row,j)=><path key={j} fill="none" stroke={j?'#34D399':'#F59E0B'} strokeWidth="2" d={row.map((v,i)=>v==null?'':(row[i-1]==null?'M':'L')+(i*50)+' '+(34-30*(v-low)/range)).join(' ')}/>)}
+ <path stroke="white" d={'M'+(hour-6)*50+' 0v38'}/></svg>:<small>Hourly data unavailable until loaded or revealed</small>}
+ </div>
+}
 export const DelhiMap: React.FC<Props> = ({
   snapshot,
   compare:replay,planner,reveal,onReveal,
@@ -113,6 +126,12 @@ export const DelhiMap: React.FC<Props> = ({
   const [fallbackReason, setFallbackReason] = useState<string | null>(null);
   const [pulseCount, setPulseCount] = useState<number>(0);
 
+ const [narrowMobile,narrow]=useState(window.innerWidth<=520)
+ useEffect(()=>{
+ const resize=()=>narrow(window.innerWidth<=520)
+ window.addEventListener('resize',resize)
+ return()=>window.removeEventListener('resize',resize)
+ },[])
  const [ready,setReady]=useState(false)
  const [simHour,setHour]=useState(9)
  const [playing,play]=useState(false)
@@ -355,6 +374,7 @@ export const DelhiMap: React.FC<Props> = ({
       if (mapRef.current !== map || !(map as unknown as { style?: unknown }).style) return;
       const is3D = mapMode === "3D" && !reducedMotion;
       for(const id of ["overcast-pm25-towers","overcast-landmarks"])map.setLayoutProperty(id,"visibility",mapMode==="3D"?"visible":"none");
+      if(map.getLayer("overcast-distance-labels"))map.setLayoutProperty("overcast-distance-labels","visibility",narrowMobile?"none":"visible");
  if (map.getLayer("bldg-3d")) {
         map.setLayoutProperty("bldg-3d", "visibility", mapMode === "3D" ? "visible" : "none");
       }
@@ -372,7 +392,7 @@ export const DelhiMap: React.FC<Props> = ({
     };
 
     if(ready)applyMode();
-  }, [ready,mapMode, reducedMotion]);
+  }, [ready,mapMode, reducedMotion, narrowMobile]);
 
   // Sync GeoJSON sources & collision-free DOM markers
   useEffect(() => {
@@ -394,11 +414,12 @@ export const DelhiMap: React.FC<Props> = ({
     markersRef.current = [];
 
     const obsByStation = new Map(snapshot.observations.map((o) => [o.stationId, o]));
-    const narrowMobile = window.innerWidth <= 520;
+    labels.current.clear();
 
     // 1. Monitoring stations (amber square beacon)
     for (const st of snapshot.stations) {
       if (!CORE_MONITOR_IDS.includes(st.stationId as (typeof CORE_MONITOR_IDS)[number])) continue;
+      if(narrowMobile&&['site_125','site_1420'].includes(st.stationId)&&!compare.links.some(l=>l.stationId===st.stationId&&l.isAlternateReference))continue
       const obs = obsByStation.get(st.stationId);
       const simOff = compare.links.some(
         (l) => l.stationId === st.stationId && l.simulatedOffline
@@ -421,7 +442,7 @@ export const DelhiMap: React.FC<Props> = ({
       dot.className = "pin-square";
       const text = document.createElement("span");
       text.className = "pin-label pin-label--station";
-      const name = st.stationName.split(",")[0];
+      const name = narrowMobile?codes[st.stationId]:st.stationName.split(",")[0];
       text.textContent = simOff
         ? `${name} · OFF`
         : obs?.valueUgm3 != null
@@ -465,7 +486,7 @@ export const DelhiMap: React.FC<Props> = ({
       const text = document.createElement("span");
       text.className = "pin-label pin-label--ground";
       const est = opt?.pointEstimate != null ? ` · ${Math.round(opt.pointEstimate)}` : "";
-      text.textContent = `${shortGroundName(g.venueId)}${est}`;
+      text.textContent = narrowMobile?codes[g.venueId]:`${shortGroundName(g.venueId)}${est}`;
 
       btn.append(oval, text);
       btn.addEventListener("click", () => {
@@ -486,7 +507,7 @@ export const DelhiMap: React.FC<Props> = ({
         .addTo(map);
       markersRef.current.push(marker);
     }
-  }, [ready,snapshot, compare, activeHour, selectedStationId, mapMode, reducedMotion, onSelectGround, triggerPulse]);
+  }, [narrowMobile,ready,snapshot, compare, activeHour, selectedStationId, mapMode, reducedMotion, onSelectGround, triggerPulse]);
 
  useEffect(()=>{
  const map=mapRef.current
@@ -499,7 +520,7 @@ export const DelhiMap: React.FC<Props> = ({
  for(const s of stations){
  const label=labels.current.get(s.stationId)
  if(!label||compare.links.some(l=>l.stationId===s.stationId&&l.simulatedOffline))continue
- label.textContent=s.stationName.split(',')[0]+' · '+(s.valueUgm3?.toFixed(0)??'—')
+ label.textContent=(narrowMobile?codes[s.stationId]:s.stationName.split(',')[0])+' · '+(s.valueUgm3?.toFixed(0)??'—')
  label.parentElement?.setAttribute('aria-label',label.textContent+' µg/m³')
  }
  },[ready,stations,selectedStationId,simHour,mapMode,compare,activeHour,reducedMotion,onSelectGround])
@@ -691,6 +712,7 @@ export const DelhiMap: React.FC<Props> = ({
       {/* Bottom Morning Timeline Dock + Attribution */}
       <div className="map-hud-bottom">
 {mapMode!=='Plot'&&<span className="map-status-pill"><b style={{color:'#00E5FF'}}>Road route</b> · <b className="text-mint">Proxy beam</b> · Traffic (illustrative)</span>}
+ <MorningChart hour={simHour} points={(live?liveData?.hourlyCurve.map(o=>({...o,value:o.pm25Ugm3})):reveal?.hourlyTimeline?.map(o=>({...o,value:o.valueUgm3})))?.filter(o=>!compare.links.some(l=>l.stationId===o.stationId&&l.simulatedOffline))??[]}/>
  <div className="scrub controls">
  <button type="button" onClick={togglePlay}>{playing?<Pause size={12}/>:<Play size={12}/>}{playing?'Pause':'Play Morning'}</button>
  <input aria-label="Morning time IST" type="range" min={360} max={840} value={minutes} onChange={e=>{play(false);setHour(+e.target.value/60)}}/>
