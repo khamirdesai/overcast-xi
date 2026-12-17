@@ -4,9 +4,42 @@ import type {
   RevealResponse,
   Snapshot,
   SnapshotIndex,
+  SystemTelemetry,
 } from "@overcast-xi/shared";
 
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined) ?? "/api";
+
+export interface CompareResultWithMeta {
+  data: CompareResponse;
+  cacheStatus: string;
+  handlerMs: string;
+}
+
+export interface SpatialTestBundle {
+  schemaVersion: string;
+  primaryDirection: string;
+  fullYear2024: {
+    hiddenStationId: string;
+    hiddenStationName: string;
+    standInStationId: string;
+    standInStationName: string;
+    separationKm: number;
+    totalDays: number;
+    matchedTriadDays: number;
+    missingTriadDays: number;
+    medianAbsDiffUgm3: number;
+    p90AbsDiffUgm3: number;
+    preferredHourAgreementPct: number;
+    agreementDays: number;
+    meanRealisedRegretOnHiddenUgm3: number;
+    p90RealisedRegretOnHiddenUgm3: number;
+    exactTieDaysHidden: number;
+    exactTieDaysStandIn: number;
+    note: string;
+  };
+  novDec2024: Record<string, unknown>;
+  december2024: Record<string, unknown>;
+}
 
 export interface EvaluationBundle {
   schemaVersion: string;
@@ -76,12 +109,22 @@ export function fetchSnapshot(snapshotId: string): Promise<Snapshot> {
   return fetchJson<Snapshot>(`${API_BASE}/snapshots/${encodeURIComponent(snapshotId)}`);
 }
 
-export function postCompare(req: CompareRequest): Promise<CompareResponse> {
-  return fetchJson<CompareResponse>(`${API_BASE}/compare`, {
+export async function postCompare(req: CompareRequest): Promise<CompareResultWithMeta> {
+  const resp = await fetch(`${API_BASE}/compare`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(req),
   });
+  if (!resp.ok) {
+    const text = await resp.text();
+    throw new Error(`HTTP ${resp.status}: ${text}`);
+  }
+  const data = (await resp.json()) as CompareResponse;
+  return {
+    data,
+    cacheStatus: resp.headers.get("x-overcast-cache") ?? "MISS",
+    handlerMs: resp.headers.get("x-overcast-handler-ms") ?? "—",
+  };
 }
 
 export function fetchReveal(snapshotId: string): Promise<RevealResponse> {
@@ -90,4 +133,12 @@ export function fetchReveal(snapshotId: string): Promise<RevealResponse> {
 
 export function fetchEvaluation(): Promise<EvaluationBundle> {
   return fetchJson<EvaluationBundle>(`${API_BASE}/evaluation`);
+}
+
+export function fetchSpatialTest(): Promise<SpatialTestBundle> {
+  return fetchJson<SpatialTestBundle>(`${API_BASE}/spatial`);
+}
+
+export function fetchSystemTelemetry(): Promise<SystemTelemetry> {
+  return fetchJson<SystemTelemetry>(`${API_BASE}/system`);
 }

@@ -1,345 +1,616 @@
-import { useEffect, useRef, useState } from "react";
-import gl from "maplibre-gl";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Compass, Layers, Radio } from "lucide-react";
+import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { createOvercastMapStyle } from "../mapStyle";
-import { CoordinatePlotFallback } from "./CoordinatePlotFallback";
 import type { CompareResponse, Snapshot } from "@overcast-xi/shared";
+import { createOvercastMapStyle } from "../mapStyle.js";
+import { CoordinatePlotFallback } from "./CoordinatePlotFallback.js";
+import { shortGroundName } from "./PlannerSidebar.js";
 
-type Props = {
+const CORE_MONITOR_IDS = ["site_1434", "site_1420", "site_1430", "site_125"] as const;
+const NW_DELHI_CENTER: [number, number] = [77.149, 28.698];
+const NW_DELHI_BOUNDS: [[number, number], [number, number]] = [
+  [77.05, 28.63],
+  [77.24, 28.78],
+];
+
+export type MapMode = "3D" | "2D" | "Plot";
+
+interface Props {
   snapshot: Snapshot;
   compare: CompareResponse;
-  hour: number;
-  trace: boolean;
-  view: string;
+  activeHour: number;
+  mapMode: MapMode;
+  traceTie: boolean;
   reducedMotion: boolean;
-  fail: () => void;
-  select: (id: string) => void;
-};
-const center: [number, number] = [77.149, 28.702];
-const coords = (p: {
-  longitude: number;
-  latitude: number;
-}): [number, number] => [p.longitude, p.latitude];
-export const short = (id: string) =>
-  id === "pitampura"
-    ? "Pitampura"
-    : id === "rohini_s14"
-      ? "Rohini S14"
-      : "Ashok Vihar";
-export function DelhiMap(p: Props) {
-  const {
-    snapshot: s,
-    compare: c,
-    hour,
-    trace,
-    view,
-    reducedMotion: rm,
-    fail,
-    select,
-  } = p;
-  const host = useRef<HTMLDivElement>(null),
-    overlay = useRef<HTMLDivElement>(null);
-  const [map, ready] = useState<gl.Map>(),
-    [station, pick] = useState("");
-  const svg = view === "SVG Plot";
-  useEffect(() => {
-    if (svg) return;
-    let m: gl.Map;
-    try {
-      m = new gl.Map({
-        container: host.current!,
-        style: createOvercastMapStyle(),
-        center,
-        zoom: 12.6,
-        pitch: rm || view === "2D" ? 0 : 46,
-        bearing: rm || view === "2D" ? 0 : -14,
-        maxBounds: [
-          [77.05, 28.63],
-          [77.24, 28.78],
+  onChangeMode: (mode: MapMode) => void;
+  onSelectHour: (hr: number) => void;
+  onSelectGround: (venueId: string) => void;
+}
+
+function buildLinksGeoJson(
+  snapshot: Snapshot,
+  compare: CompareResponse
+): GeoJSON.FeatureCollection {
+  const groundById = new Map(snapshot.eligibleGrounds.map((g) => [g.venueId, g]));
+  const stationById = new Map(snapshot.stations.map((s) => [s.stationId, s]));
+  const features: GeoJSON.Feature[] = [];
+
+  for (const link of compare.links) {
+    const g = groundById.get(link.venueId);
+    const s = stationById.get(link.stationId);
+    if (!g || !s) continue;
+    features.push({
+      type: "Feature",
+      properties: {
+        id: `${link.venueId}-${link.stationId}`,
+        label: `${link.distanceKm.toFixed(2)} km`,
+        active: link.active && !link.stale,
+        shared:
+          link.stationId === "site_1434" &&
+          (link.venueId === "pitampura" || link.venueId === "ashok_vihar_mdcsc"),
+        simulatedOffline: link.simulatedOffline,
+        isAlternate: link.isAlternateReference,
+      },
+      geometry: {
+        type: "LineString",
+        coordinates: [
+          [g.longitude, g.latitude],
+          [s.longitude, s.latitude],
         ],
-        minZoom: 11,
-        maxZoom: 17,
-        maxPitch: 65,
-        attributionControl: false,
-        cooperativeGestures: innerWidth <= 1023,
-      });
-    } catch {
-      fail();
-      return;
-    }
-    let errors: number[] = [];
-    m.on("error", (e) => {
-      if (
-        "tile" in e ||
-        "sourceId" in e ||
-        /tiles.openfreemap|webgl/i.test(e.error.message)
-      ) {
-        const now = Date.now();
-        errors = errors.filter((t) => now - t < 10000);
-        errors.push(now);
-        if (errors.length >= 3 || !("tile" in e)) fail();
-      }
-    });
-    m.on("webglcontextlost", fail);
-    m.on("load", () => ready(m));
-    const observer = new ResizeObserver(() => m.resize());
-    observer.observe(host.current!);
-    return () => {
-      observer.disconnect();
-      m.remove();
-      ready(undefined);
-    };
-  }, [svg, fail]);
-  const waz = s.stations.find((t) => t.stationId === "site_1434");
-  useEffect(() => {
-    if (!map || svg) return;
-    const three = view === "3D" && !rm;
-    map.setLayoutProperty("bldg-3d", "visibility", three ? "visible" : "none");
-    map.setFilter("bldg-flat", three ? ["!has", "render_height"] : null);
-    const camera = {
-      center: trace && waz ? coords(waz) : center,
-      zoom: trace ? 13.4 : 12.6,
-      pitch: three ? 46 : 0,
-      bearing: three ? -14 : 0,
-    };
-    if (rm) map.jumpTo(camera);
-    else if (trace) map.flyTo({ ...camera, duration: 1200, curve: 1.4 });
-    else map.easeTo({ ...camera, duration: 600 });
-  }, [map, svg, trace, waz, view, rm]);
-  const links = c.links.flatMap((l) => {
-    const g = s.eligibleGrounds.find((g) => g.venueId === l.venueId),
-      t = s.stations.find((t) => t.stationId === l.stationId);
-    return g && t ? [{ ...l, g, t }] : [];
-  });
-  useEffect(() => {
-    if (!map || svg) return;
-    map.addSource("measure", {
-      type: "geojson",
-      data: {
-        type: "FeatureCollection",
-        features: links.map((l, id) => ({
-          type: "Feature",
-          id,
-          properties: {
-            kind: l.simulatedOffline
-              ? "offline"
-              : l.isAlternateReference
-                ? "alt"
-                : "normal",
-            shared: l.stationId === "site_1434" && !l.simulatedOffline,
-          },
-          geometry: {
-            type: "LineString",
-            coordinates: [coords(l.g), coords(l.t)],
-          },
-        })),
       },
     });
-    const colors = { normal: "#4EE1B2", alt: "#E39E3B", offline: "#EB6F75" };
-    for (const [id, color] of Object.entries(colors))
-      map.addLayer(
-        {
-          id,
-          type: "line",
-          source: "measure",
-          filter: ["==", "kind", id],
-          paint: {
-            "line-width": 1.8,
-            "line-color": color,
-            "line-opacity": 0.9,
-            "line-dasharray": id === "normal" ? [1, 2] : [5, 3],
-          },
-        },
-        "road-label",
-      );
-    let frame = 0;
-    if (trace && !rm) {
-      map.addLayer(
-        {
-          id: "pulse",
-          type: "line",
-          source: "measure",
-          filter: ["==", "shared", true],
-          paint: {
-            "line-width": 7,
-            "line-color": colors.normal,
-            "line-opacity-transition": { duration: 0 },
-          },
-        },
-        "road-label",
-      );
-      const tick = (t: number) => {
-        map.setPaintProperty(
-          "pulse",
-          "line-opacity",
-          0.32 + 0.3 * Math.sin(t / 220),
-        );
-        frame = requestAnimationFrame(tick);
-      };
-      frame = requestAnimationFrame(tick);
-    }
-    return () => {
-      cancelAnimationFrame(frame);
-      if (!map.getContainer().isConnected || !map.style) return;
-      for (const id of [...Object.keys(colors), "pulse"])
-        if (map.getLayer(id)) map.removeLayer(id);
-      map.removeSource("measure");
-    };
-  }, [map, svg, c, s, trace, rm]);
-  const stations = s.stations.filter(
-    (t) => links.some((l) => l.t === t) || t.stationId === "site_1420",
+  }
+  return { type: "FeatureCollection", features };
+}
+
+function buildLinkMidpointsGeoJson(
+  snapshot: Snapshot,
+  compare: CompareResponse
+): GeoJSON.FeatureCollection {
+  const groundById = new Map(snapshot.eligibleGrounds.map((g) => [g.venueId, g]));
+  const stationById = new Map(snapshot.stations.map((s) => [s.stationId, s]));
+  const features: GeoJSON.Feature[] = [];
+  for (const link of compare.links) {
+    const g = groundById.get(link.venueId);
+    const s = stationById.get(link.stationId);
+    if (!g || !s) continue;
+    features.push({
+      type: "Feature",
+      properties: {
+        label: `${link.distanceKm.toFixed(2)} km`,
+        simulatedOffline: link.simulatedOffline,
+        isAlternate: link.isAlternateReference,
+      },
+      geometry: {
+        type: "Point",
+        coordinates: [(g.longitude + s.longitude) / 2, (g.latitude + s.latitude) / 2],
+      },
+    });
+  }
+  return { type: "FeatureCollection", features };
+}
+
+export const DelhiMap: React.FC<Props> = ({
+  snapshot,
+  compare,
+  activeHour,
+  mapMode,
+  traceTie,
+  reducedMotion,
+  onChangeMode,
+  onSelectHour,
+  onSelectGround,
+}) => {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<maplibregl.Map | null>(null);
+  const markersRef = useRef<maplibregl.Marker[]>([]);
+  const tileErrorsRef = useRef<number[]>([]);
+
+  const [selectedStationId, setSelectedStationId] = useState<string | null>("site_1434");
+  const [fallbackReason, setFallbackReason] = useState<string | null>(null);
+  const [pulseCount, setPulseCount] = useState<number>(0);
+
+  const wazirpurShared = ["pitampura", "ashok_vihar_mdcsc"].every((vid) =>
+    compare.links.some(
+      (l) =>
+        l.venueId === vid &&
+        l.stationId === "site_1434" &&
+        l.active &&
+        !l.stale &&
+        !l.simulatedOffline &&
+        !l.isAlternateReference
+    )
   );
-  const positions = [
-    ...stations.map(coords),
-    ...s.eligibleGrounds.map(coords),
-    ...links.map(({ g, t }): [number, number] => [
-      (g.longitude + t.longitude) / 2,
-      (g.latitude + t.latitude) / 2,
-    ]),
-  ];
+
+  const triggerPulse = useCallback(() => {
+    if (!reducedMotion && wazirpurShared) {
+      setPulseCount((n) => n + 1);
+    }
+  }, [reducedMotion, wazirpurShared]);
+
+  // Initialize MapLibre over real OpenFreeMap NW Delhi vector tiles
   useEffect(() => {
-    if (!map || svg) return;
-    function layout() {
-      const root = overlay.current;
-      if (!root || !map || root.children.length !== positions.length) return;
-      const mobile = root.clientWidth < 1024;
-      const left = mobile ? 4 : root.clientWidth < 1280 ? 360 : 400,
-        right =
-          root.clientWidth - (mobile ? 4 : root.clientWidth < 1280 ? 292 : 320);
-      const points = positions.map((p) => map.project(p));
-      const boxes = points
-        .slice(0, stations.length + s.eligibleGrounds.length)
-        .map(({ x, y }) => [x - 10, y - 10, x + 10, y + 10]);
-      Array.from(root.children).forEach((node, i) => {
-        const el = node as HTMLElement,
-          { x, y } = points[i],
-          tag = el.lastElementChild as HTMLElement;
-        el.style.transform = "translate(" + x + "px," + y + "px)";
-        const w = tag.offsetWidth,
-          h = tag.offsetHeight,
-          mid = el.classList.contains("distance");
-        const reverse = el.classList.contains("reverse");
-        const offsets = mid
-          ? [[-w / 2, -h / 2]]
-          : reverse
-            ? [
-                [-w - 15, -h / 2],
-                [15, -h / 2],
-              ]
-            : [
-                [15, -h / 2],
-                [-w - 15, -h / 2],
-              ];
-        for (const dy of [1, -1, 2, -2, 3, -3])
-          offsets.push([-w / 2, dy * (h + 5) - h / 2]);
-        if (x < 0 || x > root.clientWidth || y < 0 || y > root.clientHeight) {
-          tag.style.visibility = "hidden";
-          return;
+    if (mapMode === "Plot" || !hostRef.current) return;
+
+    let map: maplibregl.Map;
+    try {
+      const mobile = window.innerWidth <= 720;
+      map = new maplibregl.Map({
+        container: hostRef.current,
+        style: createOvercastMapStyle(),
+        center: NW_DELHI_CENTER,
+        zoom: mobile ? 12.1 : 12.7,
+        minZoom: 11,
+        maxZoom: 16.5,
+        maxPitch: 60,
+        maxBounds: NW_DELHI_BOUNDS,
+        pitch: reducedMotion || mapMode === "2D" ? 0 : 42,
+        bearing: reducedMotion || mapMode === "2D" ? 0 : -12,
+        cooperativeGestures: mobile,
+        attributionControl: false,
+      });
+    } catch {
+      setFallbackReason("WebGL unavailable — showing offline WGS84 plot");
+      onChangeMode("Plot");
+      return;
+    }
+
+    map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: "metric" }), "bottom-left");
+
+    const fitPilotBounds = () => {
+      const mobile = window.innerWidth <= 720;
+      map.fitBounds(
+        [
+          [77.108, 28.668],
+          [77.188, 28.738],
+        ],
+        {
+          padding: mobile
+            ? { top: 46, bottom: 26, left: 72, right: 56 }
+            : { top: 54, bottom: 96, left: 86, right: 86 },
+          duration: 0,
+          maxZoom: mobile ? 11.7 : 12.6,
         }
-        for (const [dx, dy] of offsets) {
-          const a = Math.max(left, Math.min(right - w, x + dx)),
-            b = y + dy;
-          if (
-            b < (mobile ? 2 : 78) ||
-            b + h > root.clientHeight - (mobile ? 2 : 100) ||
-            boxes.some(
-              ([l, t, r, d]) =>
-                a < r + 2 && a + w > l - 2 && b < d + 2 && b + h > t - 2,
-            )
-          )
-            continue;
-          tag.style.left = a - x + "px";
-          tag.style.top = dy + "px";
-          boxes.push([a, b, a + w, b + h]);
-          return;
-        }
-        tag.style.visibility = "hidden";
+      );
+    };
+
+    map.on("load", () => {
+      fitPilotBounds();
+      if (!map.getSource("overcast-links")) {
+        map.addSource("overcast-links", {
+          type: "geojson",
+          data: buildLinksGeoJson(snapshot, compare),
+        });
+        map.addSource("overcast-midpoints", {
+          type: "geojson",
+          data: buildLinkMidpointsGeoJson(snapshot, compare),
+        });
+
+        map.addLayer({
+          id: "overcast-links-pulse",
+          type: "line",
+          source: "overcast-links",
+          filter: [
+            "all",
+            ["==", ["get", "shared"], true],
+            ["==", ["get", "active"], true],
+            ["==", ["get", "simulatedOffline"], false],
+            ["==", ["get", "isAlternate"], false],
+          ],
+          paint: {
+            "line-color": "#34D399",
+            "line-width": 12,
+            "line-opacity": 0,
+          },
+        });
+
+        map.addLayer({
+          id: "overcast-links-solid",
+          type: "line",
+          source: "overcast-links",
+          filter: [
+            "all",
+            ["==", ["get", "simulatedOffline"], false],
+            ["==", ["get", "isAlternate"], false],
+          ],
+          paint: {
+            "line-color": ["case", ["get", "active"], "#34D399", "#647A8A"],
+            "line-width": 2.4,
+            "line-opacity": 0.92,
+          },
+        });
+
+        map.addLayer({
+          id: "overcast-links-dashed",
+          type: "line",
+          source: "overcast-links",
+          filter: [
+            "any",
+            ["==", ["get", "simulatedOffline"], true],
+            ["==", ["get", "isAlternate"], true],
+          ],
+          paint: {
+            "line-color": [
+              "case",
+              ["==", ["get", "simulatedOffline"], true],
+              "#F43F5E",
+              "#F59E0B",
+            ],
+            "line-width": 2.2,
+            "line-dasharray": [3, 2],
+          },
+        });
+
+        map.addLayer({
+          id: "overcast-distance-labels",
+          type: "symbol",
+          source: "overcast-midpoints",
+          layout: {
+            "text-field": ["get", "label"],
+            "text-font": ["Noto Sans Regular"],
+            "text-size": 10.5,
+            "text-allow-overlap": true,
+          },
+          paint: {
+            "text-color": [
+              "case",
+              ["==", ["get", "simulatedOffline"], true],
+              "#FDA4AF",
+              ["==", ["get", "isAlternate"], true],
+              "#FCD34D",
+              "#F2EFE9",
+            ],
+            "text-halo-color": "#08121A",
+            "text-halo-width": 2,
+          },
+        });
+      }
+    });
+
+    map.on("error", () => {
+      const now = Date.now();
+      tileErrorsRef.current = tileErrorsRef.current.filter((t) => now - t < 10_000);
+      tileErrorsRef.current.push(now);
+      if (tileErrorsRef.current.length >= 4) {
+        setFallbackReason("Vector tiles unreachable — showing offline WGS84 plot");
+        onChangeMode("Plot");
+      }
+    });
+
+    let lastWidth = hostRef.current.clientWidth;
+    const ro = new ResizeObserver(() => {
+      map.resize();
+      const nextWidth = hostRef.current?.clientWidth ?? lastWidth;
+      if (Math.abs(nextWidth - lastWidth) > 40) {
+        lastWidth = nextWidth;
+        if (map.isStyleLoaded()) fitPilotBounds();
+      }
+    });
+    ro.observe(hostRef.current);
+    mapRef.current = map;
+
+    return () => {
+      ro.disconnect();
+      markersRef.current.forEach((m) => m.remove());
+      markersRef.current = [];
+      mapRef.current = null;
+      map.remove();
+    };
+  }, [mapMode === "Plot"]); // Re-init only when entering/leaving Plot mode
+
+  // Sync 3D vs 2D camera & buildings layer
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || mapMode === "Plot") return;
+
+    const applyMode = () => {
+      if (mapRef.current !== map || !(map as unknown as { style?: unknown }).style) return;
+      const is3D = mapMode === "3D" && !reducedMotion;
+      if (map.getLayer("bldg-3d")) {
+        map.setLayoutProperty("bldg-3d", "visibility", mapMode === "3D" ? "visible" : "none");
+      }
+      if (map.getLayer("bldg-flat")) {
+        map.setFilter(
+          "bldg-flat",
+          mapMode === "3D" ? ["!has", "render_height"] : ["!=", "$id", "__never__"]
+        );
+      }
+      map.easeTo({
+        pitch: is3D ? 42 : 0,
+        bearing: is3D ? -12 : 0,
+        duration: reducedMotion ? 0 : 600,
+      });
+    };
+
+    if (map.isStyleLoaded()) applyMode();
+    else map.once("load", applyMode);
+  }, [mapMode, reducedMotion]);
+
+  // Sync GeoJSON sources & collision-free DOM markers
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || mapMode === "Plot") return;
+
+    const syncSources = () => {
+      if (mapRef.current !== map || !(map as unknown as { style?: unknown }).style) return;
+      const linksSrc = map.getSource("overcast-links") as maplibregl.GeoJSONSource | undefined;
+      if (linksSrc) linksSrc.setData(buildLinksGeoJson(snapshot, compare));
+      const midSrc = map.getSource("overcast-midpoints") as maplibregl.GeoJSONSource | undefined;
+      if (midSrc) midSrc.setData(buildLinkMidpointsGeoJson(snapshot, compare));
+    };
+
+    if (map.isStyleLoaded()) syncSources();
+    else map.once("load", syncSources);
+
+    markersRef.current.forEach((m) => m.remove());
+    markersRef.current = [];
+
+    const obsByStation = new Map(snapshot.observations.map((o) => [o.stationId, o]));
+    const narrowMobile = window.innerWidth <= 520;
+
+    // 1. Monitoring stations (amber square beacon)
+    for (const st of snapshot.stations) {
+      if (!CORE_MONITOR_IDS.includes(st.stationId as (typeof CORE_MONITOR_IDS)[number])) continue;
+      const obs = obsByStation.get(st.stationId);
+      const simOff = compare.links.some(
+        (l) => l.stationId === st.stationId && l.simulatedOffline
+      );
+      const isSelected = selectedStationId === st.stationId;
+      const isEastRev = st.stationId === "site_1420" && narrowMobile;
+      const isWazirpur = st.stationId === "site_1434";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `map-pin map-pin--station ${simOff ? "map-pin--offline" : ""} ${
+        isSelected ? "map-pin--selected" : ""
+      } ${isEastRev ? "map-pin--rev" : ""}`;
+      btn.setAttribute(
+        "aria-label",
+        `Monitor ${st.stationName}, ${simOff ? "simulated offline" : obs?.valueUgm3 ?? "stale"}`
+      );
+
+      const dot = document.createElement("span");
+      dot.className = "pin-square";
+      const text = document.createElement("span");
+      text.className = "pin-label pin-label--station";
+      const name = st.stationName.split(",")[0];
+      text.textContent = simOff
+        ? `${name} · OFF`
+        : obs?.valueUgm3 != null
+        ? `${name} · ${Math.round(obs.valueUgm3)} obs`
+        : `${name} · STALE`;
+
+      btn.append(dot, text);
+      btn.addEventListener("click", () => {
+        setSelectedStationId(st.stationId);
+        if (isWazirpur) triggerPulse();
+        map.easeTo({
+          center: [st.longitude, st.latitude],
+          pitch: mapMode === "3D" && !reducedMotion ? 45 : 0,
+          duration: reducedMotion ? 0 : 750,
+        });
+      });
+
+      const marker = new maplibregl.Marker({
+        element: btn,
+        anchor: isEastRev ? "right" : isWazirpur ? "bottom-left" : "left",
+        offset: isEastRev ? [7, 4] : isWazirpur ? [-7, -2] : [-7, 0],
+      })
+        .setLngLat([st.longitude, st.latitude])
+        .addTo(map);
+      markersRef.current.push(marker);
+    }
+
+    // 2. DDA Cricket Complexes (mint cricket-oval pin)
+    for (const g of snapshot.eligibleGrounds) {
+      const opt = compare.options.find(
+        (o) => o.venueId === g.venueId && o.slotHour === activeHour
+      );
+      const isAction = compare.action.venueId === g.venueId;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `map-pin map-pin--ground ${isAction ? "map-pin--selected" : ""}`;
+      btn.setAttribute("aria-label", `Ground ${g.name}`);
+
+      const oval = document.createElement("span");
+      oval.className = "pin-oval";
+      const text = document.createElement("span");
+      text.className = "pin-label pin-label--ground";
+      const est = opt?.pointEstimate != null ? ` · ${Math.round(opt.pointEstimate)}` : "";
+      text.textContent = `${shortGroundName(g.venueId)}${est}`;
+
+      btn.append(oval, text);
+      btn.addEventListener("click", () => {
+        onSelectGround(g.venueId);
+        map.easeTo({
+          center: [g.longitude, g.latitude],
+          pitch: mapMode === "3D" && !reducedMotion ? 45 : 0,
+          duration: reducedMotion ? 0 : 750,
+        });
+      });
+
+      const marker = new maplibregl.Marker({
+        element: btn,
+        anchor: "right",
+        offset: [9, 0],
+      })
+        .setLngLat([g.longitude, g.latitude])
+        .addTo(map);
+      markersRef.current.push(marker);
+    }
+  }, [snapshot, compare, activeHour, selectedStationId, mapMode, reducedMotion, onSelectGround, triggerPulse]);
+
+  // Camera fly + dual-link pulse when Trace Wazirpur Tie toggles on
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !traceTie || mapMode === "Plot") return;
+    const wazirpur = snapshot.stations.find((s) => s.stationId === "site_1434");
+    if (wazirpur) {
+      map.flyTo({
+        center: [wazirpur.longitude - 0.004, wazirpur.latitude - 0.003],
+        zoom: 13.5,
+        pitch: mapMode === "3D" && !reducedMotion ? 46 : 0,
+        duration: reducedMotion ? 0 : 900,
       });
     }
-    const draw = () => {
-      overlay.current
-        ?.querySelectorAll("span")
-        .forEach((n) => (n.style.visibility = ""));
-      layout();
+    triggerPulse();
+  }, [traceTie, mapMode, snapshot, reducedMotion, triggerPulse]);
+
+  // Run Wazirpur shared-link pulse animation
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !pulseCount || reducedMotion || mapMode === "Plot") return;
+    let raf = 0;
+    const start = performance.now();
+    const step = (now: number) => {
+      if (mapRef.current !== map || !(map as unknown as { style?: unknown }).style) return;
+      const t = Math.min(1, (now - start) / 1000);
+      if (map.getLayer("overcast-links-pulse")) {
+        map.setPaintProperty(
+          "overcast-links-pulse",
+          "line-opacity",
+          0.65 * Math.sin(Math.PI * t)
+        );
+      }
+      if (t < 1) raf = requestAnimationFrame(step);
     };
-    draw();
-    map.on("move", draw);
-    map.on("resize", draw);
+    raf = requestAnimationFrame(step);
     return () => {
-      map.off("move", draw);
-      map.off("resize", draw);
+      cancelAnimationFrame(raf);
+      if (
+        mapRef.current === map &&
+        (map as unknown as { style?: unknown }).style &&
+        map.getLayer("overcast-links-pulse")
+      ) {
+        map.setPaintProperty("overcast-links-pulse", "line-opacity", 0);
+      }
     };
-  }, [map, svg, s, c, hour]);
-  if (svg)
-    return (
-      <div className="plot">
-        <CoordinatePlotFallback
-          snapshot={s}
-          compare={c}
-          hour={hour}
-          pulse={trace && !rm ? 1 : 0}
-          selectedStationId={station}
-          onSelectStation={pick}
-          onSelectVenue={select}
-        />
-      </div>
-    );
+  }, [pulseCount, reducedMotion, mapMode]);
+
+  const resetCamera = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    map.easeTo({
+      center: NW_DELHI_CENTER,
+      zoom: window.innerWidth <= 720 ? 12.1 : 12.7,
+      pitch: mapMode === "3D" && !reducedMotion ? 42 : 0,
+      bearing: 0,
+      duration: reducedMotion ? 0 : 650,
+    });
+  };
+
   return (
-    <>
-      <div id="map" ref={host} />
-      {map && (
-        <div className="overlay" ref={overlay}>
-          {stations.map((t) => {
-            const off = links.some((l) => l.t === t && l.simulatedOffline),
-              obs = s.observations.find((o) => o.stationId === t.stationId);
-            return (
-              <button
-                key={t.stationId}
-                className={
-                  "pin radar " +
-                  (off ? "off " : "") +
-                  (t.stationId === "site_1420" ? "reverse" : "")
-                }
-                aria-pressed={station === t.stationId}
-                onClick={() => pick(t.stationId)}
-              >
-                <i>{off ? "×" : "◎"}</i>
-                <span>
-                  {t.stationName.split(",")[0]}
-                  <b>
-                    {off
-                      ? "Offline"
-                      : (obs?.valueUgm3?.toFixed(0) ?? "—") + " obs"}
-                  </b>
-                </span>
-              </button>
-            );
-          })}
-          {s.eligibleGrounds.map((g) => (
+    <div className="map-stage">
+      {mapMode === "Plot" ? (
+        <CoordinatePlotFallback
+          pulse={pulseCount}
+          hour={activeHour}
+          snapshot={snapshot}
+          compare={compare}
+          selectedStationId={selectedStationId}
+          onSelectStation={(id) => {
+            setSelectedStationId(id);
+            if (id === "site_1434") triggerPulse();
+          }}
+          onSelectVenue={onSelectGround}
+        />
+      ) : (
+        <div ref={hostRef} className="maplibre-host" />
+      )}
+
+      {/* Minimal Top-Left Map Status Pill */}
+      <div className="map-hud-tl">
+        <span className="map-status-pill">
+          <Radio size={13} className="text-mint" />
+          <span>{compare.uniqueStationHours.length} unique station-hours</span>
+        </span>
+        {fallbackReason && <span className="map-status-pill map-status-pill--warn">{fallbackReason}</span>}
+      </div>
+
+      {/* Minimal Top-Right Mode Switcher + North-Up Reset */}
+      <div className="map-hud-tr">
+        <div className="segmented-control" role="radiogroup" aria-label="Map projection mode">
+          {(["3D", "2D", "Plot"] as const).map((m) => (
             <button
-              key={g.venueId}
-              className="pin reverse"
-              onClick={() => select(g.venueId)}
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={mapMode === m}
+              className={`seg-btn ${mapMode === m ? "seg-btn--active" : ""}`}
+              onClick={() => {
+                setFallbackReason(null);
+                onChangeMode(m);
+              }}
             >
-              <i />
-              <span>
-                {short(g.venueId)}
-                <b>
-                  {hour}:00 ·{" "}
-                  {c.options
-                    .find((o) => o.venueId === g.venueId && o.slotHour === hour)
-                    ?.q50?.toFixed(0) ?? "—"}
-                </b>
-              </span>
+              {m === "3D" && <Layers size={12} />}
+              <span>{m}</span>
             </button>
           ))}
-          {links.map((l, i) => (
-            <div key={i} className="distance">
-              <span>{l.distanceKm.toFixed(2)} km</span>
-            </div>
-          ))}
         </div>
-      )}
-    </>
+
+        {mapMode !== "Plot" && (
+          <button
+            type="button"
+            className="icon-pill-btn"
+            title="Reset north-up view"
+            aria-label="Reset north-up view"
+            onClick={resetCamera}
+          >
+            <Compass size={14} />
+            <span>Reset</span>
+          </button>
+        )}
+      </div>
+
+      {/* Bottom Morning Timeline Dock + Attribution */}
+      <div className="map-hud-bottom">
+        <div className="timeline-dock" role="group" aria-label="Morning decision sequence">
+          <div className="timeline-step">
+            <span className="mono-time">{snapshot.modelInputCutoff.slice(11, 16)}</span>
+            <span className="timeline-lbl">Cutoff</span>
+          </div>
+          <span className="timeline-sep" />
+          <div className="timeline-step">
+            <span className="mono-time">09:00</span>
+            <span className="timeline-lbl">Issue</span>
+          </div>
+          <span className="timeline-sep" />
+          <div className="timeline-slots">
+            {[11, 12, 13].map((hr) => (
+              <button
+                key={hr}
+                type="button"
+                className={`slot-chip ${activeHour === hr ? "slot-chip--active" : ""}`}
+                aria-pressed={activeHour === hr}
+                onClick={() => onSelectHour(hr)}
+              >
+                {hr}:00
+              </button>
+            ))}
+          </div>
+          <span className="timeline-sep" />
+          <div className="timeline-step timeline-step--recheck">
+            <span className="mono-time">10:00</span>
+            <span className="timeline-lbl">Recheck</span>
+          </div>
+        </div>
+
+        <div className="map-attrib">
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+            © OpenStreetMap
+          </a>
+          {" · "}
+          <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">
+            OpenFreeMap
+          </a>
+          {" · "}
+          <a href="https://airquality.xkdr.org/" target="_blank" rel="noreferrer">
+            XKDR CPCB (CC BY 4.0)
+          </a>
+          {" · DDA · Approx. 3D heights"}
+        </div>
+      </div>
+    </div>
   );
-}
+};
