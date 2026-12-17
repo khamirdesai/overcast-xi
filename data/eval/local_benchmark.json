@@ -1,0 +1,31 @@
+{
+  "snapshotId": "delhi-2024-10-17-0900ist",
+  "coldStartMs": 2.93,
+  "upstreamProviderCallsDuringReads": 0,
+  "concurrencyLevels": {
+    "1": {
+      "requests": 1,
+      "errors": 0,
+      "wallMs": 1.19,
+      "warmP50Ms": 1.17,
+      "warmP95Ms": 1.17,
+      "warmMaxMs": 1.17
+    },
+    "10": {
+      "requests": 10,
+      "errors": 0,
+      "wallMs": 6.93,
+      "warmP50Ms": 4.54,
+      "warmP95Ms": 5.99,
+      "warmMaxMs": 5.99
+    },
+    "100": {
+      "requests": 100,
+      "errors": 0,
+      "wallMs": 33.9,
+      "warmP50Ms": 20.65,
+      "warmP95Ms": 30.33,
+      "warmMaxMs": 31.2
+    }
+  }
+}

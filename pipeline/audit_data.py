@@ -161,10 +161,10 @@ def audit_and_clean_measurements(
         counts["rejected_conflicting_duplicates"] = int(conflict_mask.sum())
         df = df[~conflict_mask].copy()
 
-    exact_dup_mask = (grp_sizes[~conflict_mask] > 1) & df.duplicated(subset=key_cols, keep="first")
+    exact_dup_mask = df.duplicated(subset=key_cols, keep="first")
     if exact_dup_mask.any():
         counts["exact_duplicates_collapsed"] = int(exact_dup_mask.sum())
-        df = df.drop_duplicates(subset=key_cols, keep="first").copy()
+        df = df[~exact_dup_mask].copy()
 
     df = df.sort_values(["station_id", "interval_start_ist"]).reset_index(drop=True)
     counts["valid_unique_rows"] = len(df)

@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { performance } from "node:perf_hooks";
 import { resolve } from "node:path";
@@ -101,7 +102,10 @@ async function main(): Promise<void> {
   }
 
   results.upstreamProviderCallsDuringReads = upstreamExternalCalls;
-  console.log(JSON.stringify(results, null, 2));
+  const jsonOut = JSON.stringify(results, null, 2) + "\n";
+  writeFileSync(resolve(dataDir, "eval", "local_benchmark.json"), jsonOut, "utf-8");
+  console.log("=== BENCHMARK SUMMARY ===");
+  console.log(jsonOut);
 
   await new Promise<void>((r) => apiServer.close(() => r()));
   await new Promise<void>((r) => providerStub.close(() => r()));
