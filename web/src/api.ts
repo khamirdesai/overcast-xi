@@ -217,8 +217,12 @@ export const subscribeSquadAlerts = (email: string): Promise<SnsSubscribeRespons
 
 import type {
   ActivityProfileId,
+  ChaosActionRequest,
+  EngineeringStatus,
   GeocodeResponse,
   GlobalExploreResponse,
+  IamDenyProbeResult,
+  StampedeResult,
 } from "@overcast-xi/shared";
 
 export const searchPlaces = (q: string): Promise<GeocodeResponse> =>
@@ -240,3 +244,15 @@ export const fetchGlobalExplore = (params: {
       activity: params.activity,
     })}`
   );
+
+export const fetchEngineeringStatus = (): Promise<EngineeringStatus> =>
+  fetchJson<EngineeringStatus>(`${API_BASE}/engineering/status`);
+
+export const triggerEngineeringChaos = (body: ChaosActionRequest): Promise<EngineeringStatus> =>
+  request<EngineeringStatus>("/engineering/chaos", "POST", undefined, body);
+
+export const runStampedeTest = (city = "Mumbai"): Promise<StampedeResult> =>
+  request<StampedeResult>("/engineering/stampede", "POST", undefined, { city });
+
+export const probeLiveIamDeny = (): Promise<IamDenyProbeResult> =>
+  fetchJson<IamDenyProbeResult>(`${API_BASE}/system/probe-iam-deny`);

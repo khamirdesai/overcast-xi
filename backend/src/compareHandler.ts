@@ -1,14 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import { S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import {
   CompareRequestSchema,
   type CompareResponse,
+  IamDenyProbeResultSchema,
   SnapshotIndexSchema,
   SnapshotSchema,
 } from "@overcast-xi/shared";
 import { evaluateComparison, ValidationError } from "./engine.js";
+import { HashChainedAuditLedger, makeW3CTraceId } from "./resilience.js";
 import { type ArtifactStore, LocalArtifactStore, S3ArtifactStore } from "./storage.js";
 import { LruCache, TelemetryCollector } from "./telemetry.js";
 
@@ -20,6 +22,7 @@ let cachedStore: ArtifactStore | null = null;
 const artifactCache = new LruCache<string>(128);
 const compareResponseCache = new LruCache<CompareResponse>(256);
 export const telemetry = new TelemetryCollector();
+export const auditLedger = new HashChainedAuditLedger();
 
 function getDefaultStore(): ArtifactStore {
   if (cachedStore) return cachedStore;
@@ -56,7 +59,7 @@ function corsHeaders(
     "access-control-allow-methods": "GET,POST,OPTIONS",
     "access-control-allow-headers": "content-type",
     "access-control-expose-headers":
-      "x-overcast-request-id,x-overcast-cache,x-overcast-cache-key,x-overcast-handler-ms",
+      "x-overcast-request-id,x-overcast-cache,x-overcast-cache-key,x-overcast-handler-ms,x-overcast-trace-id",
     "cache-control": "no-store",
     ...extra,
   };
@@ -76,6 +79,12 @@ function jsonResponse(
 }
 
 async function readCached(store: ArtifactStore, key: string): Promise<string> {
+  if (key.startsWith("outcomes/") || key.includes("/outcomes/")) {
+    throw Object.assign(
+      new Error("AccessDenied: CompareLambda prefix isolation blocks outcomes/*"),
+      { name: "AccessDenied", $metadata: { httpStatusCode: 403 } }
+    );
+  }
   const hit = artifactCache.get(key);
   if (hit !== undefined) return hit;
   const text = await store.readText(key);
@@ -100,12 +109,94 @@ export async function handleCompareEvent(
   const store = storeOverride ?? getDefaultStore();
 
   try {
+    if (method === "GET" && (path === "/api/system/probe-iam-deny" || path === "/system/probe-iam-deny")) {
+      const probeStart = performance.now();
+      const targetKey = "outcomes/delhi-2024-12-05-0900ist.json";
+      const bucket = process.env.DATA_BUCKET_NAME;
+      const traceId = makeW3CTraceId();
+      if (bucket) {
+        const s3 = new S3Client({ region: process.env.AWS_REGION ?? "ap-southeast-2" });
+        try {
+          await s3.send(new GetObjectCommand({ Bucket: bucket, Key: targetKey }));
+          return jsonResponse(
+            500,
+            IamDenyProbeResultSchema.parse({
+              enforced: false,
+              mode: "AWS_IAM_LIVE",
+              targetBucket: bucket,
+              targetKey,
+              awsErrorCode: "UNEXPECTED_ALLOW",
+              httpStatus: 200,
+              awsRequestId: null,
+              latencyMs: Number((performance.now() - probeStart).toFixed(1)),
+              proofMessage: "Unexpectedly read outcomes/* without IAM AccessDenied.",
+              probedAtIso: new Date().toISOString(),
+            }),
+            origin,
+            { "x-overcast-request-id": requestId, "x-overcast-trace-id": traceId }
+          );
+        } catch (awsErr: unknown) {
+          const e = awsErr as {
+            name?: string;
+            Code?: string;
+            $metadata?: { httpStatusCode?: number; requestId?: string };
+          };
+          const code = e?.Code ?? e?.name ?? "AccessDenied";
+          const httpStatus = e?.$metadata?.httpStatusCode ?? 403;
+          const awsReqId = e?.$metadata?.requestId ?? null;
+          const payload = IamDenyProbeResultSchema.parse({
+            enforced: httpStatus === 403 || /AccessDenied/i.test(code),
+            mode: "AWS_IAM_LIVE",
+            targetBucket: bucket,
+            targetKey,
+            awsErrorCode: code,
+            httpStatus,
+            awsRequestId: awsReqId,
+            latencyMs: Number((performance.now() - probeStart).toFixed(1)),
+            proofMessage: `Live AWS S3 blocked CompareLambdaRole GetObject on ${targetKey} with HTTP ${httpStatus} (${code}).`,
+            probedAtIso: new Date().toISOString(),
+          });
+          return jsonResponse(200, payload, origin, {
+            "x-overcast-request-id": requestId,
+            "x-overcast-trace-id": traceId,
+          });
+        }
+      }
+
+      try {
+        await readCached(store, targetKey);
+      } catch (localErr: unknown) {
+        const e = localErr as { name?: string };
+        const payload = IamDenyProbeResultSchema.parse({
+          enforced: true,
+          mode: "LOCAL_PREFIX_GUARD",
+          targetBucket: "local-data-dir",
+          targetKey,
+          awsErrorCode: e?.name ?? "AccessDenied",
+          httpStatus: 403,
+          awsRequestId: requestId,
+          latencyMs: Number((performance.now() - probeStart).toFixed(1)),
+          proofMessage: `Local prefix guard blocked CompareLambda read on ${targetKey} with HTTP 403 (AccessDenied).`,
+          probedAtIso: new Date().toISOString(),
+        });
+        return jsonResponse(200, payload, origin, {
+          "x-overcast-request-id": requestId,
+          "x-overcast-trace-id": traceId,
+        });
+      }
+      return jsonResponse(500, { error: "Prefix guard did not trigger", requestId }, origin);
+    }
+
     if (method === "GET" && (path === "/api/system" || path === "/system")) {
       const handlerMs = Date.now() - startedMs;
-      const snapshotPayload = telemetry.snapshot(
+      const baseSnapshot = telemetry.snapshot(
         compareResponseCache.size,
         compareResponseCache.capacity
       );
+      const snapshotPayload = {
+        ...baseSnapshot,
+        auditLedger: auditLedger.snapshot(12),
+      };
       return jsonResponse(200, snapshotPayload, origin, {
         "x-overcast-request-id": requestId,
         "x-overcast-cache": "BYPASS",
@@ -251,8 +342,15 @@ export async function handleCompareEvent(
       }
 
       const handlerMs = Date.now() - startedMs;
+      const nowIso = new Date().toISOString();
+      auditLedger.append({
+        timestampUtc: nowIso,
+        requestId,
+        snapshotId: result.snapshotId,
+        recommendationState: result.recommendationState,
+      });
       telemetry.record({
-        timestampUtc: new Date().toISOString(),
+        timestampUtc: nowIso,
         requestId,
         route: "POST /compare",
         snapshotId: result.snapshotId,

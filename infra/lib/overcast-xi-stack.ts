@@ -56,6 +56,15 @@ export class OvercastXiStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
+    // 3b. Shared L2 Explore Cache & Chaos Override table with native DynamoDB TTL
+    const exploreCacheTable = new dynamodb.Table(this, "ExploreCacheTable", {
+      partitionKey: { name: "cacheKey", type: dynamodb.AttributeType.STRING },
+      timeToLiveAttribute: "expiresAt",
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      encryption: dynamodb.TableEncryption.AWS_MANAGED,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
     // 4. SQS Dead Letter Queue for failed hourly ingestion cycles
     const ingestDlq = new sqs.Queue(this, "IngestDeadLetterQueue", {
       retentionPeriod: cdk.Duration.days(14),
@@ -295,6 +304,13 @@ export class OvercastXiStack extends cdk.Stack {
     );
     liveRole.addToPolicy(
       new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem"],
+        resources: [exploreCacheTable.tableArn],
+      })
+    );
+    liveRole.addToPolicy(
+      new iam.PolicyStatement({
         effect: iam.Effect.DENY,
         actions: ["s3:*"],
         resources: [dataBucket.bucketArn, `${dataBucket.bucketArn}/*`],
@@ -310,6 +326,7 @@ export class OvercastXiStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(15),
       logGroup: liveLogGroup,
       environment: {
+        EXPLORE_CACHE_TABLE: exploreCacheTable.tableName,
         ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
       },
     });
@@ -477,6 +494,7 @@ export class OvercastXiStack extends cdk.Stack {
       "/api/evaluation",
       "/api/spatial",
       "/api/system",
+      "/api/system/probe-iam-deny",
     ]) {
       httpApi.addRoutes({
         path,
@@ -484,10 +502,23 @@ export class OvercastXiStack extends cdk.Stack {
         integration: compareIntegration,
       });
     }
-    for (const path of ["/api/live", "/api/route", "/api/geocode", "/api/explore"]) {
+    for (const path of [
+      "/api/live",
+      "/api/route",
+      "/api/geocode",
+      "/api/explore",
+      "/api/engineering/status",
+    ]) {
       httpApi.addRoutes({
         path,
         methods: [apigwv2.HttpMethod.GET],
+        integration: liveIntegration,
+      });
+    }
+    for (const path of ["/api/engineering/chaos", "/api/engineering/stampede"]) {
+      httpApi.addRoutes({
+        path,
+        methods: [apigwv2.HttpMethod.POST],
         integration: liveIntegration,
       });
     }
@@ -863,6 +894,8 @@ export class OvercastXiStack extends cdk.Stack {
           captainStateTable.metricConsumedReadCapacityUnits(),
           captainStateTable.metricConsumedWriteCapacityUnits(),
           cityPointerTable.metricConsumedWriteCapacityUnits(),
+          exploreCacheTable.metricConsumedReadCapacityUnits(),
+          exploreCacheTable.metricConsumedWriteCapacityUnits(),
         ],
         right: [ingestDlq.metricApproximateNumberOfMessagesVisible()],
       })
@@ -887,6 +920,9 @@ export class OvercastXiStack extends cdk.Stack {
     });
     new cdk.CfnOutput(this, "CaptainStateTableName", {
       value: captainStateTable.tableName,
+    });
+    new cdk.CfnOutput(this, "ExploreCacheTableName", {
+      value: exploreCacheTable.tableName,
     });
     new cdk.CfnOutput(this, "CaptainUserPoolId", {
       value: captainUserPool.userPoolId,

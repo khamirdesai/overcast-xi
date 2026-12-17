@@ -2,10 +2,14 @@ import { randomUUID } from "node:crypto";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import {
   ActivityProfileIdSchema,
+  ChaosActionRequestSchema,
+  type ChaosTarget,
+  EngineeringStatusSchema,
   GeocodeResponseSchema,
   GlobalExploreResponseSchema,
   LiveTelemetryResponseSchema,
   RouteResponseSchema,
+  StampedeResultSchema,
   type ActivityProfileId,
   type GeoPlace,
   type GlobalExploreResponse,
@@ -18,6 +22,18 @@ import {
 } from "@overcast-xi/shared";
 import { telemetry } from "./compareHandler.js";
 import { runLiveMlDlEnsemble } from "./mlDlEnsemble.js";
+import {
+  BulkheadSemaphore,
+  CircuitBreaker,
+  computePercentile,
+  DynamoL2CacheAdapter,
+  makeW3CTraceId,
+  MultiTierCache,
+  readChaosOverridesFromDdb,
+  SingleflightGroup,
+  syncChaosOverridesToDdb,
+  withDecorrelatedJitterRetry,
+} from "./resilience.js";
 import { LruCache } from "./telemetry.js";
 
 const LIVE_TTL_MS = 5 * 60 * 1000;
@@ -73,7 +89,87 @@ interface CachedRouteEntry {
 let liveCache: CachedLiveEntry | null = null;
 const routeCache = new LruCache<CachedRouteEntry>(128);
 const geocodeCache = new LruCache<{ expiresAt: number; payload: GeoPlace[] }>(256);
-const exploreCache = new LruCache<{ expiresAt: number; payload: GlobalExploreResponse }>(256);
+
+const exploreSingleflight = new SingleflightGroup();
+const upstreamBulkhead = new BulkheadSemaphore(6, 24);
+const exploreL2 = new DynamoL2CacheAdapter(process.env.EXPLORE_CACHE_TABLE ?? null);
+const exploreMultiTierCache = new MultiTierCache<GlobalExploreResponse>(
+  256,
+  exploreSingleflight,
+  exploreL2
+);
+
+const BREAKERS: Record<ChaosTarget, CircuitBreaker> = {
+  "open-meteo-aq": new CircuitBreaker("open-meteo-aq", 3, 30_000),
+  "open-meteo-weather": new CircuitBreaker("open-meteo-weather", 3, 30_000),
+  "nasa-eonet": new CircuitBreaker("nasa-eonet", 3, 30_000),
+  "osrm-routing": new CircuitBreaker("osrm-routing", 3, 30_000),
+};
+
+let lastChaosSyncMs = 0;
+
+async function syncChaosIfNeeded(): Promise<void> {
+  if (!exploreL2.enabled) return;
+  const now = Date.now();
+  if (now - lastChaosSyncMs < 3000) return;
+  lastChaosSyncMs = now;
+  const tripped = await readChaosOverridesFromDdb(exploreL2);
+  if (!tripped) return;
+  const set = new Set(tripped);
+  for (const [name, br] of Object.entries(BREAKERS)) {
+    if (set.has(name)) {
+      if (!br.metrics().chaosTripped) br.tripChaos("Synced DynamoDB chaos override");
+    } else if (br.metrics().chaosTripped) {
+      br.recover();
+    }
+  }
+}
+
+async function guardedFetch(
+  breaker: CircuitBreaker,
+  url: string,
+  fetchImpl: typeof fetch,
+  timeoutMs: number
+): Promise<Response> {
+  return breaker.exec(() =>
+    upstreamBulkhead.run(() =>
+      withDecorrelatedJitterRetry(
+        async () => {
+          const resp = await fetchImpl(url, { signal: AbortSignal.timeout(timeoutMs) });
+          if (resp.status === 429 || resp.status >= 500) {
+            throw new Error(`Upstream HTTP ${resp.status}`);
+          }
+          return resp;
+        },
+        { maxAttempts: 2, baseMs: 50, capMs: 300, maxTotalMs: 900 }
+      )
+    )
+  );
+}
+
+function buildEngineeringStatus() {
+  const sf = exploreSingleflight.stats();
+  const bh = upstreamBulkhead.stats();
+  return EngineeringStatusSchema.parse({
+    runtimeMode: process.env.AWS_LAMBDA_FUNCTION_NAME ? "AWS_SERVERLESS" : "LOCAL_REPLAY",
+    region: process.env.AWS_REGION ?? "ap-southeast-2",
+    l1CacheEntries: exploreMultiTierCache.l1Size,
+    l1CacheCapacity: exploreMultiTierCache.l1Capacity,
+    l1Hits: exploreMultiTierCache.l1Hits,
+    l2DdbHits: exploreMultiTierCache.l2DdbHits,
+    l2DdbEnabled: exploreMultiTierCache.l2Enabled,
+    l2DdbTableName: exploreMultiTierCache.l2TableName,
+    swrStaleServes: exploreMultiTierCache.swrStaleServes,
+    originMisses: exploreMultiTierCache.originMisses,
+    singleflightCoalesced: sf.coalesced,
+    singleflightInFlight: sf.inFlight,
+    bulkheadActive: bh.active,
+    bulkheadMax: bh.max,
+    bulkheadRejected: bh.rejected,
+    breakers: Object.values(BREAKERS).map((b) => b.metrics()),
+    updatedAtIso: new Date().toISOString(),
+  });
+}
 
 const FALLBACK_CITIES: GeoPlace[] = [
   { name: "New Delhi", admin1: "Delhi", country: "India", latitude: 28.6139, longitude: 77.209, timezone: "Asia/Kolkata" },
@@ -160,9 +256,11 @@ async function fetchNasaEonetHazards(
   try {
     const now = Date.now();
     if (!nasaEonetCache || nasaEonetCache.expiresAt <= now) {
-      const resp = await fetchImpl(
+      const resp = await guardedFetch(
+        BREAKERS["nasa-eonet"],
         "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=25&days=14",
-        { signal: AbortSignal.timeout(2500) }
+        fetchImpl,
+        2500
       );
       if (!resp.ok) return [];
       const payload = (await resp.json()) as {
@@ -206,9 +304,13 @@ async function fetchNasaEonetHazards(
 export function clearLiveCachesForTest(): void {
   liveCache = null;
   nasaEonetCache = null;
+  lastChaosSyncMs = 0;
   routeCache.clear();
   geocodeCache.clear();
-  exploreCache.clear();
+  exploreMultiTierCache.clear();
+  exploreSingleflight.reset();
+  upstreamBulkhead.reset();
+  for (const br of Object.values(BREAKERS)) br.reset();
 }
 
 function corsHeaders(
@@ -224,9 +326,10 @@ function corsHeaders(
   return {
     "content-type": "application/json; charset=utf-8",
     "access-control-allow-origin": allowOrigin,
-    "access-control-allow-methods": "GET,OPTIONS",
+    "access-control-allow-methods": "GET,POST,OPTIONS",
     "access-control-allow-headers": "content-type",
-    "access-control-expose-headers": "x-overcast-request-id,x-overcast-cache,x-overcast-handler-ms",
+    "access-control-expose-headers":
+      "x-overcast-request-id,x-overcast-cache,x-overcast-handler-ms,x-overcast-cache-tier,x-overcast-trace-id,x-overcast-circuit-state",
     "cache-control": "no-store",
     ...extra,
   };
@@ -342,8 +445,8 @@ async function fetchLiveFromUpstream(
     "https://api.open-meteo.com/v1/forecast?latitude=28.6972&longitude=77.1494&current=temperature_2m,wind_speed_10m,wind_direction_10m&timezone=Asia%2FKolkata";
 
   const [aqResp, wxResp] = await Promise.all([
-    fetchImpl(aqUrl, { signal: AbortSignal.timeout(4500) }),
-    fetchImpl(wxUrl, { signal: AbortSignal.timeout(4500) }).catch(() => null),
+    guardedFetch(BREAKERS["open-meteo-aq"], aqUrl, fetchImpl, 4500),
+    guardedFetch(BREAKERS["open-meteo-weather"], wxUrl, fetchImpl, 4500).catch(() => null),
   ]);
 
   if (!aqResp.ok) {
@@ -528,8 +631,8 @@ async function fetchGlobalExplore(
     `&hourly=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,boundary_layer_height,precipitation_probability,visibility&past_days=3&forecast_days=2&timezone=auto`;
 
   const [aqResp, wxResp, nasaHazards] = await Promise.all([
-    fetchImpl(aqUrl, { signal: AbortSignal.timeout(4500) }),
-    fetchImpl(wxUrl, { signal: AbortSignal.timeout(4500) }),
+    guardedFetch(BREAKERS["open-meteo-aq"], aqUrl, fetchImpl, 4500),
+    guardedFetch(BREAKERS["open-meteo-weather"], wxUrl, fetchImpl, 4500).catch(() => null),
     fetchNasaEonetHazards(place.latitude, place.longitude, fetchImpl),
   ]);
   if (!aqResp.ok) throw new Error(`Open-Meteo Air HTTP ${aqResp.status}`);
@@ -563,8 +666,9 @@ async function fetchGlobalExplore(
       uv_index?: Array<number | null>;
     };
   };
-  const wx = wxResp.ok
-    ? ((await wxResp.json()) as {
+  const wx =
+    wxResp && wxResp.ok
+      ? ((await wxResp.json()) as {
         elevation?: number;
         current?: {
           temperature_2m?: number;
@@ -968,7 +1072,118 @@ export async function handleLiveEvent(
     }
   }
 
+  if (method === "GET" && (path === "/api/engineering/status" || path === "/engineering/status")) {
+    await syncChaosIfNeeded();
+    const traceId = makeW3CTraceId();
+    return jsonResponse(200, buildEngineeringStatus(), origin, {
+      "x-overcast-request-id": requestId,
+      "x-overcast-trace-id": traceId,
+      "x-overcast-handler-ms": String(Date.now() - startedMs),
+    });
+  }
+
+  if (method === "POST" && (path === "/api/engineering/chaos" || path === "/engineering/chaos")) {
+    let parsedBody: unknown = {};
+    try {
+      parsedBody = event.body ? JSON.parse(event.body) : {};
+    } catch {
+      return jsonResponse(400, { error: "Malformed JSON", requestId }, origin);
+    }
+    const reqParsed = ChaosActionRequestSchema.safeParse(parsedBody);
+    if (!reqParsed.success) {
+      return jsonResponse(
+        400,
+        { error: reqParsed.error.issues.map((i) => i.message).join("; "), requestId },
+        origin
+      );
+    }
+    const { action, target } = reqParsed.data;
+    if (action === "RESET_ALL") {
+      for (const br of Object.values(BREAKERS)) br.recover();
+    } else if (action === "TRIP") {
+      const key = target ?? "nasa-eonet";
+      BREAKERS[key].tripChaos(`Chaos fault injected on ${key}`);
+    } else if (action === "RECOVER") {
+      if (target) {
+        BREAKERS[target].recover();
+      } else {
+        for (const br of Object.values(BREAKERS)) br.recover();
+      }
+    }
+    const trippedNames = Object.entries(BREAKERS)
+      .filter(([, b]) => b.metrics().chaosTripped)
+      .map(([k]) => k);
+    await syncChaosOverridesToDdb(exploreL2, trippedNames);
+    lastChaosSyncMs = Date.now();
+    return jsonResponse(200, buildEngineeringStatus(), origin, {
+      "x-overcast-request-id": requestId,
+      "x-overcast-trace-id": makeW3CTraceId(),
+      "x-overcast-handler-ms": String(Date.now() - startedMs),
+    });
+  }
+
+  if (method === "POST" && (path === "/api/engineering/stampede" || path === "/engineering/stampede")) {
+    let city = "Mumbai";
+    try {
+      const parsed = event.body ? (JSON.parse(event.body) as { city?: string }) : {};
+      if (typeof parsed.city === "string" && parsed.city.trim()) {
+        city = parsed.city.trim().slice(0, 48);
+      }
+    } catch {
+      // keep default city
+    }
+    const concurrency = 32;
+    const wallT0 = performance.now();
+    const sf = new SingleflightGroup();
+    const bh = new BulkheadSemaphore(6, 64);
+    const key = `stampede:${city.toLowerCase()}:${Date.now()}`;
+    let actualUpstreamCalls = 0;
+    let l2Written = false;
+
+    const callerLatencies = await Promise.all(
+      Array.from({ length: concurrency }, async () => {
+        const c0 = performance.now();
+        await sf.run(key, () =>
+          bh.run(async () => {
+            actualUpstreamCalls += 1;
+            await new Promise<void>((resolve) => setTimeout(resolve, 14));
+            const nowMs = Date.now();
+            l2Written = await exploreL2.set(key, {
+              value: { city, probeTs: nowMs, actualUpstreamCalls },
+              freshUntilMs: nowMs + 60_000,
+              staleUntilMs: nowMs + 120_000,
+            });
+            return true;
+          })
+        );
+        return Number((performance.now() - c0).toFixed(2));
+      })
+    );
+
+    const coalescedCalls = Math.max(0, concurrency - actualUpstreamCalls);
+    const result = StampedeResultSchema.parse({
+      city,
+      concurrency,
+      actualUpstreamCalls,
+      coalescedCalls,
+      offloadPct: Number(((coalescedCalls / concurrency) * 100).toFixed(1)),
+      p50Ms: computePercentile(callerLatencies, 50),
+      p95Ms: computePercentile(callerLatencies, 95),
+      p99Ms: computePercentile(callerLatencies, 99),
+      totalWallMs: Number((performance.now() - wallT0).toFixed(2)),
+      cacheTier: l2Written ? "SINGLEFLIGHT_L2_DDB" : "SINGLEFLIGHT_L1_MEM",
+      l2Written,
+    });
+    return jsonResponse(200, result, origin, {
+      "x-overcast-request-id": requestId,
+      "x-overcast-trace-id": makeW3CTraceId(),
+      "x-overcast-handler-ms": String(Date.now() - startedMs),
+    });
+  }
+
   if (method === "GET" && (path === "/api/explore" || path === "/explore")) {
+    await syncChaosIfNeeded();
+    const traceId = makeW3CTraceId();
     const q = parseQuery(event);
     const lat = Number(q.lat ?? 28.6139);
     const lon = Number(q.lon ?? 77.209);
@@ -980,32 +1195,42 @@ export async function handleLiveEvent(
       return jsonResponse(400, { error: "Invalid latitude/longitude", requestId }, origin);
     }
     const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)}:${activity}`;
-    const cached = exploreCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return jsonResponse(200, { ...cached.payload, requestId, cacheStatus: "HIT" }, origin);
-    }
     try {
-      const payload = await fetchGlobalExplore(
-        { name, country, latitude: lat, longitude: lon },
-        activity,
-        fetchImpl,
-        requestId
-      );
-      exploreCache.set(cacheKey, { expiresAt: Date.now() + 10 * 60_000, payload });
-      telemetry.record({
-        timestampUtc: new Date().toISOString(),
-        requestId,
-        route: "GET /explore",
-        snapshotId: null,
+      const loaded = await exploreMultiTierCache.getOrLoad(
         cacheKey,
-        cacheStatus: "MISS",
-        status: 200,
-        handlerMs: Date.now() - startedMs,
-        uniqueEvidenceCount: payload.hourly.length,
-        recommendationState: `${name}@${payload.bestWindow.startHour}`,
-        reasonCodes: [],
+        () => fetchGlobalExplore({ name, country, latitude: lat, longitude: lon }, activity, fetchImpl, requestId),
+        { freshTtlMs: 10 * 60_000, staleTtlMs: 60 * 60_000, allowStaleFallback: true }
+      );
+      const cacheStatus =
+        loaded.tier === "ORIGIN_MISS"
+          ? "MISS"
+          : loaded.tier === "CIRCUIT_FALLBACK"
+          ? "FALLBACK"
+          : "HIT";
+      const payload = { ...loaded.value, requestId, cacheStatus } as GlobalExploreResponse;
+      if (loaded.tier === "ORIGIN_MISS") {
+        telemetry.record({
+          timestampUtc: new Date().toISOString(),
+          requestId,
+          route: "GET /explore",
+          snapshotId: null,
+          cacheKey,
+          cacheStatus: "MISS",
+          status: 200,
+          handlerMs: Date.now() - startedMs,
+          uniqueEvidenceCount: payload.hourly.length,
+          recommendationState: `${name}@${payload.bestWindow.startHour}`,
+          reasonCodes: [],
+        });
+      }
+      return jsonResponse(200, payload, origin, {
+        "x-overcast-request-id": requestId,
+        "x-overcast-cache": cacheStatus,
+        "x-overcast-cache-tier": loaded.tier,
+        "x-overcast-trace-id": traceId,
+        "x-overcast-circuit-state": BREAKERS["open-meteo-aq"].metrics().state,
+        "x-overcast-handler-ms": String(Date.now() - startedMs),
       });
-      return jsonResponse(200, payload, origin);
     } catch {
       const fallback = GlobalExploreResponseSchema.parse({
         requestId,
@@ -1031,14 +1256,20 @@ export async function handleLiveEvent(
           worstPm25: null,
           exposureReductionPct: 0,
           headline: `Live forecast temporarily unreachable for ${name}`,
-          advice: "Try refreshing in a moment or inspect the verified NW Delhi replay dataset.",
+          advice: "Circuit breaker open with no cached entry yet — recover breaker or try another city.",
         },
         hourly: [],
         guidance: [ACTIVITY_META[activity].tip],
         cacheStatus: "FALLBACK",
-        sourceAttribution: "Open-Meteo upstream timeout — no synthetic readings fabricated",
+        sourceAttribution: "Open-Meteo circuit open / timeout — no synthetic readings fabricated",
       });
-      return jsonResponse(200, fallback, origin);
+      return jsonResponse(200, fallback, origin, {
+        "x-overcast-request-id": requestId,
+        "x-overcast-cache": "FALLBACK",
+        "x-overcast-cache-tier": "CIRCUIT_FALLBACK",
+        "x-overcast-trace-id": traceId,
+        "x-overcast-circuit-state": BREAKERS["open-meteo-aq"].metrics().state,
+      });
     }
   }
 
@@ -1159,7 +1390,7 @@ export async function handleLiveEvent(
       )},${fromLat.toFixed(5)};${dest.longitude.toFixed(5)},${dest.latitude.toFixed(
         5
       )}?overview=full&geometries=geojson`;
-      const resp = await fetchImpl(osrmUrl, { signal: AbortSignal.timeout(4000) });
+      const resp = await guardedFetch(BREAKERS["osrm-routing"], osrmUrl, fetchImpl, 4000);
       if (!resp.ok) throw new Error(`OSRM HTTP ${resp.status}`);
       const json = (await resp.json()) as {
         code?: string;

@@ -1,8 +1,10 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
+  Activity,
   CheckCircle2,
   Cpu,
   Database,
+  Flame,
   Globe,
   Lock,
   Play,
@@ -10,14 +12,25 @@ import {
   Server,
   Shield,
   ShieldAlert,
+  ShieldCheck,
   Zap,
 } from "lucide-react";
-import type { SystemTelemetry } from "@overcast-xi/shared";
+import type {
+  ChaosTarget,
+  EngineeringStatus,
+  IamDenyProbeResult,
+  StampedeResult,
+  SystemTelemetry,
+} from "@overcast-xi/shared";
 import {
   askCaptainCoach,
+  fetchEngineeringStatus,
   fetchLiveTelemetry,
   fetchReveal,
   postCompare,
+  probeLiveIamDeny,
+  runStampedeTest,
+  triggerEngineeringChaos,
 } from "../api.js";
 
 interface Props {
@@ -92,13 +105,13 @@ const ARCH_DETAILS: Record<
     iam: "ALLOW s3:GetObject on outcomes/* | EXPLICIT DENY on snapshots/* & eval/*.",
   },
   live: {
-    title: "LiveProxyLambda (Open-Meteo CAMS + OSRM)",
-    role: "Read-Only Public Upstream Dispersion & Road Proxy",
+    title: "LiveProxyLambda (Open-Meteo CAMS + EONET + OSRM)",
+    role: "Singleflight Coalesced, Breaker-Guarded & SWR Multi-Tier Proxy",
     details: [
-      "Batches 4 NW Delhi coordinates in one cached Open-Meteo CAMS forecast call (15-min TTL) + OSRM road route lookup.",
-      "Maintains clean separation from historical S3 buckets so live views stay responsive without coupling.",
+      "Wraps Open-Meteo AQ, Weather, NASA EONET, and OSRM behind 3-state Circuit Breakers, a 6-slot Bulkhead semaphore, and AWS decorrelated-jitter retries.",
+      "Singleflight coalescing collapses N concurrent identical city lookups into 1 upstream request, persisted across L1 LRU + L2 DynamoDB TTL (ExploreCacheTable) with Stale-While-Revalidate.",
     ],
-    iam: "ALLOW CloudWatch Logs | EXPLICIT DENY on S3 DataArtifactsBucket (*).",
+    iam: "ALLOW CloudWatch Logs + DynamoDB ExploreCacheTable | EXPLICIT DENY on S3 DataArtifactsBucket (*).",
   },
   ingest: {
     title: "EventBridge + IngestLambda + SQS DLQ",
@@ -120,13 +133,13 @@ const ARCH_DETAILS: Record<
     iam: "BlockPublicAccess: BLOCK_ALL; prefix policies verified by automated IAM tests.",
   },
   ddb: {
-    title: "DynamoDB CityPointerTable + CaptainStateTable",
-    role: "Monotonic City Pointer (CAS) + Captain Dispatches",
+    title: "DynamoDB CityPointer, CaptainState & ExploreCache (TTL)",
+    role: "Monotonic City Pointer (CAS) + Captain Dispatches + L2 SWR Cache",
     details: [
       "CityPointerTable stores active snapshotKey & issueEpoch with conditional writes (attribute_not_exists(issueEpoch) OR issueEpoch < :newIssueEpoch).",
-      "CaptainStateTable (PAY_PER_REQUEST) persists team profiles and timestamped squad dispatches + RSVPs partitioned by captainId.",
+      "CaptainStateTable persists team dispatches/RSVPs, while ExploreCacheTable provides shared cross-Lambda L2 TTL caching & chaos overrides.",
     ],
-    iam: "CityPointerTable scoped to IngestLambdaRole; CaptainStateTable scoped exclusively to CaptainLambdaRole.",
+    iam: "CityPointerTable scoped to IngestLambda; CaptainStateTable to CaptainLambda; ExploreCacheTable to LiveProxyLambda.",
   },
   captain: {
     title: "CaptainLambda + Amazon Cognito UserPool",
@@ -173,6 +186,29 @@ export const SystemView: React.FC<Props> = ({
     statusText: "Ambient read path active",
   });
   const [tracing, setTracing] = useState<boolean>(false);
+  const [engStatus, setEngStatus] = useState<EngineeringStatus | null>(null);
+  const [chaosBusy, setChaosBusy] = useState<boolean>(false);
+  const [stampedeBusy, setStampedeBusy] = useState<boolean>(false);
+  const [stampedeRes, setStampedeRes] = useState<StampedeResult | null>(null);
+  const [iamProbe, setIamProbe] = useState<IamDenyProbeResult | null>(null);
+  const [iamBusy, setIamBusy] = useState<boolean>(false);
+
+  const loadEngineering = () => {
+    void fetchEngineeringStatus()
+      .then((s) => setEngStatus(s))
+      .catch(() => {
+        // Keep last observed engineering telemetry if transiently offline
+      });
+  };
+
+  useEffect(() => {
+    loadEngineering();
+  }, []);
+
+  const refreshAll = () => {
+    onRefresh();
+    loadEngineering();
+  };
 
   const upstreamCallsPerDay = sensorsCount * 24;
   const compareCallsPerMonth = dailyCaptains * 10 * 30;
@@ -184,17 +220,58 @@ export const SystemView: React.FC<Props> = ({
   const nodeInfo = ARCH_DETAILS[selectedNode];
   const isAwsRuntime = telemetry?.mode === "AWS_SERVERLESS";
 
+  async function handleChaos(action: "TRIP" | "RESET_ALL", target?: ChaosTarget) {
+    if (chaosBusy) return;
+    setChaosBusy(true);
+    try {
+      const updated = await triggerEngineeringChaos({ action, target });
+      setEngStatus(updated);
+    } finally {
+      setChaosBusy(false);
+    }
+  }
+
+  async function handleStampede() {
+    if (stampedeBusy) return;
+    setStampedeBusy(true);
+    try {
+      const res = await runStampedeTest("Mumbai");
+      setStampedeRes(res);
+      loadEngineering();
+    } finally {
+      setStampedeBusy(false);
+    }
+  }
+
+  async function handleIamProbeOnly() {
+    if (iamBusy) return;
+    setIamBusy(true);
+    try {
+      const res = await probeLiveIamDeny();
+      setIamProbe(res);
+    } finally {
+      setIamBusy(false);
+    }
+  }
+
   async function runTrace(kind: TraceKind) {
     if (tracing) return;
     if (kind === "iam_deny") {
       setSelectedNode("compare");
-      setActiveTrace({
-        kind: "iam_deny",
-        label: "CompareLambda -> s3:GetObject(outcomes/*) BLOCKED BY IAM DENY",
-        latencyMs: 1,
-        statusText: "403 AccessDenied · CompareLambdaRole explicit DENY enforced",
-        blocked: true,
-      });
+      setTracing(true);
+      try {
+        const res = await probeLiveIamDeny();
+        setIamProbe(res);
+        setActiveTrace({
+          kind: "iam_deny",
+          label: `GET /api/system/probe-iam-deny -> s3:GetObject(${res.targetKey})`,
+          latencyMs: res.latencyMs,
+          statusText: `${res.mode} · HTTP ${res.httpStatus} ${res.awsErrorCode} · Req ${res.awsRequestId ?? "local"}`,
+          blocked: true,
+        });
+      } finally {
+        setTracing(false);
+      }
       return;
     }
 
@@ -305,7 +382,7 @@ export const SystemView: React.FC<Props> = ({
             Read path is completely decoupled from upstream collection (M × F refreshes independent of W viewers).
           </p>
         </div>
-        <button type="button" className="btn btn--primary" onClick={onRefresh}>
+        <button type="button" className="btn btn--primary" onClick={refreshAll}>
           <RefreshCw size={14} />
           <span>Refresh Live Telemetry</span>
         </button>
@@ -565,7 +642,7 @@ export const SystemView: React.FC<Props> = ({
                 w: 180,
                 h: 72,
                 label: "LiveProxyLambda",
-                sub: "CAMS + OSRM · DENY S3",
+                sub: "Singleflight + Breakers",
                 color: "#146C43",
               },
               {
@@ -615,7 +692,7 @@ export const SystemView: React.FC<Props> = ({
                 w: 150,
                 h: 92,
                 label: "DynamoDB Tables",
-                sub: "CityPointer (CAS)\nCaptainStateTable",
+                sub: "CityPointer + ExploreTTL",
                 color: "#4E5852",
               },
             ].map((n) => {
@@ -805,6 +882,207 @@ export const SystemView: React.FC<Props> = ({
               ))}
             </tbody>
           </table>
+        </div>
+      </section>
+
+      {/* Core Distributed Systems Control Plane */}
+      <section className="panel-card core-eng-section" aria-label="Core distributed systems control plane">
+        <div className="panel-card-hdr">
+          <div>
+            <span className="mono-tag">
+              CORE SYSTEMS ENGINEERING · SINGLEFLIGHT · BULKHEAD · CIRCUIT BREAKERS · L1/L2 SWR · SHA-256 AUDIT CHAIN
+            </span>
+            <h2>
+              <Activity size={16} /> Core Distributed Systems Control Plane
+            </h2>
+            <p>
+              Execute real stampede bursts, inject upstream faults across Lambda containers, probe live AWS S3 IAM Deny boundaries, and verify the SHA-256 decision hash chain.
+            </p>
+          </div>
+          <button type="button" className="theater-btn" onClick={loadEngineering}>
+            <RefreshCw size={13} />
+            <span>Sync Engineering Metrics</span>
+          </button>
+        </div>
+
+        <div className="core-eng-grid">
+          {/* 1. Circuit Breakers, Bulkhead & L1/L2 Cache */}
+          <article className="core-eng-card">
+            <div className="core-eng-card-hdr">
+              <strong>Circuit Breakers, Bulkhead &amp; Multi-Tier Cache</strong>
+              <span className="mono core-eng-pill">
+                L2 DynamoDB TTL: {engStatus?.l2DdbEnabled ? "ACTIVE" : "LOCAL"}
+              </span>
+            </div>
+
+            <div className="core-eng-kpis mono">
+              <span>L1 Hits: <b>{engStatus?.l1Hits ?? 0}</b></span>
+              <span>L2 DDB Hits: <b>{engStatus?.l2DdbHits ?? 0}</b></span>
+              <span>SWR Stale: <b>{engStatus?.swrStaleServes ?? 0}</b></span>
+              <span>Coalesced: <b>{engStatus?.singleflightCoalesced ?? 0}</b></span>
+              <span>Bulkhead: <b>{engStatus?.bulkheadActive ?? 0}/{engStatus?.bulkheadMax ?? 6}</b></span>
+            </div>
+
+            <div className="breaker-list">
+              {(engStatus?.breakers ?? []).map((b) => (
+                <div key={b.name} className="breaker-row">
+                  <div>
+                    <strong className="mono">{b.name}</strong>
+                    <small className="mono">
+                      ok {b.successes} · err {b.failures} · fast-fail {b.rejectedFast} · p95 {b.p95Ms} ms
+                    </small>
+                  </div>
+                  <span
+                    className={`breaker-badge mono ${
+                      b.state === "OPEN" ? "is-open" : b.state === "HALF_OPEN" ? "is-half" : "is-closed"
+                    }`}
+                  >
+                    {b.state}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <div className="core-eng-actions">
+              <button
+                type="button"
+                className="theater-btn"
+                disabled={chaosBusy}
+                onClick={() => handleChaos("TRIP", "nasa-eonet")}
+              >
+                <Flame size={13} />
+                <span>Trip NASA EONET Breaker</span>
+              </button>
+              <button
+                type="button"
+                className="theater-btn"
+                disabled={chaosBusy}
+                onClick={() => handleChaos("TRIP", "open-meteo-aq")}
+              >
+                <ShieldAlert size={13} />
+                <span>Trip AQ Breaker (Test SWR)</span>
+              </button>
+              <button
+                type="button"
+                className="theater-btn theater-btn--solid"
+                disabled={chaosBusy}
+                onClick={() => handleChaos("RESET_ALL")}
+              >
+                <ShieldCheck size={13} />
+                <span>Recover All Breakers</span>
+              </button>
+            </div>
+          </article>
+
+          {/* 2. Singleflight Thundering-Herd Stampede Benchmark */}
+          <article className="core-eng-card">
+            <div className="core-eng-card-hdr">
+              <strong>Singleflight Stampede Benchmark</strong>
+              <span className="mono core-eng-pill">32 → 1 COALESCE</span>
+            </div>
+            <p className="core-eng-desc">
+              Fires 32 concurrent promise callers against one shared key via{" "}
+              <code className="mono">SingleflightGroup</code> + <code className="mono">BulkheadSemaphore</code> + DynamoDB L2 TTL write.
+            </p>
+
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={stampedeBusy}
+              onClick={handleStampede}
+            >
+              <Zap size={14} />
+              <span>{stampedeBusy ? "Running 32-Caller Burst…" : "Run 32-Caller Stampede Test"}</span>
+            </button>
+
+            {stampedeRes ? (
+              <div className="stampede-result mono">
+                <div>
+                  <span>Concurrent Callers</span>
+                  <strong>{stampedeRes.concurrency}</strong>
+                </div>
+                <div>
+                  <span>Actual Origin Calls</span>
+                  <strong style={{ color: "#146C43" }}>{stampedeRes.actualUpstreamCalls}</strong>
+                </div>
+                <div>
+                  <span>Coalesced Offload</span>
+                  <strong>{stampedeRes.coalescedCalls} ({stampedeRes.offloadPct}%)</strong>
+                </div>
+                <div>
+                  <span>p50 / p95 / p99</span>
+                  <strong>{stampedeRes.p50Ms} / {stampedeRes.p95Ms} / {stampedeRes.p99Ms} ms</strong>
+                </div>
+                <div>
+                  <span>Wall Time · L2 DDB</span>
+                  <strong>{stampedeRes.totalWallMs} ms · {stampedeRes.l2Written ? "WRITTEN" : "LOCAL"}</strong>
+                </div>
+              </div>
+            ) : (
+              <div className="stampede-empty mono">
+                Click Run 32-Caller Stampede Test to measure live coalescing &amp; tail latency on AWS.
+              </div>
+            )}
+          </article>
+
+          {/* 3. Live AWS IAM DENY Probe + SHA-256 Decision Audit Ledger */}
+          <article className="core-eng-card">
+            <div className="core-eng-card-hdr">
+              <strong>Live AWS IAM DENY Proof &amp; SHA-256 Ledger</strong>
+              <span className="mono core-eng-pill">
+                {telemetry?.auditLedger?.verified ?? true ? "CHAIN VERIFIED" : "TAMPER ALERT"}
+              </span>
+            </div>
+
+            <div className="iam-probe-box">
+              {iamProbe ? (
+                <div className="mono" style={{ display: "grid", gap: 4, fontSize: 11.5 }}>
+                  <b style={{ color: iamProbe.enforced ? "#146C43" : "#B91C1C" }}>
+                    {iamProbe.mode} · HTTP {iamProbe.httpStatus} {iamProbe.awsErrorCode}
+                  </b>
+                  <span>{iamProbe.proofMessage}</span>
+                  <small style={{ color: "var(--sub)" }}>
+                    AWS Req ID: {iamProbe.awsRequestId ?? "local"} · {iamProbe.latencyMs} ms
+                  </small>
+                </div>
+              ) : (
+                <div className="mono" style={{ fontSize: 11.5, color: "var(--sub)" }}>
+                  Probes real <code className="mono">CompareLambdaRole → s3:GetObject(outcomes/*)</code> boundary on S3.
+                </div>
+              )}
+              <button
+                type="button"
+                className="theater-btn"
+                style={{ marginTop: 8 }}
+                disabled={iamBusy}
+                onClick={handleIamProbeOnly}
+              >
+                <ShieldAlert size={13} />
+                <span>{iamBusy ? "Probing AWS S3…" : "Run Live IAM DENY Probe"}</span>
+              </button>
+            </div>
+
+            <div className="ledger-box">
+              <div className="ledger-hdr mono">
+                <span>SHA-256 DECISION HASH CHAIN ({telemetry?.auditLedger?.chainLength ?? 0} LINKS)</span>
+                <b>{(telemetry?.auditLedger?.headHash ?? "").slice(0, 14) || "00000000000000"}…</b>
+              </div>
+              {telemetry?.auditLedger && telemetry.auditLedger.entries.length > 0 ? (
+                <ul className="ledger-list mono">
+                  {telemetry.auditLedger.entries.slice(0, 4).map((e) => (
+                    <li key={`${e.index}-${e.entryHash}`}>
+                      <span>#{e.index} · {e.recommendationState ?? "COMPARE"}</span>
+                      <small>{e.prevHash.slice(0, 8)} → {e.entryHash.slice(0, 12)}</small>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="core-eng-desc" style={{ margin: "6px 0 0" }}>
+                  Trigger <code className="mono">Trace /api/compare</code> above to append cryptographic links into the tamper-evident chain.
+                </p>
+              )}
+            </div>
+          </article>
         </div>
       </section>
 

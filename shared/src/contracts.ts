@@ -406,6 +406,27 @@ export const RequestTraceEntrySchema = z.object({
 });
 export type RequestTraceEntry = z.infer<typeof RequestTraceEntrySchema>;
 
+export const AuditLedgerEntrySchema = z.object({
+  index: z.number().int().nonnegative(),
+  timestampUtc: z.string(),
+  requestId: z.string(),
+  snapshotId: z.string().nullable(),
+  recommendationState: z.string().nullable(),
+  prevHash: z.string(),
+  entryHash: z.string(),
+});
+export type AuditLedgerEntry = z.infer<typeof AuditLedgerEntrySchema>;
+
+export const AuditLedgerSnapshotSchema = z.object({
+  verified: z.boolean(),
+  chainLength: z.number().int().nonnegative(),
+  headHash: z.string(),
+  genesisHash: z.string(),
+  tamperedIndex: z.number().int().nullable(),
+  entries: z.array(AuditLedgerEntrySchema),
+});
+export type AuditLedgerSnapshot = z.infer<typeof AuditLedgerSnapshotSchema>;
+
 export const SystemTelemetrySchema = z.object({
   schemaVersion: z.string(),
   service: z.string(),
@@ -440,6 +461,7 @@ export const SystemTelemetrySchema = z.object({
     dlqRetentionDays: z.number().int(),
   }),
   recentTraces: z.array(RequestTraceEntrySchema),
+  auditLedger: AuditLedgerSnapshotSchema.optional(),
 });
 export type SystemTelemetry = z.infer<typeof SystemTelemetrySchema>;
 
@@ -900,3 +922,85 @@ export const GlobalExploreResponseSchema = z.object({
   sourceAttribution: z.string(),
 });
 export type GlobalExploreResponse = z.infer<typeof GlobalExploreResponseSchema>;
+
+export const CircuitBreakerStateSchema = z.enum(["CLOSED", "OPEN", "HALF_OPEN"]);
+export type CircuitBreakerState = z.infer<typeof CircuitBreakerStateSchema>;
+
+export const CircuitBreakerMetricsSchema = z.object({
+  name: z.string(),
+  state: CircuitBreakerStateSchema,
+  failures: z.number().int().nonnegative(),
+  consecutiveFailures: z.number().int().nonnegative(),
+  successes: z.number().int().nonnegative(),
+  rejectedFast: z.number().int().nonnegative(),
+  openedAtIso: z.string().nullable(),
+  lastError: z.string().nullable(),
+  p50Ms: z.number().nonnegative(),
+  p95Ms: z.number().nonnegative(),
+  chaosTripped: z.boolean(),
+});
+export type CircuitBreakerMetrics = z.infer<typeof CircuitBreakerMetricsSchema>;
+
+export const EngineeringStatusSchema = z.object({
+  runtimeMode: z.string(),
+  region: z.string(),
+  l1CacheEntries: z.number().int().nonnegative(),
+  l1CacheCapacity: z.number().int().positive(),
+  l1Hits: z.number().int().nonnegative(),
+  l2DdbHits: z.number().int().nonnegative(),
+  l2DdbEnabled: z.boolean(),
+  l2DdbTableName: z.string().nullable(),
+  swrStaleServes: z.number().int().nonnegative(),
+  originMisses: z.number().int().nonnegative(),
+  singleflightCoalesced: z.number().int().nonnegative(),
+  singleflightInFlight: z.number().int().nonnegative(),
+  bulkheadActive: z.number().int().nonnegative(),
+  bulkheadMax: z.number().int().positive(),
+  bulkheadRejected: z.number().int().nonnegative(),
+  breakers: z.array(CircuitBreakerMetricsSchema),
+  updatedAtIso: z.string(),
+});
+export type EngineeringStatus = z.infer<typeof EngineeringStatusSchema>;
+
+export const ChaosTargetSchema = z.enum([
+  "open-meteo-aq",
+  "open-meteo-weather",
+  "nasa-eonet",
+  "osrm-routing",
+]);
+export type ChaosTarget = z.infer<typeof ChaosTargetSchema>;
+
+export const ChaosActionRequestSchema = z.object({
+  action: z.enum(["TRIP", "RECOVER", "RESET_ALL"]),
+  target: ChaosTargetSchema.optional(),
+});
+export type ChaosActionRequest = z.infer<typeof ChaosActionRequestSchema>;
+
+export const StampedeResultSchema = z.object({
+  city: z.string(),
+  concurrency: z.number().int().positive(),
+  actualUpstreamCalls: z.number().int().nonnegative(),
+  coalescedCalls: z.number().int().nonnegative(),
+  offloadPct: z.number().nonnegative(),
+  p50Ms: z.number().nonnegative(),
+  p95Ms: z.number().nonnegative(),
+  p99Ms: z.number().nonnegative(),
+  totalWallMs: z.number().nonnegative(),
+  cacheTier: z.string(),
+  l2Written: z.boolean(),
+});
+export type StampedeResult = z.infer<typeof StampedeResultSchema>;
+
+export const IamDenyProbeResultSchema = z.object({
+  enforced: z.boolean(),
+  mode: z.enum(["AWS_IAM_LIVE", "LOCAL_PREFIX_GUARD"]),
+  targetBucket: z.string(),
+  targetKey: z.string(),
+  awsErrorCode: z.string(),
+  httpStatus: z.number().int(),
+  awsRequestId: z.string().nullable(),
+  latencyMs: z.number().nonnegative(),
+  proofMessage: z.string(),
+  probedAtIso: z.string(),
+});
+export type IamDenyProbeResult = z.infer<typeof IamDenyProbeResultSchema>;

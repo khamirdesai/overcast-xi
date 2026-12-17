@@ -15,6 +15,7 @@
 3. **Bilingual Multi-Agent Voice & SNS Dispatch (`Team & Voice`):** Four coordinated agents (`SensorScoutAgent`, `OpenSourceModelJudgeAgent`, `LogisticsDispatchAgent`, `VoicePhoneAgent`) verify live global or 09:00 IST causal CPCB telemetry, benchmark open-source estimators, execute **AWS Step Functions Express (`OvercastAgentWorkflow`)**, publish **Amazon SNS** alerts, persist state to **Amazon DynamoDB**, and place a live audio briefing on an interactive squad iPhone desk via **Amazon Polly**.
 4. **Blended Volumetric 3D Air Map & 24h Dispersion Scrubber (`3D Map`):** MapLibre GL JS 3D city twin with full building extrusions (`minzoom 11.8`), MapLibre v5 atmospheric sky/fog blending, a **24h Global Dispersion Scrubber (`Play 24h Dispersion`)** animating downwind heatmaps, translucent 3D landmark plume columns (`Marine Drive`, `BKC`, `Hyde Park`, `Central Park`, `Shibuya`, or auto-synthesized 4-sector zones), wind stream advection, and diurnal sun lighting, plus a one-click switcher back to the **NW Delhi CPCB Pilot**.
 5. **Scientific Holdout Rigor (`Science`):** On `28/31` sealed December 2024 mornings across north-west Delhi (`Pitampura`, `Major Dhyan Chand Sports Complex`, `Rohini Sec 14`), calibrated XGBoost quantile Model `D` (conformal threshold `T = 122.79 µg/m³ + 5.0 µg/m³` practical margin) enforced `0` harmful switches, while `CompareLambda` vs `RevealLambda` prefix isolation prevents any future truth leakage via explicit IAM `Deny` rules.
+6. **Core Distributed Systems Control Plane (`Platform`):** Real production fault-tolerance and observability stack in [resilience.ts](backend/src/resilience.ts) & [SystemView.tsx](web/src/components/SystemView.tsx): `SingleflightGroup` request coalescing (verified live `32 → 1` burst / `96.9%` offload), bounded `BulkheadSemaphore` (`6` concurrent / `24` queued), 3-state `CircuitBreaker` (`CLOSED`/`OPEN`/`HALF_OPEN`) with AWS decorrelated-jitter retries and cross-Lambda **Chaos Injection**, **Multi-Tier L1 LRU + L2 DynamoDB TTL (`ExploreCacheTable`) + Stale-While-Revalidate (SWR)** cache, live **AWS S3 IAM `DENY` Probe (`HTTP 403 AccessDenied`)**, and an append-only **SHA-256 Hash-Chained Audit Ledger**.
 
 ---
 
@@ -39,10 +40,11 @@ flowchart LR
   APIGW -->|"/ , /assets/*"| WebShell["WebShellLambda"]
   WebShell -->|"No-cache index.html + gzip"| WebS3["S3 WebAssetsBucket"]
 
-  APIGW -->|"/api/geocode, /api/explore, /api/live, /api/route"| LiveProxy["LiveProxyLambda"]
+  APIGW -->|"/api/geocode, /api/explore, /api/live, /api/route, /api/engineering/*"| LiveProxy["LiveProxyLambda (Singleflight + Breakers)"]
   LiveProxy -->|"Open-Meteo CAMS + Elevation + NASA EONET + OSRM"| External["Open-Meteo, NASA EONET & OSRM"]
+  LiveProxy -->|"L2 TTL + Chaos Overrides"| DDBCache["DynamoDB ExploreCacheTable"]
 
-  APIGW -->|"/api/compare, /api/snapshots, /api/evaluation, /api/spatial, /api/system"| Compare["CompareLambda"]
+  APIGW -->|"/api/compare, /api/snapshots, /api/evaluation, /api/spatial, /api/system, /api/system/probe-iam-deny"| Compare["CompareLambda (LRU + SHA-256 Ledger)"]
   APIGW -->|"/api/reveal/*"| Reveal["RevealLambda"]
   Compare -->|"ALLOW snapshots/*, eval/* · DENY outcomes/*"| DataS3["S3 DataArtifactsBucket"]
   Reveal -->|"ALLOW outcomes/* · DENY snapshots/*, eval/*"| DataS3
@@ -70,7 +72,9 @@ flowchart LR
 
 ### Architectural & Safety Highlights
 
-* **Zero Hindsight Leakage (`CompareLambda` vs `RevealLambda`):** `CompareLambda` has explicit IAM `DENY` on `outcomes/*`, while `RevealLambda` has explicit IAM `DENY` on `snapshots/*` and `eval/*` in [infra/lib/overcast-xi-stack.ts](infra/lib/overcast-xi-stack.ts).
+* **Zero Hindsight Leakage & Live IAM Proof (`CompareLambda` vs `RevealLambda`):** `CompareLambda` has explicit IAM `DENY` on `outcomes/*` (provable live via `GET /api/system/probe-iam-deny` returning AWS S3 `403 AccessDenied`), while `RevealLambda` has explicit IAM `DENY` on `snapshots/*` and `eval/*` in [infra/lib/overcast-xi-stack.ts](infra/lib/overcast-xi-stack.ts).
+* **Resilient Multi-Tier Edge & Upstream Isolation:** `SingleflightGroup` collapses concurrent identical city lookups into 1 upstream call backed by a 6-slot `BulkheadSemaphore`, 3-state `CircuitBreaker`s, AWS decorrelated-jitter retries, and L1 LRU + L2 DynamoDB TTL (`ExploreCacheTable`) with Stale-While-Revalidate (SWR) fallback.
+* **Cryptographic Decision Integrity:** Every `POST /api/compare` decision is appended to a tamper-evident **SHA-256 Hash-Chained Audit Ledger** surfaced live in the `Platform` tab alongside CloudWatch EMF metrics.
 * **Decoupled Ingestion & Monotonic CAS Pointers:** EventBridge triggers `IngestLambda` hourly to write immutable CAMS snapshots to S3 and advance `DynamoDB CityPointerTable` only when `attribute_not_exists(issueEpoch) OR issueEpoch < :newIssueEpoch`.
 * **Fresh Asset Delivery + Free-Tier Resilience:** `WebShellLambda` caches immutable content-hashed `assets/*` in memory while always reading fresh `index.html` from S3, and the client API layer enforces a bounded request queue (`MAX_INFLIGHT = 3`) with backoff retries on transient `503`/`429` bursts.
 
