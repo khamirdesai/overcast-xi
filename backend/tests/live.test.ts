@@ -146,4 +146,71 @@ describe("Overcast XI LiveProxyLambda (/api/live & /api/route)", () => {
     expect(route.durationMin).toBe(12.4);
     expect(route.geometry).toHaveLength(3);
   });
+
+  it("geocodes global cities and computes cleanest 2-hour activity windows", async () => {
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("geocoding-api.open-meteo.com")) {
+        return new Response(
+          JSON.stringify({
+            results: [
+              {
+                name: "Sydney",
+                admin1: "New South Wales",
+                country: "Australia",
+                latitude: -33.8688,
+                longitude: 151.2093,
+                timezone: "Australia/Sydney",
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes("air-quality-api.open-meteo.com")) {
+        const times = Array.from({ length: 24 }, (_, h) => `2026-12-17T${String(h).padStart(2, "0")}:00`);
+        const pm25 = times.map((_, h) => (h >= 13 && h <= 14 ? 8.0 : h === 8 ? 40.0 : 22.0));
+        return new Response(
+          JSON.stringify({
+            timezone: "Australia/Sydney",
+            current: { pm2_5: 18.0, pm10: 29.0, us_aqi: 62, uv_index: 4.5 },
+            hourly: { time: times, pm2_5: pm25, pm10: pm25, us_aqi: pm25, uv_index: times.map(() => 3) },
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          current: { temperature_2m: 23.5, wind_speed_10m: 16.0, wind_direction_10m: 120 },
+          hourly: { temperature_2m: Array(24).fill(23.0), wind_speed_10m: Array(24).fill(16.0) },
+        }),
+        { status: 200 }
+      );
+    };
+
+    const geoRes = (await handleLiveEvent(
+      makeEvent("/api/geocode", { q: "Sydney" }),
+      mockFetch
+    )) as APIGatewayProxyStructuredResultV2;
+    expect(geoRes.statusCode).toBe(200);
+    const geo = JSON.parse(geoRes.body ?? "{}");
+    expect(geo.places[0].name).toBe("Sydney");
+
+    const expRes = (await handleLiveEvent(
+      makeEvent("/api/explore", {
+        lat: "-33.8688",
+        lon: "151.2093",
+        name: "Sydney",
+        country: "Australia",
+        activity: "running",
+      }),
+      mockFetch
+    )) as APIGatewayProxyStructuredResultV2;
+    expect(expRes.statusCode).toBe(200);
+    const exp = JSON.parse(expRes.body ?? "{}");
+    expect(exp.bestWindow.startHour).toBe(13);
+    expect(exp.bestWindow.endHour).toBe(15);
+    expect(exp.bestWindow.avgPm25).toBe(8.0);
+    expect(exp.bestWindow.exposureReductionPct).toBe(80);
+  });
 });

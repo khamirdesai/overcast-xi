@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { beforeEach, describe, expect, it } from "vitest";
-import { handleAgentEvent, type AgentStore, type StepFunctionsExecutor } from "../src/agentHandler.js";
+import { handleAgentEvent, type AgentStore, type SnsNotifier, type StepFunctionsExecutor } from "../src/agentHandler.js";
 import { LocalArtifactStore } from "../src/storage.js";
 import { clearVoiceCacheForTest, handleVoiceEvent, type PollyInvoker } from "../src/voiceHandler.js";
 
@@ -115,5 +115,45 @@ describe("Overcast XI Voice Agent (Polly) & Multi-Agent Orchestrator", () => {
     expect(body.voice.source).toBe("AWS_POLLY_GENERATIVE");
     expect(agentStore.runs).toHaveLength(1);
     expect(agentStore.decisions).toHaveLength(1);
+  });
+
+  it("synthesizes Hindi (hi-IN) Kajal Neural voice and publishes SNS alert", async () => {
+    const store = new LocalArtifactStore(DATA_DIR);
+    const agentStore = new MemoryAgentStore();
+    const mockPolly: PollyInvoker = {
+      async synthesize({ voiceId, engine, languageCode }) {
+        expect(voiceId).toBe("Kajal");
+        expect(engine).toBe("neural");
+        expect(languageCode).toBe("hi-IN");
+        return Uint8Array.from([73, 68, 51, 9]);
+      },
+    };
+    const mockSns: SnsNotifier = {
+      async publishBrief() {
+        return "sns-msg-hi-001";
+      },
+    };
+
+    const resp = (await handleAgentEvent(
+      makeEvent("POST", "/api/agent/run", {
+        prompt: "हिंदी में अपडेट दें",
+        mode: "REPLAY",
+        language: "hi-IN",
+        voiceId: "Arjun",
+      }),
+      store,
+      agentStore,
+      mockPolly,
+      undefined,
+      mockSns
+    )) as APIGatewayProxyStructuredResultV2;
+
+    expect(resp.statusCode).toBe(200);
+    const body = JSON.parse(resp.body ?? "{}");
+    expect(body.snsMessageId).toBe("sns-msg-hi-001");
+    expect(body.voice.source).toBe("AWS_POLLY_NEURAL");
+    expect(body.voice.voiceId).toBe("Kajal");
+    expect(body.voice.language).toBe("hi-IN");
+    expect(body.spokenBrief).toContain("ओवरकास्ट");
   });
 });

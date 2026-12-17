@@ -75,7 +75,11 @@ export function createLocalServer(customStore = store): http.Server {
       rawPath === "/api/live" ||
       rawPath === "/live" ||
       rawPath === "/api/route" ||
-      rawPath === "/route";
+      rawPath === "/route" ||
+      rawPath === "/api/geocode" ||
+      rawPath === "/geocode" ||
+      rawPath === "/api/explore" ||
+      rawPath === "/explore";
     const isCaptain = rawPath.startsWith("/api/captain/") || rawPath.startsWith("/captain/");
     const isCoach = rawPath === "/api/coach" || rawPath === "/coach";
     const isVoice = rawPath === "/api/voice" || rawPath === "/voice";

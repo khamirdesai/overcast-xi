@@ -17,12 +17,16 @@ import {
   Volume2,
 } from "lucide-react";
 import type {
+  ActivityProfileId,
   AgentRunResponse,
+  GeoPlace,
+  GlobalExploreResponse,
   RsvpSubmit,
   SaveDecisionInput,
   VoiceId,
+  VoiceLanguage,
 } from "@overcast-xi/shared";
-import { runAgentMission, synthesizeVoice } from "../api.js";
+import { runAgentMission, subscribeSquadAlerts, synthesizeVoice } from "../api.js";
 import type { useCaptain } from "../useCaptain.js";
 import type { Planner } from "../usePlanner.js";
 import { shortGroundName } from "./PlannerSidebar.js";
@@ -32,6 +36,9 @@ interface Props {
   planner: Planner;
   snapshotId: string;
   draft?: SaveDecisionInput;
+  selectedPlace?: GeoPlace;
+  selectedActivity?: ActivityProfileId;
+  exploreData?: GlobalExploreResponse | null;
   reducedMotion: boolean;
   onJump3D: () => void;
 }
@@ -105,11 +112,18 @@ export const VoiceAgentStudio: React.FC<Props> = ({
   planner,
   snapshotId,
   draft,
+  selectedPlace,
+  selectedActivity,
+  exploreData,
   reducedMotion,
   onJump3D,
 }) => {
   const [prompt, setPrompt] = useState<string>(PRESET_MISSIONS[0].prompt);
   const [voiceId, setVoiceId] = useState<VoiceId>("Arjun");
+  const [language, setLanguage] = useState<VoiceLanguage>("en-IN");
+  const [snsEmail, setSnsEmail] = useState<string>("");
+  const [snsNotice, setSnsNotice] = useState<string | null>(null);
+  const [snsBusy, setSnsBusy] = useState<boolean>(false);
   const [running, setRunning] = useState<boolean>(false);
   const [activeAnimStep, setActiveAnimStep] = useState<number>(3);
   const [mission, setMission] = useState<AgentRunResponse | null>(null);
@@ -162,11 +176,19 @@ export const VoiceAgentStudio: React.FC<Props> = ({
 
   async function executeMission(
     customPrompt = prompt,
-    opts?: { mode?: "live" | "replay"; outage?: boolean; tie?: boolean; autoPlay?: boolean; selectedVoice?: VoiceId }
+    opts?: {
+      mode?: "live" | "replay";
+      outage?: boolean;
+      tie?: boolean;
+      autoPlay?: boolean;
+      selectedVoice?: VoiceId;
+      selectedLang?: VoiceLanguage;
+    }
   ) {
     if (running) return;
     const useMode = opts?.mode ?? planner.dataMode;
     const vId = opts?.selectedVoice ?? voiceId;
+    const vLang = opts?.selectedLang ?? language;
     setRunning(true);
     setErrText(null);
     setActiveAnimStep(0);
@@ -186,10 +208,19 @@ export const VoiceAgentStudio: React.FC<Props> = ({
         simulateOutage: Boolean(opts?.outage),
         traceTie: Boolean(opts?.tie),
         voiceId: vId,
+        language: vLang,
         originLabel: planner.origin.label,
         autoDispatch: false,
         synthesizeVoice: true,
-        liveSummary: liveBest
+        liveSummary: exploreData
+          ? {
+              bestVenueId: selectedPlace?.name ?? "global",
+              bestVenueName: `${exploreData.place.name} (${exploreData.activityLabel})`,
+              bestHour: exploreData.bestWindow.startHour,
+              pm25Ugm3: exploreData.bestWindow.avgPm25,
+              windKmh: exploreData.current.windKmh,
+            }
+          : liveBest
           ? {
               bestVenueId: liveBest.venueId,
               bestVenueName: liveBest.venueName,
@@ -286,11 +317,29 @@ export const VoiceAgentStudio: React.FC<Props> = ({
 
     setVoiceBusy(true);
     try {
-      const ackText = `Acknowledged Rohan Verma marked ${RESPONSES[status]} for ${shortGroundName(baseDraft.venueId)} at ${baseDraft.slotHour} hundred hours. Logged to DynamoDB.`;
-      const v = await synthesizeVoice({ text: ackText, voiceId });
+      const ackText =
+        language === "hi-IN"
+          ? `रोहन वर्मा की स्थिति ${RESPONSES[status]} के रूप में डायनामोडीबी में दर्ज कर ली गई है।`
+          : `Acknowledged Rohan Verma marked ${RESPONSES[status]} for ${shortGroundName(baseDraft.venueId)} at ${baseDraft.slotHour} hundred hours. Logged to DynamoDB.`;
+      const v = await synthesizeVoice({ text: ackText, voiceId, language });
       playBase64Audio(v.audioBase64, ackText);
     } finally {
       setVoiceBusy(false);
+    }
+  }
+
+  async function handleSnsSubscribe(e: React.FormEvent) {
+    e.preventDefault();
+    if (!snsEmail.trim() || snsBusy) return;
+    setSnsBusy(true);
+    setSnsNotice(null);
+    try {
+      const r = await subscribeSquadAlerts(snsEmail.trim());
+      setSnsNotice(r.message);
+    } catch (err) {
+      setSnsNotice(err instanceof Error ? err.message : "Subscription failed");
+    } finally {
+      setSnsBusy(false);
     }
   }
 
@@ -313,8 +362,15 @@ export const VoiceAgentStudio: React.FC<Props> = ({
           <span className="mono-tag">
             AUTONOMOUS VOICE &amp; TASK AGENTS · AWS STEP FUNCTIONS + POLLY GENERATIVE + OPEN-SOURCE ML
           </span>
-          <h1 className="page-title">Captain Voice Command, Multi-Agent Swarm &amp; Live Phone Actions</h1>
+          <h1 className="page-title">
+            {selectedPlace
+              ? `${selectedPlace.name} · Voice Command, Multi-Agent Swarm & Squad Phone`
+              : "Captain Voice Command, Multi-Agent Swarm & Live Phone Actions"}
+          </h1>
           <p className="page-subtitle">
+            {exploreData
+              ? `Synced to ${exploreData.place.name} (${exploreData.activityLabel}: ${exploreData.bestWindow.headline}). `
+              : ""}
             Speak or launch a mission. Four specialized agents verify air data, vote across open-source ML models, run AWS Step Functions, persist to DynamoDB, and call your squad phone with real Amazon Polly audio.
           </p>
         </div>
@@ -348,14 +404,33 @@ export const VoiceAgentStudio: React.FC<Props> = ({
           />
 
           <select
+            aria-label="Voice language"
+            className="agent-voice-select"
+            value={language}
+            onChange={(e) => {
+              const nextLang = e.target.value as VoiceLanguage;
+              setLanguage(nextLang);
+              if (nextLang === "hi-IN") setVoiceId("Kajal");
+            }}
+          >
+            <option value="en-IN">English (en-IN)</option>
+            <option value="hi-IN">हिन्दी (hi-IN)</option>
+          </select>
+
+          <select
             aria-label="Amazon Polly voice"
             className="agent-voice-select"
-            value={voiceId}
+            value={language === "hi-IN" ? "Kajal" : voiceId}
+            disabled={language === "hi-IN"}
             onChange={(e) => setVoiceId(e.target.value as VoiceId)}
           >
             <option value="Arjun">Arjun · Polly Generative (Male en-IN)</option>
             <option value="Kiara">Kiara · Polly Generative (Female en-IN)</option>
-            <option value="Kajal">Kajal · Polly Neural (Female en-IN)</option>
+            <option value="Kajal">
+              {language === "hi-IN"
+                ? "Kajal · Polly Neural (हिन्दी hi-IN)"
+                : "Kajal · Polly Neural (Female en-IN)"}
+            </option>
           </select>
 
           <button
@@ -408,6 +483,7 @@ export const VoiceAgentStudio: React.FC<Props> = ({
                   {mission?.stepFunctionsExecutionArn
                     ? `SFN ARN: ${mission.stepFunctionsExecutionArn.split(":").slice(-2).join(":")}`
                     : `Engine: ${mission?.engine ?? "AWS_STEP_FUNCTIONS_OPENSOURCE_ML"}`}
+                  {mission?.snsMessageId ? ` · SNS ID: ${mission.snsMessageId.slice(0, 12)}` : ""}
                 </span>
               </div>
               <span className="agent-status-pill mono">
@@ -528,6 +604,22 @@ export const VoiceAgentStudio: React.FC<Props> = ({
                 </tbody>
               </table>
             </div>
+
+            <form className="sns-sub-form" onSubmit={handleSnsSubscribe}>
+              <input
+                type="email"
+                required
+                aria-label="Email for AWS SNS squad alerts"
+                placeholder="captain-or-player@domain.com for live AWS SNS email alerts"
+                value={snsEmail}
+                onChange={(e) => setSnsEmail(e.target.value)}
+              />
+              <button type="submit" className="theater-btn" disabled={snsBusy}>
+                <Send size={13} />
+                <span>{snsBusy ? "Subscribing…" : "Subscribe to AWS SNS"}</span>
+              </button>
+            </form>
+            {snsNotice && <p className="mono" style={{ fontSize: 11.5, color: "#146C43", margin: "6px 0 0" }}>{snsNotice}</p>}
           </section>
         </div>
 

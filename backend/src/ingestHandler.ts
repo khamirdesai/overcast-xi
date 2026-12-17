@@ -304,16 +304,55 @@ export async function handler(event: { time?: string; cityId?: string }): Promis
 
   const s3 = new S3Client({ region });
   const ddb = new DynamoDBClient({ region });
-  const disabledProvider: UpstreamProvider = {
-    async fetchRecentReadings() {
-      throw new Error("No live OpenAQ v3 provider configured in sandbox.");
+  const stations = [
+    { id: "site_1434", lat: 28.699793, lon: 77.165453 },
+    { id: "site_1420", lat: 28.695381, lon: 77.181665 },
+    { id: "site_1430", lat: 28.732528, lon: 77.11992 },
+    { id: "site_125", lat: 28.674045, lon: 77.131023 },
+  ];
+
+  const openMeteoCamsProvider: UpstreamProvider = {
+    async fetchRecentReadings(_cityId, issueUtc) {
+      const lats = stations.map((s) => s.lat).join(",");
+      const lons = stations.map((s) => s.lon).join(",");
+      const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lats}&longitude=${lons}&current=pm2_5&timezone=UTC`;
+      const resp = await fetch(url);
+      if (!resp.ok) {
+        throw new Error(`Open-Meteo HTTP ${resp.status}`);
+      }
+      const json = (await resp.json()) as Array<{ current?: { pm2_5?: number } }>;
+      const issueMs = Date.parse(issueUtc);
+      const intervalEndUtc = new Date(Number.isFinite(issueMs) ? issueMs : Date.now()).toISOString();
+      const intervalStartUtc = new Date(
+        (Number.isFinite(issueMs) ? issueMs : Date.now()) - 3600_000
+      ).toISOString();
+      const readings: RawStationReading[] = stations
+        .map((st, idx) => {
+          const val = json[idx]?.current?.pm2_5;
+          if (typeof val !== "number" || !Number.isFinite(val)) return null;
+          return {
+            stationId: st.id,
+            intervalStartUtc,
+            intervalEndUtc,
+            valueUgm3: Number(val.toFixed(1)),
+            unit: "ug/m3",
+            qaFlag: "OPEN_METEO_CAMS_11KM",
+          };
+        })
+        .filter((r): r is RawStationReading => r !== null);
+      return {
+        cityId: "delhi-nw",
+        issueUtc,
+        readings,
+        upstreamRequests: 1,
+      };
     },
   };
 
   return runScheduledIngest({
     cityId: event.cityId ?? "delhi-nw",
     issueUtc: event.time ?? new Date().toISOString(),
-    provider: disabledProvider,
+    provider: openMeteoCamsProvider,
     objectWriter: new S3ConditionalSnapshotWriter(s3, bucket),
     pointerStore: new DynamoCityPointerStore(ddb, tableName),
   });

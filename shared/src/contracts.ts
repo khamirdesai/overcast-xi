@@ -578,15 +578,20 @@ export type CoachAnswerResponse = z.infer<typeof CoachAnswerResponseSchema>;
 export const VoiceIdSchema = z.enum(["Arjun", "Kiara", "Kajal"]);
 export type VoiceId = z.infer<typeof VoiceIdSchema>;
 
+export const VoiceLanguageSchema = z.enum(["en-IN", "hi-IN"]);
+export type VoiceLanguage = z.infer<typeof VoiceLanguageSchema>;
+
 export const VoiceRequestSchema = z.object({
   text: z.string().min(2).max(650),
   voiceId: VoiceIdSchema.optional().default("Arjun"),
+  language: VoiceLanguageSchema.optional().default("en-IN"),
 });
 export type VoiceRequest = z.infer<typeof VoiceRequestSchema>;
 
 export const VoiceResponseSchema = z.object({
   requestId: z.string(),
   voiceId: VoiceIdSchema,
+  language: VoiceLanguageSchema.optional().default("en-IN"),
   engine: z.enum(["generative", "neural", "fallback"]),
   contentType: z.string(),
   audioBase64: z.string(),
@@ -596,6 +601,19 @@ export const VoiceResponseSchema = z.object({
   source: z.enum(["AWS_POLLY_GENERATIVE", "AWS_POLLY_NEURAL", "UNAVAILABLE"]),
 });
 export type VoiceResponse = z.infer<typeof VoiceResponseSchema>;
+
+export const SnsSubscribeRequestSchema = z.object({
+  email: z.string().email().max(120),
+});
+export type SnsSubscribeRequest = z.infer<typeof SnsSubscribeRequestSchema>;
+
+export const SnsSubscribeResponseSchema = z.object({
+  requestId: z.string(),
+  status: z.enum(["PENDING_CONFIRMATION", "LOCAL_SIMULATED"]),
+  topicArn: z.string().nullable(),
+  message: z.string(),
+});
+export type SnsSubscribeResponse = z.infer<typeof SnsSubscribeResponseSchema>;
 
 export const AgentStepSchema = z.object({
   agentId: z.string(),
@@ -631,6 +649,7 @@ export const AgentRunRequestSchema = z.object({
   simulateOutage: z.boolean().optional().default(false),
   traceTie: z.boolean().optional().default(false),
   voiceId: VoiceIdSchema.optional().default("Arjun"),
+  language: VoiceLanguageSchema.optional().default("en-IN"),
   originLabel: z.string().max(100).optional().default("DU North Campus"),
   autoDispatch: z.boolean().optional().default(false),
   synthesizeVoice: z.boolean().optional().default(true),
@@ -654,6 +673,7 @@ export const AgentRunResponseSchema = z.object({
   engine: z.string(),
   openSourceModelStack: z.array(z.string()),
   stepFunctionsExecutionArn: z.string().nullable(),
+  snsMessageId: z.string().nullable().optional(),
   dynamoAuditId: z.string(),
   steps: z.array(AgentStepSchema),
   modelVotes: z.array(OpenSourceModelVoteSchema),
@@ -667,3 +687,75 @@ export const AgentRunResponseSchema = z.object({
   totalMs: z.number().nonnegative(),
 });
 export type AgentRunResponse = z.infer<typeof AgentRunResponseSchema>;
+
+export const ActivityProfileIdSchema = z.enum([
+  "running",
+  "team_sports",
+  "kids_play",
+  "senior_walk",
+  "commute",
+  "asthma_care",
+]);
+export type ActivityProfileId = z.infer<typeof ActivityProfileIdSchema>;
+
+export const GeoPlaceSchema = z.object({
+  name: z.string(),
+  admin1: z.string().optional(),
+  country: z.string(),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  timezone: z.string().optional(),
+});
+export type GeoPlace = z.infer<typeof GeoPlaceSchema>;
+
+export const GeocodeResponseSchema = z.object({
+  query: z.string(),
+  places: z.array(GeoPlaceSchema),
+});
+export type GeocodeResponse = z.infer<typeof GeocodeResponseSchema>;
+
+export const GlobalHourSlotSchema = z.object({
+  hourLocal: z.number().int().min(0).max(23),
+  timeLabel: z.string(),
+  pm25: z.number().nullable(),
+  pm10: z.number().nullable(),
+  usAqi: z.number().nullable(),
+  tempC: z.number().nullable(),
+  windKmh: z.number().nullable(),
+  uvIndex: z.number().nullable(),
+  suitability: z.enum(["BEST", "GOOD", "CAUTION", "AVOID"]),
+});
+export type GlobalHourSlot = z.infer<typeof GlobalHourSlotSchema>;
+
+export const GlobalExploreResponseSchema = z.object({
+  requestId: z.string(),
+  place: GeoPlaceSchema,
+  activity: ActivityProfileIdSchema,
+  activityLabel: z.string(),
+  fetchedAtIso: z.string(),
+  current: z.object({
+    pm25: z.number().nullable(),
+    pm10: z.number().nullable(),
+    usAqi: z.number().nullable(),
+    tempC: z.number().nullable(),
+    windKmh: z.number().nullable(),
+    windDirDeg: z.number().nullable(),
+    uvIndex: z.number().nullable(),
+    category: z.string(),
+  }),
+  bestWindow: z.object({
+    startHour: z.number().int().min(0).max(23),
+    endHour: z.number().int().min(0).max(23),
+    avgPm25: z.number().nullable(),
+    worstHour: z.number().int().min(0).max(23),
+    worstPm25: z.number().nullable(),
+    exposureReductionPct: z.number(),
+    headline: z.string(),
+    advice: z.string(),
+  }),
+  hourly: z.array(GlobalHourSlotSchema),
+  guidance: z.array(z.string()),
+  cacheStatus: z.enum(["HIT", "MISS", "FALLBACK"]),
+  sourceAttribution: z.string(),
+});
+export type GlobalExploreResponse = z.infer<typeof GlobalExploreResponseSchema>;

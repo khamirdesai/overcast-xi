@@ -14,6 +14,7 @@ import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
+import * as sns from "aws-cdk-lib/aws-sns";
 import * as sqs from "aws-cdk-lib/aws-sqs";
 import { Construct } from "constructs";
 
@@ -272,7 +273,7 @@ export class OvercastXiStack extends cdk.Stack {
       environment: {
         DATA_BUCKET_NAME: dataBucket.bucketName,
         CITY_POINTER_TABLE: cityPointerTable.tableName,
-        ENABLE_LIVE_INGEST: "false",
+        ENABLE_LIVE_INGEST: "true",
       },
     });
 
@@ -315,7 +316,7 @@ export class OvercastXiStack extends cdk.Stack {
 
     new events.Rule(this, "HourlyIngestSchedule", {
       schedule: events.Schedule.rate(cdk.Duration.hours(1)),
-      enabled: false, // Enable only when authorised OpenAQ live credentials are provisioned
+      enabled: true, // Live Open-Meteo CAMS batched snapshot collector
       targets: [new targets.LambdaFunction(ingestFn)],
     });
 
@@ -483,7 +484,7 @@ export class OvercastXiStack extends cdk.Stack {
         integration: compareIntegration,
       });
     }
-    for (const path of ["/api/live", "/api/route"]) {
+    for (const path of ["/api/live", "/api/route", "/api/geocode", "/api/explore"]) {
       httpApi.addRoutes({
         path,
         methods: [apigwv2.HttpMethod.GET],
@@ -587,7 +588,11 @@ export class OvercastXiStack extends cdk.Stack {
       });
     }
 
-    // 8f. AWS Step Functions Express State Machine + VoiceAgentLambda (Polly Generative/Neural) + AgentOrchestratorLambda
+    // 8f. Amazon SNS Squad Alerts + AWS Step Functions Express + VoiceAgentLambda + AgentOrchestratorLambda
+    const squadAlertsTopic = new sns.Topic(this, "OvercastSquadAlertsTopic", {
+      displayName: "Overcast XI Squad Alerts",
+    });
+
     const sfnLogGroup = new logs.LogGroup(this, "AgentWorkflowLogGroup", {
       retention: logs.RetentionDays.ONE_WEEK,
       removalPolicy: cdk.RemovalPolicy.DESTROY,
@@ -715,6 +720,13 @@ export class OvercastXiStack extends cdk.Stack {
         resources: [agentStateMachine.stateMachineArn],
       })
     );
+    agentRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["sns:Publish", "sns:Subscribe"],
+        resources: [squadAlertsTopic.topicArn],
+      })
+    );
 
     const agentFn = new lambda.Function(this, "AgentOrchestratorLambda", {
       runtime: lambda.Runtime.NODEJS_22_X,
@@ -730,6 +742,7 @@ export class OvercastXiStack extends cdk.Stack {
         EVAL_PREFIX: "eval/",
         CAPTAIN_TABLE_NAME: captainStateTable.tableName,
         AGENT_STATE_MACHINE_ARN: agentStateMachine.stateMachineArn,
+        SNS_TOPIC_ARN: squadAlertsTopic.topicArn,
         ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
       },
     });
@@ -750,6 +763,11 @@ export class OvercastXiStack extends cdk.Stack {
     httpApi.addRoutes({
       path: "/api/agent/runs",
       methods: [apigwv2.HttpMethod.GET],
+      integration: agentIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/agent/subscribe",
+      methods: [apigwv2.HttpMethod.POST],
       integration: agentIntegration,
     });
 
@@ -796,6 +814,60 @@ export class OvercastXiStack extends cdk.Stack {
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     });
 
+    // 10b. Live AWS CloudWatch Operations Dashboard
+    const opsDashboard = new cloudwatch.Dashboard(this, "OvercastXiOpsDashboard", {
+      dashboardName: "OvercastXiOpsDashboard",
+    });
+    opsDashboard.addWidgets(
+      new cloudwatch.GraphWidget({
+        title: "Lambda Invocations (Decisions, Agents, Polly Voice, Ingest)",
+        width: 12,
+        left: [
+          compareFn.metricInvocations(),
+          agentFn.metricInvocations(),
+          voiceFn.metricInvocations(),
+          liveFn.metricInvocations(),
+          captainFn.metricInvocations(),
+          ingestFn.metricInvocations(),
+        ],
+      }),
+      new cloudwatch.GraphWidget({
+        title: "Lambda Latency p95 & Errors",
+        width: 12,
+        left: [
+          compareFn.metricDuration({ statistic: "p95" }),
+          agentFn.metricDuration({ statistic: "p95" }),
+          voiceFn.metricDuration({ statistic: "p95" }),
+        ],
+        right: [
+          compareFn.metricErrors(),
+          agentFn.metricErrors(),
+          voiceFn.metricErrors(),
+        ],
+      })
+    );
+    opsDashboard.addWidgets(
+      new cloudwatch.GraphWidget({
+        title: "AWS Step Functions & Amazon SNS Alerts",
+        width: 12,
+        left: [
+          agentStateMachine.metricSucceeded(),
+          agentStateMachine.metricTime({ statistic: "Average" }),
+        ],
+        right: [squadAlertsTopic.metricNumberOfMessagesPublished()],
+      }),
+      new cloudwatch.GraphWidget({
+        title: "DynamoDB Activity & Ingest DLQ Health",
+        width: 12,
+        left: [
+          captainStateTable.metricConsumedReadCapacityUnits(),
+          captainStateTable.metricConsumedWriteCapacityUnits(),
+          cityPointerTable.metricConsumedWriteCapacityUnits(),
+        ],
+        right: [ingestDlq.metricApproximateNumberOfMessagesVisible()],
+      })
+    );
+
     new cdk.CfnOutput(this, "AppUrl", {
       value: distribution
         ? `https://${distribution.distributionDomainName}`
@@ -830,6 +902,12 @@ export class OvercastXiStack extends cdk.Stack {
     });
     new cdk.CfnOutput(this, "AgentStateMachineArn", {
       value: agentStateMachine.stateMachineArn,
+    });
+    new cdk.CfnOutput(this, "SquadAlertsTopicArn", {
+      value: squadAlertsTopic.topicArn,
+    });
+    new cdk.CfnOutput(this, "OpsDashboardUrl", {
+      value: `https://${this.region}.console.aws.amazon.com/cloudwatch/home?region=${this.region}#dashboards:name=OvercastXiOpsDashboard`,
     });
   }
 }

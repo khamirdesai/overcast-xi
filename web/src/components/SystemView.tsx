@@ -149,12 +149,13 @@ const ARCH_DETAILS: Record<
 };
 
 const READINESS_PILLARS = [
-  "CloudFront + OAC + /api/*",
-  "HTTP API v2 (25 rps)",
-  "6 Isolated Lambdas",
-  "S3 Prefix DENY",
+  "HTTP API v2 + S3 WebShell",
+  "Step Functions Express",
+  "Amazon Polly (en-IN & hi-IN)",
+  "Amazon SNS Squad Alerts",
+  "EventBridge Hourly CAMS",
   "DynamoDB CAS + CaptainState",
-  "Bedrock Nova Lite ap-southeast-2",
+  "CloudWatch Ops Dashboard",
 ] as const;
 
 export const SystemView: React.FC<Props> = ({
@@ -319,15 +320,18 @@ export const SystemView: React.FC<Props> = ({
             </span>
             <span className="mono">
               {isAwsRuntime
-                ? "Deployed in ap-southeast-2 · S3 + DynamoDB + Bedrock Nova Lite"
-                : "Free Tier Project · CDK Synthesized · Bedrock Nova Lite Enabled"}
+                ? "Deployed in ap-southeast-2 · Step Functions + Polly + SNS + EventBridge"
+                : "Free Tier Project · CDK Synthesized · Step Functions + Polly + SNS"}
             </span>
           </div>
-          <code className="mono">
-            {isAwsRuntime && typeof window !== "undefined"
-              ? window.location.origin
-              : "cdk deploy --profile amamzon_01_a1_0"}
-          </code>
+          <a
+            className="theater-btn"
+            href="https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#dashboards:name=OvercastXiOpsDashboard"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open CloudWatch Dashboard ↗
+          </a>
         </div>
         <div className="aws-ready-pills">
           {READINESS_PILLARS.map((pillar) => (

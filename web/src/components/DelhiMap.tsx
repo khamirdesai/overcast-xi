@@ -617,7 +617,7 @@ export const DelhiMap: React.FC<Props> = ({
      duration: reducedMotion ? 0 : 1600,
    });
    if (voiceNarration) {
-     void synthesizeVoice({ text: `${wp.title}. ${wp.note}`, voiceId: "Arjun" }).then((v) => {
+     void synthesizeVoice({ text: `${wp.title}. ${wp.note}`, voiceId: "Arjun", language: "en-IN" }).then((v) => {
        if (!v.audioBase64) return;
        flyAudioRef.current?.pause();
        const a = new Audio(`data:audio/mpeg;base64,${v.audioBase64}`);

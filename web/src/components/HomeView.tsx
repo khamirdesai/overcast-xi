@@ -4,8 +4,8 @@ import type { LiveTelemetryResponse } from '@overcast-xi/shared'
 
 const stories = [
   [Clock3,'09:00 Plan','Compare three grounds and three practice hours.','planner'],
-  [RadioTower,'Proxy Check','See why two grounds can share one reading.','rules'],
-  [Send,'Squad Dispatch','Send the call from the captain’s desk.','demo'],
+  [RadioTower,'Proxy Check','See why two grounds can share one reading.','holdout'],
+  [Send,'Squad Dispatch','Send the call from the captain’s desk.','agents'],
   [Users,'Player RSVP','Review the evidence behind the invitation.','holdout']
 ] as const
 
@@ -20,7 +20,7 @@ export function HomeView({go,data}:{go:(tab:WorkspaceTab)=>void,data:LiveTelemet
     <p>Compare Delhi’s air and travel times, choose a cricket practice slot and get the squad’s replies.</p>
     <div className="actions">
       <button className="solid" onClick={()=>go('agents')}>Launch Voice &amp; Task Agents →</button>
-      <button onClick={()=>go('demo')}>Captain ↔ Squad Live Demo</button>
+      <button onClick={()=>go('explore')}>Global Clean Air Explore</button>
       <button onClick={()=>go('planner')}>Open 3D Practice Studio</button>
     </div>
     <div className="proof">{[['68,210','CPCB rows'],['28/31','Dec holdout'],['0','harmful switches'],['1.60–2.60','km links']].map(([n,label])=><div key={label}><strong>{n}</strong> {label}</div>)}</div>

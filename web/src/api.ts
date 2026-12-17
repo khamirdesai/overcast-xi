@@ -174,6 +174,7 @@ export function submitSquadRsvp(token:string, decisionId:string, rsvp:RsvpSubmit
 import type {
   AgentRunRequest,
   AgentRunResponse,
+  SnsSubscribeResponse,
   VoiceRequest,
   VoiceResponse,
 } from "@overcast-xi/shared";
@@ -186,3 +187,32 @@ export const runAgentMission = (req: AgentRunRequest): Promise<AgentRunResponse>
 
 export const fetchAgentRuns = (): Promise<{ runs: AgentRunResponse[]; requestId: string }> =>
   request<{ runs: AgentRunResponse[]; requestId: string }>("/agent/runs", "GET");
+
+export const subscribeSquadAlerts = (email: string): Promise<SnsSubscribeResponse> =>
+  request<SnsSubscribeResponse>("/agent/subscribe", "POST", undefined, { email });
+
+import type {
+  ActivityProfileId,
+  GeocodeResponse,
+  GlobalExploreResponse,
+} from "@overcast-xi/shared";
+
+export const searchPlaces = (q: string): Promise<GeocodeResponse> =>
+  fetchJson<GeocodeResponse>(`${API_BASE}/geocode?${new URLSearchParams({ q })}`);
+
+export const fetchGlobalExplore = (params: {
+  lat: number;
+  lon: number;
+  name: string;
+  country: string;
+  activity: ActivityProfileId;
+}): Promise<GlobalExploreResponse> =>
+  fetchJson<GlobalExploreResponse>(
+    `${API_BASE}/explore?${new URLSearchParams({
+      lat: String(params.lat),
+      lon: String(params.lon),
+      name: params.name,
+      country: params.country,
+      activity: params.activity,
+    })}`
+  );

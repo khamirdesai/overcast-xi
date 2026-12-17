@@ -5,6 +5,7 @@ import {
   VoiceRequestSchema,
   VoiceResponseSchema,
   type VoiceId,
+  type VoiceLanguage,
   type VoiceResponse,
 } from "@overcast-xi/shared";
 import { telemetry } from "./compareHandler.js";
@@ -18,6 +19,7 @@ export interface PollyInvoker {
     text: string;
     voiceId: VoiceId;
     engine: "generative" | "neural";
+    languageCode: VoiceLanguage;
   }): Promise<Uint8Array>;
 }
 
@@ -26,12 +28,13 @@ const defaultPollyClient = new PollyClient({
 });
 
 const defaultPollyInvoker: PollyInvoker = {
-  async synthesize({ text, voiceId, engine }) {
+  async synthesize({ text, voiceId, engine, languageCode }) {
     const resp = await defaultPollyClient.send(
       new SynthesizeSpeechCommand({
         Text: text,
         VoiceId: voiceId,
         Engine: engine,
+        LanguageCode: languageCode,
         OutputFormat: "mp3",
         TextType: "text",
       })
@@ -85,12 +88,16 @@ export async function synthesizeVoiceBrief(
   text: string,
   voiceId: VoiceId = "Arjun",
   requestId: string = randomUUID(),
-  pollyOverride?: PollyInvoker
+  pollyOverride?: PollyInvoker,
+  language: VoiceLanguage = "en-IN"
 ): Promise<VoiceResponse> {
   const startedMs = Date.now();
   const cleanText = text.trim().slice(0, 650);
-  const engine: "generative" | "neural" = voiceId === "Kajal" ? "neural" : "generative";
-  const cacheKey = `${voiceId}:${engine}:${cleanText}`;
+  // Hindi (hi-IN) neural synthesis uses Kajal (bilingual en-IN/hi-IN)
+  const resolvedVoice: VoiceId = language === "hi-IN" ? "Kajal" : voiceId;
+  const engine: "generative" | "neural" =
+    language === "hi-IN" || resolvedVoice === "Kajal" ? "neural" : "generative";
+  const cacheKey = `${language}:${resolvedVoice}:${engine}:${cleanText}`;
   const cached = voiceCache.get(cacheKey);
   if (cached) {
     return VoiceResponseSchema.parse({
@@ -105,11 +112,13 @@ export async function synthesizeVoiceBrief(
     const invoker = pollyOverride ?? defaultPollyInvoker;
     const audioBytes = await invoker.synthesize({
       text: cleanText,
-      voiceId,
+      voiceId: resolvedVoice,
       engine,
+      languageCode: language,
     });
     const payload: Omit<VoiceResponse, "requestId" | "cached" | "latencyMs"> = {
-      voiceId,
+      voiceId: resolvedVoice,
+      language,
       engine,
       contentType: "audio/mpeg",
       audioBase64: Buffer.from(audioBytes).toString("base64"),
@@ -126,7 +135,8 @@ export async function synthesizeVoiceBrief(
   } catch {
     return VoiceResponseSchema.parse({
       requestId,
-      voiceId,
+      voiceId: resolvedVoice,
+      language,
       engine: "fallback",
       contentType: "audio/mpeg",
       audioBase64: "",
@@ -176,7 +186,8 @@ export async function handleVoiceEvent(
     req.data.text,
     req.data.voiceId,
     requestId,
-    pollyOverride
+    pollyOverride,
+    req.data.language
   );
   const handlerMs = Date.now() - startedMs;
 

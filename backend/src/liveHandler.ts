@@ -1,8 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import {
+  ActivityProfileIdSchema,
+  GeocodeResponseSchema,
+  GlobalExploreResponseSchema,
   LiveTelemetryResponseSchema,
   RouteResponseSchema,
+  type ActivityProfileId,
+  type GeoPlace,
+  type GlobalExploreResponse,
+  type GlobalHourSlot,
   type LiveGroundSlot,
   type LiveHourlyCurvePoint,
   type LiveStationReading,
@@ -64,10 +71,77 @@ interface CachedRouteEntry {
 
 let liveCache: CachedLiveEntry | null = null;
 const routeCache = new LruCache<CachedRouteEntry>(128);
+const geocodeCache = new LruCache<{ expiresAt: number; payload: GeoPlace[] }>(256);
+const exploreCache = new LruCache<{ expiresAt: number; payload: GlobalExploreResponse }>(256);
+
+const FALLBACK_CITIES: GeoPlace[] = [
+  { name: "New Delhi", admin1: "Delhi", country: "India", latitude: 28.6139, longitude: 77.209, timezone: "Asia/Kolkata" },
+  { name: "Mumbai", admin1: "Maharashtra", country: "India", latitude: 19.076, longitude: 72.8777, timezone: "Asia/Kolkata" },
+  { name: "Bengaluru", admin1: "Karnataka", country: "India", latitude: 12.9716, longitude: 77.5946, timezone: "Asia/Kolkata" },
+  { name: "Surat", admin1: "Gujarat", country: "India", latitude: 21.1702, longitude: 72.8311, timezone: "Asia/Kolkata" },
+  { name: "Pune", admin1: "Maharashtra", country: "India", latitude: 18.5204, longitude: 73.8567, timezone: "Asia/Kolkata" },
+  { name: "Hyderabad", admin1: "Telangana", country: "India", latitude: 17.385, longitude: 78.4867, timezone: "Asia/Kolkata" },
+  { name: "Sydney", admin1: "New South Wales", country: "Australia", latitude: -33.8688, longitude: 151.2093, timezone: "Australia/Sydney" },
+  { name: "London", admin1: "England", country: "United Kingdom", latitude: 51.5072, longitude: -0.1276, timezone: "Europe/London" },
+  { name: "New York", admin1: "New York", country: "United States", latitude: 40.7128, longitude: -74.006, timezone: "America/New_York" },
+  { name: "Tokyo", admin1: "Tokyo", country: "Japan", latitude: 35.6762, longitude: 139.6503, timezone: "Asia/Tokyo" },
+  { name: "Singapore", admin1: "Singapore", country: "Singapore", latitude: 1.3521, longitude: 103.8198, timezone: "Asia/Singapore" },
+  { name: "Dubai", admin1: "Dubai", country: "UAE", latitude: 25.2048, longitude: 55.2708, timezone: "Asia/Dubai" },
+];
+
+const ACTIVITY_META: Record<
+  ActivityProfileId,
+  { label: string; bestMax: number; goodMax: number; cautionMax: number; tip: string }
+> = {
+  running: {
+    label: "Running & Cycling",
+    bestMax: 25,
+    goodMax: 55,
+    cautionMax: 110,
+    tip: "Deep aerobic breathing multiplies inhaled fine particles 4–6×; prioritize the lowest PM2.5 2-hour block.",
+  },
+  team_sports: {
+    label: "Team Sports & Practices",
+    bestMax: 35,
+    goodMax: 65,
+    cautionMax: 130,
+    tip: "For sprints and prolonged outdoor matches, pick higher wind dispersion or shaded midday boundary lifting.",
+  },
+  kids_play: {
+    label: "Kids Play & School",
+    bestMax: 20,
+    goodMax: 45,
+    cautionMax: 90,
+    tip: "Developing lungs absorb higher doses per kg; avoid peak rush-hour plumes and high UV glare.",
+  },
+  senior_walk: {
+    label: "Senior Citizens Walk",
+    bestMax: 20,
+    goodMax: 50,
+    cautionMax: 100,
+    tip: "Gentle morning or early-afternoon walks work best once surface inversion clears; stay hydrated.",
+  },
+  commute: {
+    label: "Outdoor Commute",
+    bestMax: 45,
+    goodMax: 85,
+    cautionMax: 150,
+    tip: "Use a well-fitted N95/FFP2 respirator during CAUTION or AVOID peak-traffic commute hours.",
+  },
+  asthma_care: {
+    label: "Asthma & Sensitive Airways",
+    bestMax: 15,
+    goodMax: 35,
+    cautionMax: 75,
+    tip: "Keep rescue medication accessible when PM2.5 > 35 µg/m³ and prefer indoor filtered sessions during AVOID hours.",
+  },
+};
 
 export function clearLiveCachesForTest(): void {
   liveCache = null;
   routeCache.clear();
+  geocodeCache.clear();
+  exploreCache.clear();
 }
 
 function corsHeaders(
@@ -319,6 +393,188 @@ function buildOfflineLiveFallback(requestId: string): LiveTelemetryResponse {
   });
 }
 
+function pmCategory(pm25: number | null): string {
+  if (pm25 == null) return "Unavailable";
+  if (pm25 <= 12) return "Good";
+  if (pm25 <= 35.4) return "Moderate";
+  if (pm25 <= 55.4) return "Sensitive Caution";
+  if (pm25 <= 150.4) return "Unhealthy";
+  return "Very Unhealthy";
+}
+
+function slotSuitability(
+  pm25: number | null,
+  uv: number | null,
+  activity: ActivityProfileId
+): GlobalHourSlot["suitability"] {
+  if (pm25 == null) return "CAUTION";
+  const cfg = ACTIVITY_META[activity];
+  const uvPenalty = uv != null && uv >= 8 && activity !== "commute" ? 10 : 0;
+  const eff = pm25 + uvPenalty;
+  if (eff <= cfg.bestMax) return "BEST";
+  if (eff <= cfg.goodMax) return "GOOD";
+  if (eff <= cfg.cautionMax) return "CAUTION";
+  return "AVOID";
+}
+
+function fmtHourLabel(h: number): string {
+  return `${String(h).padStart(2, "0")}:00`;
+}
+
+async function fetchGlobalExplore(
+  place: GeoPlace,
+  activity: ActivityProfileId,
+  fetchImpl: typeof fetch,
+  requestId: string
+): Promise<GlobalExploreResponse> {
+  const meta = ACTIVITY_META[activity];
+  const aqUrl =
+    `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${place.latitude.toFixed(4)}` +
+    `&longitude=${place.longitude.toFixed(4)}` +
+    `&current=pm2_5,pm10,us_aqi,uv_index&hourly=pm2_5,pm10,us_aqi,uv_index&forecast_days=1&timezone=auto`;
+  const wxUrl =
+    `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude.toFixed(4)}` +
+    `&longitude=${place.longitude.toFixed(4)}` +
+    `&current=temperature_2m,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,wind_speed_10m&forecast_days=1&timezone=auto`;
+
+  const [aqResp, wxResp] = await Promise.all([
+    fetchImpl(aqUrl, { signal: AbortSignal.timeout(4500) }),
+    fetchImpl(wxUrl, { signal: AbortSignal.timeout(4500) }),
+  ]);
+  if (!aqResp.ok) throw new Error(`Open-Meteo Air HTTP ${aqResp.status}`);
+
+  const aq = (await aqResp.json()) as {
+    timezone?: string;
+    current?: { pm2_5?: number; pm10?: number; us_aqi?: number; uv_index?: number; time?: string };
+    hourly?: {
+      time?: string[];
+      pm2_5?: Array<number | null>;
+      pm10?: Array<number | null>;
+      us_aqi?: Array<number | null>;
+      uv_index?: Array<number | null>;
+    };
+  };
+  const wx = wxResp.ok
+    ? ((await wxResp.json()) as {
+        current?: { temperature_2m?: number; wind_speed_10m?: number; wind_direction_10m?: number };
+        hourly?: { temperature_2m?: Array<number | null>; wind_speed_10m?: Array<number | null> };
+      })
+    : {};
+
+  const hourly: GlobalHourSlot[] = [];
+  const times = aq.hourly?.time ?? [];
+  for (let i = 0; i < Math.min(24, times.length); i++) {
+    const hr = Number(times[i]?.slice(11, 13));
+    if (!Number.isFinite(hr)) continue;
+    const pm25 = aq.hourly?.pm2_5?.[i] ?? null;
+    const pm10 = aq.hourly?.pm10?.[i] ?? null;
+    const usAqi = aq.hourly?.us_aqi?.[i] ?? null;
+    const uvIndex = aq.hourly?.uv_index?.[i] ?? null;
+    const tempC = wx.hourly?.temperature_2m?.[i] ?? null;
+    const windKmh = wx.hourly?.wind_speed_10m?.[i] ?? null;
+    hourly.push({
+      hourLocal: hr,
+      timeLabel: fmtHourLabel(hr),
+      pm25: pm25 != null ? Number(pm25.toFixed(1)) : null,
+      pm10: pm10 != null ? Number(pm10.toFixed(1)) : null,
+      usAqi: usAqi != null ? Math.round(usAqi) : null,
+      tempC: tempC != null ? Number(tempC.toFixed(1)) : null,
+      windKmh: windKmh != null ? Number(windKmh.toFixed(1)) : null,
+      uvIndex: uvIndex != null ? Number(uvIndex.toFixed(1)) : null,
+      suitability: slotSuitability(pm25, uvIndex, activity),
+    });
+  }
+
+  // Evaluate daytime/evening 2-hour activity blocks (05:00 -> 21:00)
+  const daytime = hourly.filter((h) => h.hourLocal >= 5 && h.hourLocal <= 21 && h.pm25 != null);
+  let bestStart = 6;
+  let bestAvg = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < daytime.length - 1; i++) {
+    const a = daytime[i];
+    const b = daytime[i + 1];
+    if (b.hourLocal !== a.hourLocal + 1) continue;
+    const avg = ((a.pm25 ?? 0) + (b.pm25 ?? 0)) / 2;
+    if (avg < bestAvg) {
+      bestAvg = avg;
+      bestStart = a.hourLocal;
+    }
+  }
+  if (!Number.isFinite(bestAvg) && daytime[0]) {
+    bestStart = daytime[0].hourLocal;
+    bestAvg = daytime[0].pm25 ?? 0;
+  }
+
+  let worstHour = 8;
+  let worstPm25: number | null = null;
+  for (const s of daytime) {
+    if (s.pm25 != null && (worstPm25 == null || s.pm25 > worstPm25)) {
+      worstPm25 = s.pm25;
+      worstHour = s.hourLocal;
+    }
+  }
+
+  const avgOut = Number.isFinite(bestAvg) ? Number(bestAvg.toFixed(1)) : null;
+  const reductionPct =
+    avgOut != null && worstPm25 != null && worstPm25 > 0
+      ? Math.max(0, Math.round(((worstPm25 - avgOut) / worstPm25) * 100))
+      : 0;
+
+  const endHour = Math.min(23, bestStart + 2);
+  const currentPm = aq.current?.pm2_5 ?? daytime[0]?.pm25 ?? null;
+  const curSuit = slotSuitability(currentPm, aq.current?.uv_index ?? null, activity);
+  const headline =
+    avgOut == null
+      ? `Check ${place.name} hourly readings`
+      : `Best window: ${fmtHourLabel(bestStart)}–${fmtHourLabel(endHour)} (${avgOut} µg/m³ PM2.5)`;
+  const advice =
+    reductionPct >= 10
+      ? `Scheduling ${meta.label.toLowerCase()} in this window cuts PM2.5 exposure by ~${reductionPct}% vs peak hour (${fmtHourLabel(worstHour)} at ${worstPm25?.toFixed(1)} µg/m³).`
+      : `${place.name} air stays fairly steady today (${pmCategory(avgOut)}). ${meta.tip}`;
+
+  const guidance = [
+    meta.tip,
+    curSuit === "AVOID" || curSuit === "CAUTION"
+      ? `Current conditions (${pmCategory(currentPm)}) suggest delaying intense exertion until ${fmtHourLabel(bestStart)} or moving indoors with HEPA filtration.`
+      : `Current conditions (${pmCategory(currentPm)}) are favorable for outdoor ${meta.label.toLowerCase()}.`,
+    wx.current?.wind_speed_10m != null
+      ? `Surface wind ${wx.current.wind_speed_10m.toFixed(1)} km/h helps disperse stagnant street-level exhaust.`
+      : "Monitor live wind shifts before heading outdoors.",
+    "Hourly model resolution: ~11–40 km Open-Meteo CAMS grid (city proxy, verify hyperlocal traffic plumes).",
+  ];
+
+  return GlobalExploreResponseSchema.parse({
+    requestId,
+    place: { ...place, timezone: aq.timezone ?? place.timezone ?? "UTC" },
+    activity,
+    activityLabel: meta.label,
+    fetchedAtIso: new Date().toISOString(),
+    current: {
+      pm25: currentPm != null ? Number(currentPm.toFixed(1)) : null,
+      pm10: aq.current?.pm10 != null ? Number(aq.current.pm10.toFixed(1)) : null,
+      usAqi: aq.current?.us_aqi != null ? Math.round(aq.current.us_aqi) : null,
+      tempC: wx.current?.temperature_2m != null ? Number(wx.current.temperature_2m.toFixed(1)) : null,
+      windKmh: wx.current?.wind_speed_10m != null ? Number(wx.current.wind_speed_10m.toFixed(1)) : null,
+      windDirDeg: wx.current?.wind_direction_10m != null ? Math.round(wx.current.wind_direction_10m) : null,
+      uvIndex: aq.current?.uv_index != null ? Number(aq.current.uv_index.toFixed(1)) : null,
+      category: pmCategory(currentPm),
+    },
+    bestWindow: {
+      startHour: bestStart,
+      endHour,
+      avgPm25: avgOut,
+      worstHour,
+      worstPm25: worstPm25 != null ? Number(worstPm25.toFixed(1)) : null,
+      exposureReductionPct: reductionPct,
+      headline,
+      advice,
+    },
+    hourly,
+    guidance,
+    cacheStatus: "MISS",
+    sourceAttribution: "Open-Meteo Global Air Quality (CAMS) & Forecast API",
+  });
+}
+
 export async function handleLiveEvent(
   event: APIGatewayProxyEventV2,
   fetchImpl: typeof fetch = globalThis.fetch
@@ -331,6 +587,140 @@ export async function handleLiveEvent(
 
   if (method === "OPTIONS") {
     return { statusCode: 204, headers: corsHeaders(origin), body: "" };
+  }
+
+  if (method === "GET" && (path === "/api/geocode" || path === "/geocode")) {
+    const q = parseQuery(event);
+    const query = (q.q ?? "").trim().slice(0, 80);
+    if (query.length < 2) {
+      return jsonResponse(
+        200,
+        GeocodeResponseSchema.parse({ query, places: FALLBACK_CITIES.slice(0, 8) }),
+        origin
+      );
+    }
+    const cacheKey = query.toLowerCase();
+    const cached = geocodeCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return jsonResponse(200, GeocodeResponseSchema.parse({ query, places: cached.payload }), origin);
+    }
+    try {
+      const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
+        query
+      )}&count=6&language=en&format=json`;
+      const resp = await fetchImpl(geoUrl, { signal: AbortSignal.timeout(3500) });
+      if (!resp.ok) throw new Error(`Geocode HTTP ${resp.status}`);
+      const json = (await resp.json()) as {
+        results?: Array<{
+          name: string;
+          admin1?: string;
+          country?: string;
+          latitude: number;
+          longitude: number;
+          timezone?: string;
+        }>;
+      };
+      const places: GeoPlace[] = (json.results ?? []).map((r) => ({
+        name: r.name,
+        admin1: r.admin1,
+        country: r.country ?? "Global",
+        latitude: Number(r.latitude),
+        longitude: Number(r.longitude),
+        timezone: r.timezone,
+      }));
+      const finalPlaces =
+        places.length > 0
+          ? places
+          : FALLBACK_CITIES.filter((c) => c.name.toLowerCase().includes(cacheKey));
+      geocodeCache.set(cacheKey, { expiresAt: Date.now() + 86_400_000, payload: finalPlaces });
+      return jsonResponse(200, GeocodeResponseSchema.parse({ query, places: finalPlaces }), origin);
+    } catch {
+      const localMatches = FALLBACK_CITIES.filter(
+        (c) => c.name.toLowerCase().includes(cacheKey) || c.country.toLowerCase().includes(cacheKey)
+      );
+      return jsonResponse(
+        200,
+        GeocodeResponseSchema.parse({
+          query,
+          places: localMatches.length > 0 ? localMatches : FALLBACK_CITIES.slice(0, 6),
+        }),
+        origin
+      );
+    }
+  }
+
+  if (method === "GET" && (path === "/api/explore" || path === "/explore")) {
+    const q = parseQuery(event);
+    const lat = Number(q.lat ?? 28.6139);
+    const lon = Number(q.lon ?? 77.209);
+    const name = (q.name ?? "New Delhi").slice(0, 80);
+    const country = (q.country ?? "India").slice(0, 80);
+    const actParsed = ActivityProfileIdSchema.safeParse(q.activity ?? "running");
+    const activity: ActivityProfileId = actParsed.success ? actParsed.data : "running";
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+      return jsonResponse(400, { error: "Invalid latitude/longitude", requestId }, origin);
+    }
+    const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)}:${activity}`;
+    const cached = exploreCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      return jsonResponse(200, { ...cached.payload, requestId, cacheStatus: "HIT" }, origin);
+    }
+    try {
+      const payload = await fetchGlobalExplore(
+        { name, country, latitude: lat, longitude: lon },
+        activity,
+        fetchImpl,
+        requestId
+      );
+      exploreCache.set(cacheKey, { expiresAt: Date.now() + 10 * 60_000, payload });
+      telemetry.record({
+        timestampUtc: new Date().toISOString(),
+        requestId,
+        route: "GET /explore",
+        snapshotId: null,
+        cacheKey,
+        cacheStatus: "MISS",
+        status: 200,
+        handlerMs: Date.now() - startedMs,
+        uniqueEvidenceCount: payload.hourly.length,
+        recommendationState: `${name}@${payload.bestWindow.startHour}`,
+        reasonCodes: [],
+      });
+      return jsonResponse(200, payload, origin);
+    } catch {
+      const fallback = GlobalExploreResponseSchema.parse({
+        requestId,
+        place: { name, country, latitude: lat, longitude: lon },
+        activity,
+        activityLabel: ACTIVITY_META[activity].label,
+        fetchedAtIso: new Date().toISOString(),
+        current: {
+          pm25: null,
+          pm10: null,
+          usAqi: null,
+          tempC: null,
+          windKmh: null,
+          windDirDeg: null,
+          uvIndex: null,
+          category: "Unavailable",
+        },
+        bestWindow: {
+          startHour: 13,
+          endHour: 15,
+          avgPm25: null,
+          worstHour: 8,
+          worstPm25: null,
+          exposureReductionPct: 0,
+          headline: `Live forecast temporarily unreachable for ${name}`,
+          advice: "Try refreshing in a moment or inspect the verified NW Delhi replay dataset.",
+        },
+        hourly: [],
+        guidance: [ACTIVITY_META[activity].tip],
+        cacheStatus: "FALLBACK",
+        sourceAttribution: "Open-Meteo upstream timeout — no synthetic readings fabricated",
+      });
+      return jsonResponse(200, fallback, origin);
+    }
   }
 
   if (method === "GET" && (path === "/api/live" || path === "/live")) {

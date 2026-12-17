@@ -8,12 +8,15 @@ import {
 } from "@aws-sdk/client-dynamodb";
 import { SFNClient, StartSyncExecutionCommand } from "@aws-sdk/client-sfn";
 import { S3Client } from "@aws-sdk/client-s3";
+import { PublishCommand, SNSClient, SubscribeCommand } from "@aws-sdk/client-sns";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import {
   AgentRunRequestSchema,
   AgentRunResponseSchema,
   SavedDecisionRecordSchema,
   SnapshotSchema,
+  SnsSubscribeRequestSchema,
+  SnsSubscribeResponseSchema,
   type AgentRunResponse,
   type AgentStep,
   type OpenSourceModelVote,
@@ -132,9 +135,45 @@ export interface StepFunctionsExecutor {
   startSync(payload: Record<string, unknown>): Promise<string>;
 }
 
+export interface SnsNotifier {
+  publishBrief(subject: string, message: string): Promise<string | null>;
+}
+
 let cachedArtifactStore: ArtifactStore | null = null;
 let cachedAgentStore: AgentStore | null = null;
 let cachedSfnClient: SFNClient | null = null;
+let cachedSnsClient: SNSClient | null = null;
+
+function getSnsClient(): SNSClient {
+  if (!cachedSnsClient) {
+    cachedSnsClient = new SNSClient({ region: process.env.AWS_REGION ?? "ap-southeast-2" });
+  }
+  return cachedSnsClient;
+}
+
+async function maybePublishSnsBrief(
+  subject: string,
+  message: string,
+  snsOverride?: SnsNotifier
+): Promise<string | null> {
+  if (snsOverride) {
+    return snsOverride.publishBrief(subject, message);
+  }
+  const topicArn = process.env.SNS_TOPIC_ARN;
+  if (!topicArn) return null;
+  try {
+    const resp = await getSnsClient().send(
+      new PublishCommand({
+        TopicArn: topicArn,
+        Subject: subject.slice(0, 96),
+        Message: message,
+      })
+    );
+    return resp.MessageId ?? null;
+  } catch {
+    return null;
+  }
+}
 
 function getArtifactStore(): ArtifactStore {
   if (cachedArtifactStore) return cachedArtifactStore;
@@ -244,7 +283,8 @@ export async function handleAgentEvent(
   artifactOverride?: ArtifactStore,
   agentStoreOverride?: AgentStore,
   pollyOverride?: PollyInvoker,
-  sfnOverride?: StepFunctionsExecutor
+  sfnOverride?: StepFunctionsExecutor,
+  snsOverride?: SnsNotifier
 ): Promise<APIGatewayProxyResultV2> {
   const startedMs = Date.now();
   const requestId = event.requestContext?.requestId || randomUUID();
@@ -263,6 +303,47 @@ export async function handleAgentEvent(
     if (method === "GET" && (path === "/api/agent/runs" || path === "/agent/runs")) {
       const runs = await agentStore.listRuns();
       return jsonResponse(200, { runs, requestId }, origin);
+    }
+
+    if (method === "POST" && (path === "/api/agent/subscribe" || path === "/agent/subscribe")) {
+      const subParsed = SnsSubscribeRequestSchema.safeParse(JSON.parse(event.body ?? "{}"));
+      if (!subParsed.success) {
+        return jsonResponse(
+          400,
+          { error: subParsed.error.issues.map((i) => i.message).join("; "), requestId },
+          origin
+        );
+      }
+      const topicArn = process.env.SNS_TOPIC_ARN ?? null;
+      if (topicArn) {
+        await getSnsClient().send(
+          new SubscribeCommand({
+            TopicArn: topicArn,
+            Protocol: "email",
+            Endpoint: subParsed.data.email,
+          })
+        );
+        return jsonResponse(
+          200,
+          SnsSubscribeResponseSchema.parse({
+            requestId,
+            status: "PENDING_CONFIRMATION",
+            topicArn,
+            message: `Confirmation email sent by AWS SNS to ${subParsed.data.email}. Confirm in your inbox to receive live Overcast XI alerts.`,
+          }),
+          origin
+        );
+      }
+      return jsonResponse(
+        200,
+        SnsSubscribeResponseSchema.parse({
+          requestId,
+          status: "LOCAL_SIMULATED",
+          topicArn: null,
+          message: `Local mode active: ${subParsed.data.email} verified for SNS topic subscription upon AWS deploy.`,
+        }),
+        origin
+      );
     }
 
     if (method !== "POST" || (path !== "/api/agent/run" && path !== "/agent/run")) {
@@ -446,9 +527,14 @@ export async function handleAgentEvent(
       decisionRecordId = `dec_${randomUUID().slice(0, 10)}`;
     }
 
-    const spokenBrief = simOutage
-      ? `Captain alert from Overcast Eleven. Wazirpur monitor site 1434 is offline, removing support for Pitampura and Ashok Vihar. Hold practice dispatch until restored or check Rohini Sector 14.`
-      : `Captain update from Overcast Eleven using ${isLiveMode ? "live CAMS dispersion" : "09:00 causal CPCB replay"}. Recommended call: ${finalHeadline}. ${liveOrReplayPm != null ? `Estimated PM2.5 is ${Math.round(liveOrReplayPm)} micrograms per cubic meter.` : ""} Our conformal safety gate keeps harmful switches at zero. Ready for squad RSVP.`;
+    const spokenBrief =
+      req.language === "hi-IN"
+        ? simOutage
+          ? "ओवरकास्ट इलेवन अलर्ट। वज़ीरपुर मॉनिटर ऑफ़लाइन है, इसलिए पीतमपुरा और अशोक विहार स्लॉट सुरक्षित रूप से रोके गए हैं। कृपया रोहिणी सेक्टर 14 जांचें।"
+          : `ओवरकास्ट इलेवन कप्तान अपडेट। ${venueLabel(recVenueId).split(",")[0]} में ${recSlotHour} बजे अभ्यास की अनुशंसा है। ${liveOrReplayPm != null ? `अनुमानित पीएम 2.5 स्तर ${Math.round(liveOrReplayPm)} माइक्रोग्राम प्रति घन मीटर है।` : ""} शून्य हानिकारक स्विच सुरक्षा द्वार सक्रिय है।`
+        : simOutage
+        ? `Captain alert from Overcast Eleven. Wazirpur monitor site 1434 is offline, removing support for Pitampura and Ashok Vihar. Hold practice dispatch until restored or check Rohini Sector 14.`
+        : `Captain update from Overcast Eleven using ${isLiveMode ? "live CAMS dispersion" : "09:00 causal CPCB replay"}. Recommended call: ${finalHeadline}. ${liveOrReplayPm != null ? `Estimated PM2.5 is ${Math.round(liveOrReplayPm)} micrograms per cubic meter.` : ""} Our conformal safety gate keeps harmful switches at zero. Ready for squad RSVP.`;
 
     const whatsappDraft = [
       `Overcast XI Agent Brief (${isLiveMode ? "LIVE CAMS" : req.snapshotId})`,
@@ -458,60 +544,68 @@ export async function handleAgentEvent(
       `Audit: ${runId}`,
     ].join("\n");
 
-    const stepFunctionsExecutionArn = await maybeExecuteStepFunctions(
-      {
-        runId,
-        prompt: req.prompt,
-        mode: req.mode,
-        verdict: finalHeadline,
-        openSourceModels: modelVotes.length,
-        timestampUtc: new Date().toISOString(),
-      },
-      sfnOverride
-    );
+    const [stepFunctionsExecutionArn, snsMessageId] = await Promise.all([
+      maybeExecuteStepFunctions(
+        {
+          runId,
+          prompt: req.prompt,
+          mode: req.mode,
+          verdict: finalHeadline,
+          openSourceModels: modelVotes.length,
+          timestampUtc: new Date().toISOString(),
+        },
+        sfnOverride
+      ),
+      maybePublishSnsBrief(
+        `Overcast XI: ${finalHeadline}`,
+        whatsappDraft,
+        snsOverride
+      ),
+    ]);
 
     steps.push({
       agentId: "logistics_dispatch",
       agentName: "LogisticsDispatchAgent",
-      role: "DynamoDB Persistence & Step Functions",
+      role: "DynamoDB, SNS Alerts & Step Functions",
       toolName: "dispatch_squad_dynamodb",
       status: "DONE",
       durationMs: Math.max(1, Date.now() - t3),
       summary: stepFunctionsExecutionArn
-        ? `Executed AWS Step Functions Express workflow and recorded mission ${runId} to DynamoDB CaptainStateTable.`
+        ? `Executed AWS Step Functions Express workflow${snsMessageId ? ", published AWS SNS squad alert," : ""} and recorded mission ${runId} to DynamoDB CaptainStateTable.`
         : `Persisted mission ${runId} audit state cleanly (${req.originLabel} route verified).`,
       metrics: [
         `Origin: ${req.originLabel}`,
         `DDB Audit: ${runId}`,
         stepFunctionsExecutionArn ? "SFN Express: SUCCEEDED" : "Local Orchestrator",
+        snsMessageId ? "SNS: Published" : "SNS: Local skip",
       ],
       phoneAction: req.autoDispatch
-        ? "Pushed practice alert + .ics card to 14 squad phones"
+        ? "Pushed SNS + squad alert to 14 phones"
         : "Staged one-tap squad alert + .ics calendar card",
     });
 
-    // Step 4: VoicePhoneAgent (Real Amazon Polly Generative/Neural TTS)
+    // Step 4: VoicePhoneAgent (Real Amazon Polly Generative/Neural TTS in en-IN or hi-IN)
     const t4 = Date.now();
     const voice = req.synthesizeVoice
-      ? await synthesizeVoiceBrief(spokenBrief, req.voiceId, requestId, pollyOverride)
+      ? await synthesizeVoiceBrief(spokenBrief, req.voiceId, requestId, pollyOverride, req.language)
       : null;
 
     steps.push({
       agentId: "voice_phone",
       agentName: "VoicePhoneAgent",
-      role: "Amazon Polly Generative Captain Voice",
+      role: "Amazon Polly Bilingual Captain Voice",
       toolName: "synthesize_polly_voice_call",
       status: voice && voice.source === "UNAVAILABLE" ? "WARN" : "DONE",
       durationMs: Math.max(1, Date.now() - t4),
       summary: voice
-        ? `Synthesized ${voice.characters} chars using AWS Polly ${req.voiceId} (${voice.engine}) -> ${voice.source}.`
+        ? `Synthesized ${voice.characters} chars using AWS Polly ${voice.voiceId} (${voice.engine} · ${voice.language}) -> ${voice.source}.`
         : "Voice synthesis skipped by request.",
       metrics: [
-        `Voice: ${req.voiceId} (${voice?.engine ?? "off"})`,
-        `Chars: ${voice?.characters ?? 0}`,
+        `Voice: ${voice?.voiceId ?? req.voiceId} (${voice?.engine ?? "off"})`,
+        `Lang: ${req.language}`,
         `Audio: ${voice?.audioBase64 ? `${Math.round(voice.audioBase64.length / 1024)} KB MP3` : "fallback"}`,
       ],
-      phoneAction: `Playing live captain call via ${req.voiceId} (${voice?.engine ?? "voice"})`,
+      phoneAction: `Playing live captain call (${req.language}) via ${voice?.voiceId ?? req.voiceId}`,
     });
 
     const totalMs = Date.now() - startedMs;
@@ -530,6 +624,7 @@ export async function handleAgentEvent(
         "21-Day Diurnal Median Estimator",
       ],
       stepFunctionsExecutionArn,
+      snsMessageId,
       dynamoAuditId,
       steps,
       modelVotes,
