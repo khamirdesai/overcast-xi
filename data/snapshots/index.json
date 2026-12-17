@@ -1,0 +1,627 @@
+{
+  "schemaVersion": "1.0.0",
+  "city": "Delhi",
+  "attribution": "Data: India Air Quality Database (Patnaik 2026, XKDR Forum, DOI 10.5281/zenodo.24869180, CC BY 4.0) & CPCB CAAQM. Venue references: Delhi Development Authority (dated rules, not live bookings).",
+  "snapshots": [
+    {
+      "snapshotId": "delhi-2024-10-17-0900ist",
+      "dateIst": "2024-10-17",
+      "issueIst": "2024-10-17T09:00:00+05:30",
+      "splitLabel": "DEV_OCT_ILLUSTRATIVE",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Illustrative Oct Thursday"
+    },
+    {
+      "snapshotId": "delhi-2024-11-01-0900ist",
+      "dateIst": "2024-11-01",
+      "issueIst": "2024-11-01T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-02-0900ist",
+      "dateIst": "2024-11-02",
+      "issueIst": "2024-11-02T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-03-0900ist",
+      "dateIst": "2024-11-03",
+      "issueIst": "2024-11-03T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-04-0900ist",
+      "dateIst": "2024-11-04",
+      "issueIst": "2024-11-04T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-05-0900ist",
+      "dateIst": "2024-11-05",
+      "issueIst": "2024-11-05T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-06-0900ist",
+      "dateIst": "2024-11-06",
+      "issueIst": "2024-11-06T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-07-0900ist",
+      "dateIst": "2024-11-07",
+      "issueIst": "2024-11-07T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-08-0900ist",
+      "dateIst": "2024-11-08",
+      "issueIst": "2024-11-08T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-09-0900ist",
+      "dateIst": "2024-11-09",
+      "issueIst": "2024-11-09T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-10-0900ist",
+      "dateIst": "2024-11-10",
+      "issueIst": "2024-11-10T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-11-0900ist",
+      "dateIst": "2024-11-11",
+      "issueIst": "2024-11-11T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-12-0900ist",
+      "dateIst": "2024-11-12",
+      "issueIst": "2024-11-12T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-13-0900ist",
+      "dateIst": "2024-11-13",
+      "issueIst": "2024-11-13T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-14-0900ist",
+      "dateIst": "2024-11-14",
+      "issueIst": "2024-11-14T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-15-0900ist",
+      "dateIst": "2024-11-15",
+      "issueIst": "2024-11-15T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-16-0900ist",
+      "dateIst": "2024-11-16",
+      "issueIst": "2024-11-16T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-17-0900ist",
+      "dateIst": "2024-11-17",
+      "issueIst": "2024-11-17T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-18-0900ist",
+      "dateIst": "2024-11-18",
+      "issueIst": "2024-11-18T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-19-0900ist",
+      "dateIst": "2024-11-19",
+      "issueIst": "2024-11-19T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-20-0900ist",
+      "dateIst": "2024-11-20",
+      "issueIst": "2024-11-20T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-21-0900ist",
+      "dateIst": "2024-11-21",
+      "issueIst": "2024-11-21T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-22-0900ist",
+      "dateIst": "2024-11-22",
+      "issueIst": "2024-11-22T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-23-0900ist",
+      "dateIst": "2024-11-23",
+      "issueIst": "2024-11-23T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-24-0900ist",
+      "dateIst": "2024-11-24",
+      "issueIst": "2024-11-24T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-25-0900ist",
+      "dateIst": "2024-11-25",
+      "issueIst": "2024-11-25T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-26-0900ist",
+      "dateIst": "2024-11-26",
+      "issueIst": "2024-11-26T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-27-0900ist",
+      "dateIst": "2024-11-27",
+      "issueIst": "2024-11-27T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-28-0900ist",
+      "dateIst": "2024-11-28",
+      "issueIst": "2024-11-28T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-29-0900ist",
+      "dateIst": "2024-11-29",
+      "issueIst": "2024-11-29T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-11-30-0900ist",
+      "dateIst": "2024-11-30",
+      "issueIst": "2024-11-30T09:00:00+05:30",
+      "splitLabel": "CALIBRATION_NOV",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Nov calibration"
+    },
+    {
+      "snapshotId": "delhi-2024-12-01-0900ist",
+      "dateIst": "2024-12-01",
+      "issueIst": "2024-12-01T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-02-0900ist",
+      "dateIst": "2024-12-02",
+      "issueIst": "2024-12-02T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-03-0900ist",
+      "dateIst": "2024-12-03",
+      "issueIst": "2024-12-03T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-04-0900ist",
+      "dateIst": "2024-12-04",
+      "issueIst": "2024-12-04T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-05-0900ist",
+      "dateIst": "2024-12-05",
+      "issueIst": "2024-12-05T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-06-0900ist",
+      "dateIst": "2024-12-06",
+      "issueIst": "2024-12-06T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-07-0900ist",
+      "dateIst": "2024-12-07",
+      "issueIst": "2024-12-07T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-08-0900ist",
+      "dateIst": "2024-12-08",
+      "issueIst": "2024-12-08T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-09-0900ist",
+      "dateIst": "2024-12-09",
+      "issueIst": "2024-12-09T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-10-0900ist",
+      "dateIst": "2024-12-10",
+      "issueIst": "2024-12-10T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-11-0900ist",
+      "dateIst": "2024-12-11",
+      "issueIst": "2024-12-11T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-12-0900ist",
+      "dateIst": "2024-12-12",
+      "issueIst": "2024-12-12T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-13-0900ist",
+      "dateIst": "2024-12-13",
+      "issueIst": "2024-12-13T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-14-0900ist",
+      "dateIst": "2024-12-14",
+      "issueIst": "2024-12-14T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-15-0900ist",
+      "dateIst": "2024-12-15",
+      "issueIst": "2024-12-15T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-16-0900ist",
+      "dateIst": "2024-12-16",
+      "issueIst": "2024-12-16T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-17-0900ist",
+      "dateIst": "2024-12-17",
+      "issueIst": "2024-12-17T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-18-0900ist",
+      "dateIst": "2024-12-18",
+      "issueIst": "2024-12-18T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-19-0900ist",
+      "dateIst": "2024-12-19",
+      "issueIst": "2024-12-19T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-20-0900ist",
+      "dateIst": "2024-12-20",
+      "issueIst": "2024-12-20T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-21-0900ist",
+      "dateIst": "2024-12-21",
+      "issueIst": "2024-12-21T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-22-0900ist",
+      "dateIst": "2024-12-22",
+      "issueIst": "2024-12-22T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-23-0900ist",
+      "dateIst": "2024-12-23",
+      "issueIst": "2024-12-23T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-24-0900ist",
+      "dateIst": "2024-12-24",
+      "issueIst": "2024-12-24T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-25-0900ist",
+      "dateIst": "2024-12-25",
+      "issueIst": "2024-12-25T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-26-0900ist",
+      "dateIst": "2024-12-26",
+      "issueIst": "2024-12-26T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-27-0900ist",
+      "dateIst": "2024-12-27",
+      "issueIst": "2024-12-27T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-28-0900ist",
+      "dateIst": "2024-12-28",
+      "issueIst": "2024-12-28T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": false,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-29-0900ist",
+      "dateIst": "2024-12-29",
+      "issueIst": "2024-12-29T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": false,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-30-0900ist",
+      "dateIst": "2024-12-30",
+      "issueIst": "2024-12-30T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": false,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    },
+    {
+      "snapshotId": "delhi-2024-12-31-0900ist",
+      "dateIst": "2024-12-31",
+      "issueIst": "2024-12-31T09:00:00+05:30",
+      "splitLabel": "HOLDOUT_DEC",
+      "supportedIssue": true,
+      "operationalDayOpenAll": true,
+      "availableByRule": true,
+      "headlineTag": "Dec holdout"
+    }
+  ]
+}

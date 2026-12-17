@@ -1,0 +1,109 @@
+{
+  "requestId": "static-export",
+  "snapshotId": "delhi-2024-12-29-0900ist",
+  "mode": "REPLAY",
+  "dateIst": "2024-12-29",
+  "actuals": [
+    {
+      "stationId": "site_1434",
+      "stationName": "Wazirpur, Delhi - DPCC",
+      "slotHour": 11,
+      "intervalStart": "2024-12-29T11:00:00+05:30",
+      "intervalEnd": "2024-12-29T12:00:00+05:30",
+      "valueUgm3": null,
+      "unit": "\u00b5g/m\u00b3",
+      "qaFlag": "MISSING",
+      "source": "xkdr_cpcb_caaqm"
+    },
+    {
+      "stationId": "site_1434",
+      "stationName": "Wazirpur, Delhi - DPCC",
+      "slotHour": 12,
+      "intervalStart": "2024-12-29T12:00:00+05:30",
+      "intervalEnd": "2024-12-29T13:00:00+05:30",
+      "valueUgm3": null,
+      "unit": "\u00b5g/m\u00b3",
+      "qaFlag": "MISSING",
+      "source": "xkdr_cpcb_caaqm"
+    },
+    {
+      "stationId": "site_1434",
+      "stationName": "Wazirpur, Delhi - DPCC",
+      "slotHour": 13,
+      "intervalStart": "2024-12-29T13:00:00+05:30",
+      "intervalEnd": "2024-12-29T14:00:00+05:30",
+      "valueUgm3": null,
+      "unit": "\u00b5g/m\u00b3",
+      "qaFlag": "MISSING",
+      "source": "xkdr_cpcb_caaqm"
+    },
+    {
+      "stationId": "site_1430",
+      "stationName": "Rohini, Delhi - DPCC",
+      "slotHour": 11,
+      "intervalStart": "2024-12-29T11:00:00+05:30",
+      "intervalEnd": "2024-12-29T12:00:00+05:30",
+      "valueUgm3": 135.0,
+      "unit": "\u00b5g/m\u00b3",
+      "qaFlag": "VALID",
+      "source": "xkdr_cpcb_caaqm"
+    },
+    {
+      "stationId": "site_1430",
+      "stationName": "Rohini, Delhi - DPCC",
+      "slotHour": 12,
+      "intervalStart": "2024-12-29T12:00:00+05:30",
+      "intervalEnd": "2024-12-29T13:00:00+05:30",
+      "valueUgm3": 101.0,
+      "unit": "\u00b5g/m\u00b3",
+      "qaFlag": "VALID",
+      "source": "xkdr_cpcb_caaqm"
+    },
+    {
+      "stationId": "site_1430",
+      "stationName": "Rohini, Delhi - DPCC",
+      "slotHour": 13,
+      "intervalStart": "2024-12-29T13:00:00+05:30",
+      "intervalEnd": "2024-12-29T14:00:00+05:30",
+      "valueUgm3": 90.0,
+      "unit": "\u00b5g/m\u00b3",
+      "qaFlag": "VALID",
+      "source": "xkdr_cpcb_caaqm"
+    },
+    {
+      "stationId": "site_1420",
+      "stationName": "Ashok Vihar, Delhi - DPCC",
+      "slotHour": 11,
+      "intervalStart": "2024-12-29T11:00:00+05:30",
+      "intervalEnd": "2024-12-29T12:00:00+05:30",
+      "valueUgm3": 124.0,
+      "unit": "\u00b5g/m\u00b3",
+      "qaFlag": "VALID",
+      "source": "xkdr_cpcb_caaqm"
+    },
+    {
+      "stationId": "site_1420",
+      "stationName": "Ashok Vihar, Delhi - DPCC",
+      "slotHour": 12,
+      "intervalStart": "2024-12-29T12:00:00+05:30",
+      "intervalEnd": "2024-12-29T13:00:00+05:30",
+      "valueUgm3": 117.0,
+      "unit": "\u00b5g/m\u00b3",
+      "qaFlag": "VALID",
+      "source": "xkdr_cpcb_caaqm"
+    },
+    {
+      "stationId": "site_1420",
+      "stationName": "Ashok Vihar, Delhi - DPCC",
+      "slotHour": 13,
+      "intervalStart": "2024-12-29T13:00:00+05:30",
+      "intervalEnd": "2024-12-29T14:00:00+05:30",
+      "valueUgm3": 86.0,
+      "unit": "\u00b5g/m\u00b3",
+      "qaFlag": "VALID",
+      "source": "xkdr_cpcb_caaqm"
+    }
+  ],
+  "attribution": "Data: India Air Quality Database (Patnaik 2026, XKDR Forum, DOI 10.5281/zenodo.24869180, CC BY 4.0) & CPCB CAAQM. Venue references: Delhi Development Authority (dated rules, not live bookings).",
+  "disclaimer": "Measured CPCB station-hour observations for replay verification only. Station readings do not establish pitch-level exposure or safety."
+}

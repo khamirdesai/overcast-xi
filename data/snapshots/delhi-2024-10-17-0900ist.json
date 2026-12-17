@@ -1,0 +1,617 @@
+{
+  "schemaVersion": "1.0.0",
+  "snapshotId": "delhi-2024-10-17-0900ist",
+  "city": "Delhi",
+  "dateIst": "2024-10-17",
+  "weekdayIst": 3,
+  "issueIst": "2024-10-17T09:00:00+05:30",
+  "issueUtc": "2024-10-17T03:30:00+00:00",
+  "timezone": "Asia/Kolkata",
+  "availableByRule": true,
+  "validationMode": "REPLAY",
+  "splitLabel": "DEV_OCT_ILLUSTRATIVE",
+  "sourceDigest": "af4f2d1df61a41d1",
+  "historicalRetrievalDate": "2026-12-17T02:41:04.358809+00:00",
+  "modelVersion": "D-2024-refit-oct",
+  "policyVersion": "v1-calibrated-2024",
+  "mappingVersion": "v1-2024-xkdr-cpcb",
+  "supportedIssue": true,
+  "modelInputCutoff": "2024-10-17T08:00:00+05:30",
+  "accessSource": "Hypothetical 11:00/12:00/13:00 training scenario (not a live DDA booking)",
+  "approvedWindow": "11:00-14:00 IST (1h starts 11:00, 12:00, 13:00)",
+  "aliasResolution": "XKDR canonical CPCB site_id (site_1434 Wazirpur, site_1430 Rohini, site_1420 Ashok Vihar)",
+  "calibrationThresholdT": 122.79,
+  "practicalMarginUgm3": 5.0,
+  "distanceGateKm": 3.0,
+  "freshnessGateMin": 120,
+  "attribution": "Data: India Air Quality Database (Patnaik 2026, XKDR Forum, DOI 10.5281/zenodo.24869180, CC BY 4.0) & CPCB CAAQM. Venue references: Delhi Development Authority (dated rules, not live bookings).",
+  "stations": [
+    {
+      "stationId": "site_1434",
+      "stationName": "Wazirpur, Delhi - DPCC",
+      "latitude": 28.699793,
+      "longitude": 77.165453,
+      "isCore": true
+    },
+    {
+      "stationId": "site_1420",
+      "stationName": "Ashok Vihar, Delhi - DPCC",
+      "latitude": 28.695381,
+      "longitude": 77.181665,
+      "isCore": true
+    },
+    {
+      "stationId": "site_1430",
+      "stationName": "Rohini, Delhi - DPCC",
+      "latitude": 28.732528,
+      "longitude": 77.11992,
+      "isCore": true
+    },
+    {
+      "stationId": "site_125",
+      "stationName": "Punjabi Bagh, Delhi - DPCC",
+      "latitude": 28.674045,
+      "longitude": 77.131023,
+      "isCore": true
+    },
+    {
+      "stationId": "site_1423",
+      "stationName": "Jahangirpuri, Delhi - DPCC",
+      "latitude": 28.73282,
+      "longitude": 77.170633,
+      "isCore": false
+    },
+    {
+      "stationId": "site_113",
+      "stationName": "Shadipur, Delhi - CPCB",
+      "latitude": 28.6514781,
+      "longitude": 77.1473105,
+      "isCore": false
+    },
+    {
+      "stationId": "site_105",
+      "stationName": "North Campus, DU, Delhi - IITM",
+      "latitude": 28.689924,
+      "longitude": 77.214261,
+      "isCore": false
+    },
+    {
+      "stationId": "site_1561",
+      "stationName": "Mundka, Delhi - DPCC",
+      "latitude": 28.684678,
+      "longitude": 77.076574,
+      "isCore": false
+    }
+  ],
+  "eligibleGrounds": [
+    {
+      "venueId": "pitampura",
+      "name": "Pitampura Sports Complex",
+      "hindiName": "\u092a\u0940\u0924\u092e\u092a\u0941\u0930\u093e \u0916\u0947\u0932 \u092a\u0930\u093f\u0938\u0930",
+      "latitude": 28.697242,
+      "longitude": 77.14935,
+      "ddaSourceUrl": "https://dda.gov.in/sites/default/files/2023-08/rashtriya_swabhimaan_khel_parisar_rules_regulations_pagenumber.pdf#page=32",
+      "publishedWindowNote": "Dated DDA rules: turf 09:00-15:00 in detailed section, general nets 09:00-16:00; Monday excluded. Narrower 09:00-15:00 used pending user confirmation.",
+      "excludedWeekdays": [
+        0
+      ],
+      "operationalAllowedHours": [
+        11,
+        12,
+        13
+      ],
+      "primaryStationId": "site_1434",
+      "primaryStationName": "Wazirpur, Delhi - DPCC",
+      "primaryDistanceKm": 1.596,
+      "runnerUpStations": [],
+      "nearestFourCandidates": [
+        {
+          "stationId": "site_1434",
+          "stationName": "Wazirpur, Delhi - DPCC",
+          "latitude": 28.699793,
+          "longitude": 77.165453,
+          "distanceKm": 1.596
+        },
+        {
+          "stationId": "site_125",
+          "stationName": "Punjabi Bagh, Delhi - DPCC",
+          "latitude": 28.674045,
+          "longitude": 77.131023,
+          "distanceKm": 3.1384
+        },
+        {
+          "stationId": "site_1420",
+          "stationName": "Ashok Vihar, Delhi - DPCC",
+          "latitude": 28.695381,
+          "longitude": 77.181665,
+          "distanceKm": 3.1587
+        },
+        {
+          "stationId": "site_1423",
+          "stationName": "Jahangirpuri, Delhi - DPCC",
+          "latitude": 28.73282,
+          "longitude": 77.170633,
+          "distanceKm": 4.4675
+        }
+      ]
+    },
+    {
+      "venueId": "rohini_s14",
+      "name": "Rohini Sector 14 Sports Complex",
+      "hindiName": "\u0930\u094b\u0939\u093f\u0923\u0940 \u0938\u0947\u0915\u094d\u091f\u0930 14 \u0916\u0947\u0932 \u092a\u0930\u093f\u0938\u0930",
+      "latitude": 28.710689,
+      "longitude": 77.1295,
+      "ddaSourceUrl": "https://dda.gov.in/sites/default/files/Rules-and-Regulations-rohini.pdf#page=33",
+      "publishedWindowNote": "Dated DDA rules: turf practice 11:00-14:00, Monday excluded. Membership and fee rules apply; does not establish live booking.",
+      "excludedWeekdays": [
+        0
+      ],
+      "operationalAllowedHours": [
+        11,
+        12,
+        13
+      ],
+      "primaryStationId": "site_1430",
+      "primaryStationName": "Rohini, Delhi - DPCC",
+      "primaryDistanceKm": 2.6019,
+      "runnerUpStations": [],
+      "nearestFourCandidates": [
+        {
+          "stationId": "site_1430",
+          "stationName": "Rohini, Delhi - DPCC",
+          "latitude": 28.732528,
+          "longitude": 77.11992,
+          "distanceKm": 2.6019
+        },
+        {
+          "stationId": "site_1434",
+          "stationName": "Wazirpur, Delhi - DPCC",
+          "latitude": 28.699793,
+          "longitude": 77.165453,
+          "distanceKm": 3.7099
+        },
+        {
+          "stationId": "site_125",
+          "stationName": "Punjabi Bagh, Delhi - DPCC",
+          "latitude": 28.674045,
+          "longitude": 77.131023,
+          "distanceKm": 4.0773
+        },
+        {
+          "stationId": "site_1423",
+          "stationName": "Jahangirpuri, Delhi - DPCC",
+          "latitude": 28.73282,
+          "longitude": 77.170633,
+          "distanceKm": 4.7058
+        }
+      ]
+    },
+    {
+      "venueId": "ashok_vihar_mdcsc",
+      "name": "Major Dhyan Chand Sports Complex, Ashok Vihar",
+      "hindiName": "\u092e\u0947\u091c\u0930 \u0927\u094d\u092f\u093e\u0928\u091a\u0902\u0926 \u0916\u0947\u0932 \u092a\u0930\u093f\u0938\u0930, \u0905\u0936\u094b\u0915 \u0935\u093f\u0939\u093e\u0930",
+      "latitude": 28.683828,
+      "longitude": 77.16695,
+      "ddaSourceUrl": "https://dda.gov.in/sites/default/files/Amended_Brochure_MDCSC_03_December_2021.pdf#page=18",
+      "publishedWindowNote": "Dated DDA rules: 3-hour turf block between 09:00 and 16:00, Wednesday exception, advance hire and reconfirmation required.",
+      "excludedWeekdays": [
+        2
+      ],
+      "operationalAllowedHours": [
+        11,
+        12,
+        13
+      ],
+      "primaryStationId": "site_1434",
+      "primaryStationName": "Wazirpur, Delhi - DPCC",
+      "primaryDistanceKm": 1.7812,
+      "runnerUpStations": [
+        {
+          "stationId": "site_1420",
+          "stationName": "Ashok Vihar, Delhi - DPCC",
+          "latitude": 28.695381,
+          "longitude": 77.181665,
+          "distanceKm": 1.9263
+        }
+      ],
+      "nearestFourCandidates": [
+        {
+          "stationId": "site_1434",
+          "stationName": "Wazirpur, Delhi - DPCC",
+          "latitude": 28.699793,
+          "longitude": 77.165453,
+          "distanceKm": 1.7812
+        },
+        {
+          "stationId": "site_1420",
+          "stationName": "Ashok Vihar, Delhi - DPCC",
+          "latitude": 28.695381,
+          "longitude": 77.181665,
+          "distanceKm": 1.9263
+        },
+        {
+          "stationId": "site_125",
+          "stationName": "Punjabi Bagh, Delhi - DPCC",
+          "latitude": 28.674045,
+          "longitude": 77.131023,
+          "distanceKm": 3.6698
+        },
+        {
+          "stationId": "site_113",
+          "stationName": "Shadipur, Delhi - CPCB",
+          "latitude": 28.6514781,
+          "longitude": 77.1473105,
+          "distanceKm": 4.0757
+        }
+      ]
+    }
+  ],
+  "observations": [
+    {
+      "stationId": "site_1434",
+      "stationName": "Wazirpur, Delhi - DPCC",
+      "intervalStart": "2024-10-17T07:00:00+05:30",
+      "intervalEnd": "2024-10-17T08:00:00+05:30",
+      "availableAt": "2024-10-17T09:00:00+05:30",
+      "actuallyReceivedAt": null,
+      "ageMin": 60,
+      "valueUgm3": 317.0,
+      "units": "\u00b5g/m\u00b3",
+      "qa": "VALID; simulated_60m_delay",
+      "state": "REPLAY",
+      "eligibleAsOfIssue": true
+    },
+    {
+      "stationId": "site_1420",
+      "stationName": "Ashok Vihar, Delhi - DPCC",
+      "intervalStart": "2024-10-17T07:00:00+05:30",
+      "intervalEnd": "2024-10-17T08:00:00+05:30",
+      "availableAt": "2024-10-17T09:00:00+05:30",
+      "actuallyReceivedAt": null,
+      "ageMin": 60,
+      "valueUgm3": 257.0,
+      "units": "\u00b5g/m\u00b3",
+      "qa": "VALID; simulated_60m_delay",
+      "state": "REPLAY",
+      "eligibleAsOfIssue": true
+    },
+    {
+      "stationId": "site_1430",
+      "stationName": "Rohini, Delhi - DPCC",
+      "intervalStart": "2024-10-17T07:00:00+05:30",
+      "intervalEnd": "2024-10-17T08:00:00+05:30",
+      "availableAt": "2024-10-17T09:00:00+05:30",
+      "actuallyReceivedAt": null,
+      "ageMin": 60,
+      "valueUgm3": 259.0,
+      "units": "\u00b5g/m\u00b3",
+      "qa": "VALID; simulated_60m_delay",
+      "state": "REPLAY",
+      "eligibleAsOfIssue": true
+    },
+    {
+      "stationId": "site_125",
+      "stationName": "Punjabi Bagh, Delhi - DPCC",
+      "intervalStart": "2024-10-17T07:00:00+05:30",
+      "intervalEnd": "2024-10-17T08:00:00+05:30",
+      "availableAt": "2024-10-17T09:00:00+05:30",
+      "actuallyReceivedAt": null,
+      "ageMin": 60,
+      "valueUgm3": 244.0,
+      "units": "\u00b5g/m\u00b3",
+      "qa": "VALID; simulated_60m_delay",
+      "state": "REPLAY",
+      "eligibleAsOfIssue": true
+    },
+    {
+      "stationId": "site_1423",
+      "stationName": "Jahangirpuri, Delhi - DPCC",
+      "intervalStart": "2024-10-17T07:00:00+05:30",
+      "intervalEnd": "2024-10-17T08:00:00+05:30",
+      "availableAt": "2024-10-17T09:00:00+05:30",
+      "actuallyReceivedAt": null,
+      "ageMin": 60,
+      "valueUgm3": 280.0,
+      "units": "\u00b5g/m\u00b3",
+      "qa": "VALID; simulated_60m_delay",
+      "state": "REPLAY",
+      "eligibleAsOfIssue": true
+    },
+    {
+      "stationId": "site_113",
+      "stationName": "Shadipur, Delhi - CPCB",
+      "intervalStart": "2024-10-17T07:00:00+05:30",
+      "intervalEnd": "2024-10-17T08:00:00+05:30",
+      "availableAt": "2024-10-17T09:00:00+05:30",
+      "actuallyReceivedAt": null,
+      "ageMin": 60,
+      "valueUgm3": 137.68,
+      "units": "\u00b5g/m\u00b3",
+      "qa": "VALID; simulated_60m_delay",
+      "state": "REPLAY",
+      "eligibleAsOfIssue": true
+    },
+    {
+      "stationId": "site_105",
+      "stationName": "North Campus, DU, Delhi - IITM",
+      "intervalStart": "2024-10-17T07:00:00+05:30",
+      "intervalEnd": "2024-10-17T08:00:00+05:30",
+      "availableAt": "2024-10-17T09:00:00+05:30",
+      "actuallyReceivedAt": null,
+      "ageMin": 60,
+      "valueUgm3": 207.21,
+      "units": "\u00b5g/m\u00b3",
+      "qa": "VALID; simulated_60m_delay",
+      "state": "REPLAY",
+      "eligibleAsOfIssue": true
+    },
+    {
+      "stationId": "site_1561",
+      "stationName": "Mundka, Delhi - DPCC",
+      "intervalStart": "2024-10-17T07:00:00+05:30",
+      "intervalEnd": "2024-10-17T08:00:00+05:30",
+      "availableAt": "2024-10-17T09:00:00+05:30",
+      "actuallyReceivedAt": null,
+      "ageMin": 60,
+      "valueUgm3": 222.0,
+      "units": "\u00b5g/m\u00b3",
+      "qa": "VALID; simulated_60m_delay",
+      "state": "REPLAY",
+      "eligibleAsOfIssue": true
+    }
+  ],
+  "candidates": [
+    {
+      "stationId": "site_1434",
+      "slotHour": 11,
+      "slotStart": "2024-10-17T11:00:00+05:30",
+      "slotEnd": "2024-10-17T12:00:00+05:30",
+      "leadHours": 4,
+      "pointEstimate": 182.56,
+      "q10": 123.31,
+      "q50": 182.56,
+      "q90": 236.7,
+      "baselineValue": 294.0,
+      "baselineMethod": "C",
+      "selectedMethod": "D",
+      "stationDependencies": [
+        "site_1434"
+      ],
+      "flags": [
+        "REPLAY_AS_OF_0900IST"
+      ],
+      "status": "ESTIMATED"
+    },
+    {
+      "stationId": "site_1434",
+      "slotHour": 12,
+      "slotStart": "2024-10-17T12:00:00+05:30",
+      "slotEnd": "2024-10-17T13:00:00+05:30",
+      "leadHours": 5,
+      "pointEstimate": 169.69,
+      "q10": 95.15,
+      "q50": 169.69,
+      "q90": 227.71,
+      "baselineValue": 281.0,
+      "baselineMethod": "C",
+      "selectedMethod": "D",
+      "stationDependencies": [
+        "site_1434"
+      ],
+      "flags": [
+        "REPLAY_AS_OF_0900IST"
+      ],
+      "status": "ESTIMATED"
+    },
+    {
+      "stationId": "site_1434",
+      "slotHour": 13,
+      "slotStart": "2024-10-17T13:00:00+05:30",
+      "slotEnd": "2024-10-17T14:00:00+05:30",
+      "leadHours": 6,
+      "pointEstimate": 156.4,
+      "q10": 87.05,
+      "q50": 156.4,
+      "q90": 225.92,
+      "baselineValue": 277.0,
+      "baselineMethod": "C",
+      "selectedMethod": "D",
+      "stationDependencies": [
+        "site_1434"
+      ],
+      "flags": [
+        "REPLAY_AS_OF_0900IST"
+      ],
+      "status": "ESTIMATED"
+    },
+    {
+      "stationId": "site_1420",
+      "slotHour": 11,
+      "slotStart": "2024-10-17T11:00:00+05:30",
+      "slotEnd": "2024-10-17T12:00:00+05:30",
+      "leadHours": 4,
+      "pointEstimate": 163.51,
+      "q10": 110.59,
+      "q50": 163.51,
+      "q90": 214.61,
+      "baselineValue": 246.0,
+      "baselineMethod": "C",
+      "selectedMethod": "D",
+      "stationDependencies": [
+        "site_1420"
+      ],
+      "flags": [
+        "REPLAY_AS_OF_0900IST"
+      ],
+      "status": "ESTIMATED"
+    },
+    {
+      "stationId": "site_1420",
+      "slotHour": 12,
+      "slotStart": "2024-10-17T12:00:00+05:30",
+      "slotEnd": "2024-10-17T13:00:00+05:30",
+      "leadHours": 5,
+      "pointEstimate": 153.08,
+      "q10": 92.07,
+      "q50": 153.08,
+      "q90": 204.54,
+      "baselineValue": 240.5,
+      "baselineMethod": "C",
+      "selectedMethod": "D",
+      "stationDependencies": [
+        "site_1420"
+      ],
+      "flags": [
+        "REPLAY_AS_OF_0900IST"
+      ],
+      "status": "ESTIMATED"
+    },
+    {
+      "stationId": "site_1420",
+      "slotHour": 13,
+      "slotStart": "2024-10-17T13:00:00+05:30",
+      "slotEnd": "2024-10-17T14:00:00+05:30",
+      "leadHours": 6,
+      "pointEstimate": 144.79,
+      "q10": 83.17,
+      "q50": 144.79,
+      "q90": 202.48,
+      "baselineValue": 238.5,
+      "baselineMethod": "C",
+      "selectedMethod": "D",
+      "stationDependencies": [
+        "site_1420"
+      ],
+      "flags": [
+        "REPLAY_AS_OF_0900IST"
+      ],
+      "status": "ESTIMATED"
+    },
+    {
+      "stationId": "site_1430",
+      "slotHour": 11,
+      "slotStart": "2024-10-17T11:00:00+05:30",
+      "slotEnd": "2024-10-17T12:00:00+05:30",
+      "leadHours": 4,
+      "pointEstimate": 158.07,
+      "q10": 105.25,
+      "q50": 158.07,
+      "q90": 185.17,
+      "baselineValue": 230.0,
+      "baselineMethod": "C",
+      "selectedMethod": "D",
+      "stationDependencies": [
+        "site_1430"
+      ],
+      "flags": [
+        "REPLAY_AS_OF_0900IST"
+      ],
+      "status": "ESTIMATED"
+    },
+    {
+      "stationId": "site_1430",
+      "slotHour": 12,
+      "slotStart": "2024-10-17T12:00:00+05:30",
+      "slotEnd": "2024-10-17T13:00:00+05:30",
+      "leadHours": 5,
+      "pointEstimate": 147.2,
+      "q10": 86.06,
+      "q50": 147.2,
+      "q90": 175.87,
+      "baselineValue": 219.5,
+      "baselineMethod": "C",
+      "selectedMethod": "D",
+      "stationDependencies": [
+        "site_1430"
+      ],
+      "flags": [
+        "REPLAY_AS_OF_0900IST"
+      ],
+      "status": "ESTIMATED"
+    },
+    {
+      "stationId": "site_1430",
+      "slotHour": 13,
+      "slotStart": "2024-10-17T13:00:00+05:30",
+      "slotEnd": "2024-10-17T14:00:00+05:30",
+      "leadHours": 6,
+      "pointEstimate": 137.25,
+      "q10": 77.93,
+      "q50": 137.25,
+      "q90": 174.09,
+      "baselineValue": 214.0,
+      "baselineMethod": "C",
+      "selectedMethod": "D",
+      "stationDependencies": [
+        "site_1430"
+      ],
+      "flags": [
+        "REPLAY_AS_OF_0900IST"
+      ],
+      "status": "ESTIMATED"
+    },
+    {
+      "stationId": "site_125",
+      "slotHour": 11,
+      "slotStart": "2024-10-17T11:00:00+05:30",
+      "slotEnd": "2024-10-17T12:00:00+05:30",
+      "leadHours": 4,
+      "pointEstimate": 137.16,
+      "q10": 92.9,
+      "q50": 137.16,
+      "q90": 199.33,
+      "baselineValue": 247.0,
+      "baselineMethod": "C",
+      "selectedMethod": "D",
+      "stationDependencies": [
+        "site_125"
+      ],
+      "flags": [
+        "REPLAY_AS_OF_0900IST"
+      ],
+      "status": "ESTIMATED"
+    },
+    {
+      "stationId": "site_125",
+      "slotHour": 12,
+      "slotStart": "2024-10-17T12:00:00+05:30",
+      "slotEnd": "2024-10-17T13:00:00+05:30",
+      "leadHours": 5,
+      "pointEstimate": 127.4,
+      "q10": 75.17,
+      "q50": 127.4,
+      "q90": 190.53,
+      "baselineValue": 241.0,
+      "baselineMethod": "C",
+      "selectedMethod": "D",
+      "stationDependencies": [
+        "site_125"
+      ],
+      "flags": [
+        "REPLAY_AS_OF_0900IST"
+      ],
+      "status": "ESTIMATED"
+    },
+    {
+      "stationId": "site_125",
+      "slotHour": 13,
+      "slotStart": "2024-10-17T13:00:00+05:30",
+      "slotEnd": "2024-10-17T14:00:00+05:30",
+      "leadHours": 6,
+      "pointEstimate": 112.52,
+      "q10": 66.69,
+      "q50": 112.52,
+      "q90": 188.27,
+      "baselineValue": 224.0,
+      "baselineMethod": "C",
+      "selectedMethod": "D",
+      "stationDependencies": [
+        "site_125"
+      ],
+      "flags": [
+        "REPLAY_AS_OF_0900IST"
+      ],
+      "status": "ESTIMATED"
+    }
+  ]
+}
