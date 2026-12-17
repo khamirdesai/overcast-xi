@@ -727,14 +727,50 @@ export const GeocodeResponseSchema = z.object({
 });
 export type GeocodeResponse = z.infer<typeof GeocodeResponseSchema>;
 
+export const AiModelForecastSchema = z.object({
+  modelId: z.string(),
+  name: z.string(),
+  paradigm: z.enum([
+    "ML_GBDT",
+    "DL_LSTM_CNN",
+    "DL_TRANSFORMER",
+    "HYBRID_PINN",
+    "ML_LINEAR",
+    "ML_ENSEMBLE",
+  ]),
+  predictedPm25: z.number(),
+  q10: z.number(),
+  q90: z.number(),
+  weight: z.number().min(0).max(1),
+  latencyMs: z.number().nonnegative(),
+  summary: z.string(),
+});
+export type AiModelForecast = z.infer<typeof AiModelForecastSchema>;
+
+export const AiAttentionWeightSchema = z.object({
+  feature: z.string(),
+  weightPct: z.number().min(0).max(100),
+  direction: z.enum(["INCREASING_PM", "DISPERSING_PM", "NEUTRAL"]),
+});
+export type AiAttentionWeight = z.infer<typeof AiAttentionWeightSchema>;
+
 export const GlobalHourSlotSchema = z.object({
   hourLocal: z.number().int().min(0).max(23),
+  dayOffset: z.number().int().min(0).max(1).optional().default(0),
   timeLabel: z.string(),
   pm25: z.number().nullable(),
   pm10: z.number().nullable(),
+  no2: z.number().nullable().optional(),
+  o3: z.number().nullable().optional(),
+  dust: z.number().nullable().optional(),
   usAqi: z.number().nullable(),
   tempC: z.number().nullable(),
+  humidityPct: z.number().nullable().optional(),
   windKmh: z.number().nullable(),
+  windDirDeg: z.number().nullable().optional(),
+  boundaryLayerM: z.number().nullable().optional(),
+  visibilityKm: z.number().nullable().optional(),
+  precipProbPct: z.number().nullable().optional(),
   uvIndex: z.number().nullable(),
   suitability: z.enum(["BEST", "GOOD", "CAUTION", "AVOID"]),
 });
@@ -749,12 +785,29 @@ export const GlobalExploreResponseSchema = z.object({
   current: z.object({
     pm25: z.number().nullable(),
     pm10: z.number().nullable(),
+    no2: z.number().nullable().optional(),
+    o3: z.number().nullable().optional(),
+    so2: z.number().nullable().optional(),
+    co: z.number().nullable().optional(),
+    dust: z.number().nullable().optional(),
     usAqi: z.number().nullable(),
+    europeanAqi: z.number().nullable().optional(),
     tempC: z.number().nullable(),
+    apparentTempC: z.number().nullable().optional(),
+    humidityPct: z.number().nullable().optional(),
     windKmh: z.number().nullable(),
+    windGustsKmh: z.number().nullable().optional(),
     windDirDeg: z.number().nullable(),
+    pressureHpa: z.number().nullable().optional(),
+    boundaryLayerM: z.number().nullable().optional(),
+    visibilityKm: z.number().nullable().optional(),
     uvIndex: z.number().nullable(),
     category: z.string(),
+    dominantPollutant: z.string().optional(),
+    whoRatio: z.number().nullable().optional(),
+    inversionState: z
+      .enum(["TRAPPED_INVERSION", "MODERATE_MIXING", "ACTIVE_VENTILATION"])
+      .optional(),
   }),
   bestWindow: z.object({
     startHour: z.number().int().min(0).max(23),
@@ -767,6 +820,18 @@ export const GlobalExploreResponseSchema = z.object({
     advice: z.string(),
   }),
   hourly: z.array(GlobalHourSlotSchema),
+  hourly48: z.array(GlobalHourSlotSchema).optional(),
+  aiEnsemble: z
+    .object({
+      consensusPm25: z.number(),
+      q10: z.number(),
+      q90: z.number(),
+      consensusPct: z.number().min(0).max(100),
+      conformalSafe: z.boolean(),
+      models: z.array(AiModelForecastSchema),
+      attentionDrivers: z.array(AiAttentionWeightSchema),
+    })
+    .optional(),
   guidance: z.array(z.string()),
   cacheStatus: z.enum(["HIT", "MISS", "FALLBACK"]),
   sourceAttribution: z.string(),

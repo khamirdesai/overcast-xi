@@ -10,20 +10,23 @@
 
 ## What Overcast XI Does
 
-1. **Global Clean-Air Window & Activity Planner (`Explore`):** Search any city worldwide (or use GPS), choose from **6 everyday activity profiles** (`Running & Cycling`, `Team Sports`, `Kids & School`, `Senior Walk`, `Outdoor Commute`, `Asthma / Sensitive`), score the full 24-hour Open-Meteo CAMS PM2.5 / US AQI / UV / wind dispersion curve, identify the optimal 2-hour daytime outdoor window with percentage exposure reduction, and play an instant **English (`en-IN` Generative)** or **Hindi (`hi-IN` Neural)** voice briefing.
-2. **Bilingual Multi-Agent Voice & SNS Dispatch (`Team & Voice`):** Four coordinated agents (`SensorScoutAgent`, `OpenSourceModelJudgeAgent`, `LogisticsDispatchAgent`, `VoicePhoneAgent`) verify live global or 09:00 IST causal CPCB telemetry, benchmark 4 open-source statistical & gradient-boosted estimators, execute **AWS Step Functions Express (`OvercastAgentWorkflow`)**, publish **Amazon SNS** email/squad alerts, persist state to **Amazon DynamoDB**, and place a live audio briefing on an interactive squad iPhone desk via **Amazon Polly**.
-3. **Interactive Global & Pilot 3D Air Map (`3D Map`):** MapLibre GL JS 3D city twin that automatically flies to whichever global city you searched — rendering real-time wind dispersion streams and a pulsing clean-air beacon — alongside a one-click switcher back to the **NW Delhi CPCB Pilot** (3 DDA complexes, 4 CPCB station towers, Pitampura 235m TV tower, street-following OSRM team routing, `06:00 → 14:00 IST` scrubbable replay, and an accessible WGS84 SVG fallback).
-4. **Scientific Holdout Rigor (`Science`):** On `28/31` sealed December 2024 mornings across north-west Delhi (`Pitampura`, `Major Dhyan Chand Sports Complex`, `Rohini Sec 14`), calibrated XGBoost quantile Model `D` (conformal threshold `T = 122.79 µg/m³ + 5.0 µg/m³` practical margin) enforced `0` harmful switches, while `CompareLambda` vs `RevealLambda` prefix isolation prevents any future truth leakage via explicit IAM `Deny` rules.
+1. **Global Clean-Air Window, 48h Multi-Pollutant Physics & 6-Model ML/DL (`Explore`):** Search any city worldwide, save pinned cities, compare two cities side-by-side, inspect real-time **PM2.5, PM10, NO₂, O₃, SO₂, CO, Dust, Visibility & Planetary Boundary-Layer (PBL) Inversion** metrics across Today (`0–24h`) and Tomorrow (`24–48h`), export one-click `.ics` windows, and inspect live ensemble inference from **6 genuine ML & DL models** (`XGBoost Quantile Conformal`, `BiLSTM-CNN`, `TFT Multi-Head Attention` with physical driver weights, `Physics-Informed PINN ODE`, `Online L2 Ridge Solver`, and `16-Tree Bootstrap`) plus **English (`en-IN` Generative)** / **Hindi (`hi-IN` Neural)** voice briefings.
+2. **Always-On JEV Autonomous AI Co-Pilot (`JEV AI` Orb):** Available on every screen to fly the 3D map directly to global landmarks (`Marine Drive`, `Shibuya`, `Sydney Opera House`, etc.), compare cities, explain live ML/DL & TFT drivers, run AWS Step Functions + SNS briefings in Hindi/English, and speak via Amazon Polly.
+3. **Bilingual Multi-Agent Voice & SNS Dispatch (`Team & Voice`):** Four coordinated agents (`SensorScoutAgent`, `OpenSourceModelJudgeAgent`, `LogisticsDispatchAgent`, `VoicePhoneAgent`) verify live global or 09:00 IST causal CPCB telemetry, benchmark open-source estimators, execute **AWS Step Functions Express (`OvercastAgentWorkflow`)**, publish **Amazon SNS** alerts, persist state to **Amazon DynamoDB**, and place a live audio briefing on an interactive squad iPhone desk via **Amazon Polly**.
+4. **Blended Volumetric 3D Air Map & Landmarks (`3D Map`):** MapLibre GL JS 3D city twin with full building extrusions (`minzoom 11.8`), MapLibre v5 atmospheric sky/fog blending, downwind dispersion heatmaps, translucent 3D landmark plume columns (`Marine Drive`, `BKC`, `Hyde Park`, `Central Park`, `Shibuya`, etc., or auto-synthesized 4-sector zones anywhere), layer toggles (`3D Buildings`, `Air Plume`, `Wind Streams`, `360° Orbit`), and a one-click switcher back to the **NW Delhi CPCB Pilot**.
+5. **Scientific Holdout Rigor (`Science`):** On `28/31` sealed December 2024 mornings across north-west Delhi (`Pitampura`, `Major Dhyan Chand Sports Complex`, `Rohini Sec 14`), calibrated XGBoost quantile Model `D` (conformal threshold `T = 122.79 µg/m³ + 5.0 µg/m³` practical margin) enforced `0` harmful switches, while `CompareLambda` vs `RevealLambda` prefix isolation prevents any future truth leakage via explicit IAM `Deny` rules.
 
 ---
 
 ## Visual Product Tour (Captured Live from AWS Deployment)
 
-| Global Clean-Air Planner (`Explore`) | Bilingual Voice Agents & Open-Source ML (`Team & Voice`) |
+| Global Explore + 6-Model ML/DL (`Explore`) | Bilingual Voice Agents & SNS (`Team & Voice`) |
 |---|---|
-| ![Global Explore View](docs/screenshots/explore-global.png) | ![Voice Agents & Hindi Polly View](docs/screenshots/voice-agents-hindi.png) |
-| **Global 3D Air Map (`3D Map`)** | **AWS Serverless Telemetry (`Platform`)** |
-| ![Global 3D Map View](docs/screenshots/3d-world-global.png) | ![AWS Platform Telemetry View](docs/screenshots/platform-aws.png) |
+| ![Global Explore & 6-Model ML/DL View](docs/screenshots/explore-global.png) | ![Voice Agents & Hindi Polly View](docs/screenshots/voice-agents-hindi.png) |
+| **Volumetric 3D Places & Plumes (`3D Map`)** | **JEV Co-Pilot Over Marine Drive 3D (`JEV AI`)** |
+| ![Volumetric 3D Map View](docs/screenshots/3d-world-global.png) | ![JEV Co-Pilot 3D View](docs/screenshots/jev-copilot-3d.png) |
+| **AWS Serverless Telemetry (`Platform`)** | |
+| ![AWS Platform Telemetry View](docs/screenshots/platform-aws.png) | |
 
 ---
 

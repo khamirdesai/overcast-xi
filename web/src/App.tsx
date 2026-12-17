@@ -2,6 +2,7 @@ import {RulesView} from './components/RulesView'
 import {LiveDemoView} from './components/LiveDemoView'
 import {VoiceAgentStudio} from './components/VoiceAgentStudio'
 import {ExploreView} from './components/ExploreView'
+import {JevCopilot} from './components/JevCopilot'
 import {useCaptain} from './useCaptain'
 import {CaptainDrawer} from './components/CaptainDrawer'
 import {CoachDrawer} from './components/CoachDrawer'
@@ -94,6 +95,7 @@ export const App: React.FC = () => {
   const [mapMode, setMapMode] = useState<MapMode>("3D");
   const [activeHour, setActiveHour] = useState<number>(11);
   const [mobileMapOpen, setMobileMapOpen] = useState<boolean>(true);
+  const [focusLandmark, setFocusLandmark] = useState<{ name: string; lat: number; lon: number } | null>(null);
   const [reducedMotion] = useState<boolean>(() =>
     typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -490,6 +492,7 @@ export const App: React.FC = () => {
                     reducedMotion={reducedMotion}
                     selectedPlace={selectedPlace}
                     exploreData={exploreData}
+                    focusLandmark={focusLandmark}
                     onChangeMode={setMapMode}
                     onSelectHour={(hr) => {
                       setActiveHour(hr);
@@ -531,6 +534,20 @@ export const App: React.FC = () => {
       {activeTab === "system" && (
         <SystemView telemetry={telemetry} onRefresh={refreshTelemetry} reducedMotion={reducedMotion} />
       )}
+
+      <JevCopilot
+        activeTab={activeTab}
+        selectedPlace={selectedPlace}
+        selectedActivity={selectedActivity}
+        exploreData={exploreData}
+        onNavigateTab={(t) => setActiveTab(t)}
+        onSelectPlace={(p) => {
+          setFocusLandmark(null);
+          setSelectedPlace(p);
+        }}
+        onSelectActivity={(a) => setSelectedActivity(a)}
+        onFocusLandmark={(lm) => setFocusLandmark(lm)}
+      />
     </div>
   );
 };

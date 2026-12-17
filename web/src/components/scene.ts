@@ -1,6 +1,7 @@
 import maplibregl from 'maplibre-gl'
 import {ARTERIAL_CORRIDORS} from '../data/delhiRoutes'
 import {CRICKET_TURF_GEOJSON,LANDMARKS_3D_GEOJSON} from '../data/delhiLandmarks'
+import type { GlobalPlaceLandmark } from '../data/globalLandmarks'
 
 type Point=[number,number]
 export function along(path:Point[]){
@@ -43,9 +44,79 @@ export function windParticles(time:number,windDirDeg=295,center:[number,number]=
   })
  }
 }
+export function buildGlobalAtmosphereGeoJson(
+ center:[number,number],
+ pm25:number,
+ windDirDeg:number,
+ boundaryLayerM:number,
+ landmarks:GlobalPlaceLandmark[]
+): { heat: GeoJSON.FeatureCollection; towers: GeoJSON.FeatureCollection } {
+ const rad=((windDirDeg+180)*Math.PI)/180
+ const dx=Math.sin(rad), dy=Math.cos(rad)
+ const heatFeatures: GeoJSON.Feature[] = []
+ const baseIntensity = Math.min(1, Math.max(0.22, pm25 / 110))
+ for(let i=0;i<28;i++){
+  const ring = Math.floor(i/7)
+  const theta = ((i%7)/7)*Math.PI*2
+  const drift = ring * 0.008
+  const latOff = Math.sin(theta)*0.011*(ring+0.4) + dy*drift
+  const lonOff = Math.cos(theta)*0.013*(ring+0.4) + dx*drift
+  heatFeatures.push({
+   type:'Feature',
+   properties:{weight: Number((baseIntensity*(1-ring*0.18)).toFixed(2))},
+   geometry:{type:'Point',coordinates:[center[0]+lonOff,center[1]+latOff]}
+  })
+ }
+
+ const rLon=0.0014, rLat=0.0012
+ const towers: GeoJSON.Feature[] = landmarks.map((lm)=>{
+  const localPm = Math.max(4, pm25 * lm.pmFactor)
+  const height = Math.round(Math.min(260, Math.max(42, localPm * 2.1 + (boundaryLayerM < 250 ? 35 : 0))))
+  const color = localPm <= 15 ? '#146C43' : localPm <= 35 ? '#2E8B57' : localPm <= 65 ? '#C2591A' : '#B91C1C'
+  const poly = Array.from({length:7},(_,k)=>{
+   const a=(k%6)*(Math.PI/3)
+   return [lm.lon + rLon*Math.cos(a), lm.lat + rLat*Math.sin(a)]
+  })
+  return {
+   type:'Feature',
+   properties:{id:lm.id,name:lm.name,height,color,pm:Math.round(localPm)},
+   geometry:{type:'Polygon',coordinates:[poly]}
+  }
+ })
+
+ return {
+  heat: {type:'FeatureCollection',features:heatFeatures},
+  towers: {type:'FeatureCollection',features:towers},
+ }
+}
+
 export function addScene(map:maplibregl.Map,day:boolean){
- for(const [source,data] of Object.entries({turf:CRICKET_TURF_GEOJSON,landmarks:LANDMARKS_3D_GEOJSON,towers:empty,rings:empty,wind:windParticles(0),traffic:traffic(0),route:empty}))
+ for(const [source,data] of Object.entries({turf:CRICKET_TURF_GEOJSON,landmarks:LANDMARKS_3D_GEOJSON,towers:empty,rings:empty,wind:windParticles(0),traffic:traffic(0),route:empty,'global-plume-heat':empty,'global-plume-towers':empty}))
  map.addSource(source,{type:'geojson',data,lineMetrics:source==='route'})
+ map.addLayer({
+  id:'overcast-global-heat',
+  source:'global-plume-heat',
+  type:'heatmap',
+  paint:{
+   'heatmap-weight':['coalesce',['get','weight'],0.5],
+   'heatmap-intensity':1.15,
+   'heatmap-radius':['interpolate',['linear'],['zoom'],9,24,14,72],
+   'heatmap-opacity':day?0.42:0.55,
+   'heatmap-color':['interpolate',['linear'],['heatmap-density'],0,'rgba(20,108,67,0)',0.25,'rgba(46,139,87,0.35)',0.55,'rgba(217,119,6,0.48)',0.85,'rgba(194,89,26,0.62)',1,'rgba(185,28,28,0.75)']
+  }
+ })
+ map.addLayer({
+  id:'overcast-global-towers',
+  source:'global-plume-towers',
+  type:'fill-extrusion',
+  paint:{
+   'fill-extrusion-color':['get','color'],
+   'fill-extrusion-height':['get','height'],
+   'fill-extrusion-base':0,
+   'fill-extrusion-opacity':0.68,
+   'fill-extrusion-vertical-gradient':true
+  }
+ })
  map.addLayer({id:'overcast-turf',source:'turf',type:'fill',paint:{'fill-color':['match',['get','kind'],'pitch','#FAD493','lake','#D7E2E4','#2E8B57']}})
  map.addLayer({id:'overcast-wind-streams',source:'wind',type:'circle',paint:{'circle-color':day?'#146C43':'#38BDF8','circle-radius':2.4,'circle-blur':0.7,'circle-opacity':['coalesce',['get','opacity'],0.4]}})
  map.addLayer({id:'overcast-traffic',source:'traffic',type:'circle',paint:{'circle-color':['get','color'],'circle-radius':3,'circle-blur':.55,'circle-opacity':.85}})

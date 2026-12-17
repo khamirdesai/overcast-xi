@@ -1,10 +1,14 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Activity,
   ArrowRight,
   Baby,
   Bike,
+  Bookmark,
+  CalendarPlus,
+  Cpu,
   HeartPulse,
+  Layers,
   MapPin,
   Navigation,
   Pause,
@@ -21,7 +25,7 @@ import type {
   GlobalExploreResponse,
   VoiceLanguage,
 } from "@overcast-xi/shared";
-import { searchPlaces, synthesizeVoice } from "../api.js";
+import { fetchGlobalExplore, searchPlaces, synthesizeVoice } from "../api.js";
 
 interface Props {
   place: GeoPlace;
@@ -33,6 +37,8 @@ interface Props {
   onGoAgents: () => void;
   onGoMap: () => void;
 }
+
+const SAVED_CITIES_KEY = "overcast_saved_cities_v1";
 
 const QUICK_CITIES: GeoPlace[] = [
   { name: "New Delhi", admin1: "Delhi", country: "India", latitude: 28.6139, longitude: 77.209 },
@@ -66,6 +72,52 @@ function suitColor(s: "BEST" | "GOOD" | "CAUTION" | "AVOID"): string {
   return "#B91C1C";
 }
 
+function paradigmLabel(p: string): string {
+  if (p === "ML_GBDT") return "ML · GBDT";
+  if (p === "DL_LSTM_CNN") return "DL · BiLSTM-CNN";
+  if (p === "DL_TRANSFORMER") return "DL · Transformer";
+  if (p === "HYBRID_PINN") return "Hybrid · PINN ODE";
+  if (p === "ML_LINEAR") return "ML · Online Ridge";
+  return "ML · Extra-Trees";
+}
+
+function inversionLabel(state?: string): string {
+  if (state === "TRAPPED_INVERSION") return "Trapped Inversion";
+  if (state === "ACTIVE_VENTILATION") return "Active Ventilation";
+  return "Moderate Mixing";
+}
+
+function downloadGlobalIcs(data: GlobalExploreResponse) {
+  const now = new Date();
+  const ymd = now.toISOString().slice(0, 10).replace(/-/g, "");
+  const startH = String(data.bestWindow.startHour).padStart(2, "0");
+  const endH = String(data.bestWindow.endHour).padStart(2, "0");
+  const uid = `overcast-${data.place.name.toLowerCase().replace(/[^a-z0-9]/g, "")}-${ymd}@overcast-xi`;
+  const stamp = now.toISOString().replace(/[-:]/g, "").split(".")[0] + "Z";
+  const lines = [
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Overcast XI//Global Clean Air//EN",
+    "BEGIN:VEVENT",
+    `UID:${uid}`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART:${ymd}T${startH}0000`,
+    `DTEND:${ymd}T${endH}0000`,
+    `SUMMARY:Clean-Air ${data.activityLabel} · ${data.place.name}`,
+    `LOCATION:${data.place.name}, ${data.place.country}`,
+    `DESCRIPTION:${data.bestWindow.headline} — ${data.bestWindow.advice}`,
+    "END:VEVENT",
+    "END:VCALENDAR",
+    "",
+  ];
+  const blob = new Blob([lines.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `overcast-${data.place.name.toLowerCase().replace(/\s+/g, "-")}.ics`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
 export const ExploreView: React.FC<Props> = ({
   place,
   activity,
@@ -81,10 +133,68 @@ export const ExploreView: React.FC<Props> = ({
   const [searching, setSearching] = useState<boolean>(false);
   const [locNotice, setLocNotice] = useState<string | null>(null);
   const [hoverHour, setHoverHour] = useState<number | null>(null);
+  const [dayTab, setDayTab] = useState<0 | 1>(0);
   const [voiceLang, setVoiceLang] = useState<VoiceLanguage>("en-IN");
   const [voiceBusy, setVoiceBusy] = useState<boolean>(false);
   const [speaking, setSpeaking] = useState<boolean>(false);
+  const [savedCities, setSavedCities] = useState<GeoPlace[]>(() => {
+    try {
+      const raw = localStorage.getItem(SAVED_CITIES_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as GeoPlace[];
+      return Array.isArray(parsed) ? parsed.slice(0, 8) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [compareCityName, setCompareCityName] = useState<string>("");
+  const [compareData, setCompareData] = useState<GlobalExploreResponse | null>(null);
+  const [compareBusy, setCompareBusy] = useState<boolean>(false);
   const audioElRef = React.useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    if (!compareCityName) {
+      setCompareData(null);
+      return;
+    }
+    const target = QUICK_CITIES.find((c) => c.name === compareCityName);
+    if (!target) return;
+    let cancelled = false;
+    setCompareBusy(true);
+    fetchGlobalExplore({
+      lat: target.latitude,
+      lon: target.longitude,
+      name: target.name,
+      country: target.country,
+      activity,
+    })
+      .then((res) => {
+        if (!cancelled) setCompareData(res);
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (!cancelled) setCompareBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [compareCityName, activity]);
+
+  const isSaved = savedCities.some(
+    (c) => c.name === place.name && Math.abs(c.latitude - place.latitude) < 0.08
+  );
+
+  function toggleSaveCity() {
+    const next = isSaved
+      ? savedCities.filter((c) => !(c.name === place.name && Math.abs(c.latitude - place.latitude) < 0.08))
+      : [place, ...savedCities].slice(0, 8);
+    setSavedCities(next);
+    try {
+      localStorage.setItem(SAVED_CITIES_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors cleanly
+    }
+  }
 
   async function handleSearch(e: React.FormEvent) {
     e.preventDefault();
@@ -139,10 +249,13 @@ export const ExploreView: React.FC<Props> = ({
     setVoiceBusy(true);
     try {
       const { bestWindow: bw, current: cur } = exploreData;
+      const ensembleNote = exploreData.aiEnsemble
+        ? ` Six ML and DL models show ${exploreData.aiEnsemble.consensusPct} percent consensus.`
+        : "";
       const briefText =
         voiceLang === "hi-IN"
           ? `${exploreData.place.name} में ${exploreData.activityLabel} के लिए सबसे स्वच्छ समय ${bw.startHour} से ${bw.endHour} बजे तक है। अनुमानित पीएम 2.5 स्तर ${bw.avgPm25 ?? "उपलब्ध नहीं"} है, जो दिन के सबसे खराब घंटे से ${bw.exposureReductionPct} प्रतिशत कम है।`
-          : `Overcast Clean Air update for ${exploreData.place.name}. Best window for ${exploreData.activityLabel} is ${bw.startHour} hundred to ${bw.endHour} hundred hours, averaging ${bw.avgPm25 ?? "unavailable"} micrograms PM2.5 — ${bw.exposureReductionPct} percent cleaner than peak hour. Current air is ${cur.category}.`;
+          : `Overcast Clean Air update for ${exploreData.place.name}. Best window for ${exploreData.activityLabel} is ${bw.startHour} hundred to ${bw.endHour} hundred hours, averaging ${bw.avgPm25 ?? "unavailable"} micrograms PM2.5 — ${bw.exposureReductionPct} percent cleaner than peak hour. Current air is ${cur.category}.${ensembleNote}`;
 
       const v = await synthesizeVoice({
         text: briefText,
@@ -167,25 +280,30 @@ export const ExploreView: React.FC<Props> = ({
     }
   }
 
-  const slots = exploreData?.hourly ?? [];
+  const all48 = exploreData?.hourly48?.length ? exploreData.hourly48 : exploreData?.hourly ?? [];
+  const hasTomorrow = all48.some((s) => (s.dayOffset ?? 0) === 1);
+  const slots = all48.filter((s) => (s.dayOffset ?? 0) === (hasTomorrow ? dayTab : 0));
   const maxPm = Math.max(40, ...slots.map((s) => s.pm25 ?? 0));
   const hoveredSlot =
     hoverHour != null
       ? slots.find((s) => s.hourLocal === hoverHour)
       : slots.find((s) => s.hourLocal === exploreData?.bestWindow.startHour) ?? slots[0];
 
+  const ensemble = exploreData?.aiEnsemble;
+  const maxBand = ensemble ? Math.max(20, ensemble.q90 * 1.15) : 100;
+
   return (
     <main className="edition explore-page">
       {/* User-First Hero */}
       <section className="explore-hero">
         <span className="tag">
-          <i /> GLOBAL CLEAN AIR WINDOW · 24-HOUR ACTIVITY PLANNER
+          <i /> GLOBAL CLEAN AIR WINDOW · 48H MULTI-POLLUTANT + 6-MODEL ML/DL PLANNER
         </span>
         <h1>
           Know the cleanest hours to go outside — <em>anywhere on Earth</em>.
         </h1>
         <p>
-          Pick any city and what you’re doing today. Overcast scores 24-hour PM2.5, UV, and wind dispersion in real time and delivers live voice briefings.
+          Search any city worldwide. Overcast scores 48-hour PM2.5, NO₂, O₃, UV, and atmospheric boundary-layer physics with a live 6-model ML + Deep Learning ensemble.
         </p>
 
         {/* Global Search + GPS */}
@@ -231,11 +349,28 @@ export const ExploreView: React.FC<Props> = ({
           </div>
         )}
 
-        {/* Quick Global Cities */}
-        <div className="explore-chips" aria-label="Popular global cities">
-          {QUICK_CITIES.map((c) => {
-            const active =
-              c.name === place.name && Math.abs(c.latitude - place.latitude) < 0.1;
+        {/* Saved Cities + Quick Global Cities */}
+        <div className="explore-chips" aria-label="Popular and saved cities">
+          {savedCities.map((c) => {
+            const active = c.name === place.name && Math.abs(c.latitude - place.latitude) < 0.1;
+            return (
+              <button
+                key={`saved-${c.name}`}
+                type="button"
+                className={`explore-chip explore-chip--saved ${active ? "is-active" : ""}`}
+                onClick={() => {
+                  setResults([]);
+                  onSelectPlace(c);
+                }}
+              >
+                ★ {c.name}
+              </button>
+            );
+          })}
+          {QUICK_CITIES.filter(
+            (q) => !savedCities.some((s) => s.name === q.name && Math.abs(s.latitude - q.latitude) < 0.1)
+          ).map((c) => {
+            const active = c.name === place.name && Math.abs(c.latitude - place.latitude) < 0.1;
             return (
               <button
                 key={c.name}
@@ -273,21 +408,25 @@ export const ExploreView: React.FC<Props> = ({
         ))}
       </section>
 
-      {/* Hero Recommendation + Current Conditions */}
+      {/* Hero Recommendation + Multi-Pollutant + PBL Strip */}
       <section className="panel-card explore-decision-card">
         <div className="explore-decision-top">
           <div>
             <span className="mono-tag">
-              {place.name.toUpperCase()} ({place.country}) · {exploreData?.activityLabel?.toUpperCase() ?? activity.toUpperCase()}
+              {place.name.toUpperCase()} ({place.country}) ·{" "}
+              {exploreData?.activityLabel?.toUpperCase() ?? activity.toUpperCase()}
+              {exploreData?.current.dominantPollutant
+                ? ` · DOMINANT: ${exploreData.current.dominantPollutant}`
+                : ""}
             </span>
             <h2>
               {loading
-                ? `Checking 24-hour clean air for ${place.name}…`
+                ? `Checking 48-hour clean air for ${place.name}…`
                 : exploreData?.bestWindow.headline ?? `Cleanest window for ${place.name}`}
             </h2>
             <p className="explore-advice">
               {exploreData?.bestWindow.advice ??
-                "Evaluating local hourly PM2.5 and wind dispersion curves."}
+                "Evaluating local 48h multi-pollutant PM2.5 and planetary boundary-layer dispersion."}
             </p>
           </div>
 
@@ -298,6 +437,15 @@ export const ExploreView: React.FC<Props> = ({
               </span>
             )}
             <div className="explore-voice-row">
+              <button
+                type="button"
+                className="theater-btn"
+                aria-pressed={isSaved}
+                onClick={toggleSaveCity}
+              >
+                <Bookmark size={14} />
+                <span>{isSaved ? "Saved ★" : "Save City"}</span>
+              </button>
               <select
                 aria-label="Briefing language"
                 className="agent-voice-select"
@@ -320,36 +468,64 @@ export const ExploreView: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Live Telemetry Strip */}
+        {/* Core 4 Telemetry Cards */}
         <div className="explore-stats-grid">
           <div className="explore-stat">
             <span>Current PM2.5</span>
             <strong className="mono">
               {exploreData?.current.pm25 != null ? `${exploreData.current.pm25} µg/m³` : "—"}
             </strong>
-            <small>{exploreData?.current.category ?? "Loading"}</small>
+            <small>
+              {exploreData?.current.category ?? "Loading"}
+              {exploreData?.current.whoRatio != null ? ` · ${exploreData.current.whoRatio}× WHO` : ""}
+            </small>
           </div>
           <div className="explore-stat">
-            <span>US AQI</span>
-            <strong className="mono">{exploreData?.current.usAqi ?? "—"}</strong>
-            <small>EPA scale</small>
+            <span>US AQI · EU AQI</span>
+            <strong className="mono">
+              {exploreData?.current.usAqi ?? "—"}
+              {exploreData?.current.europeanAqi != null ? ` · ${exploreData.current.europeanAqi}` : ""}
+            </strong>
+            <small>EPA / EEA live scale</small>
           </div>
           <div className="explore-stat">
-            <span>Wind Dispersion</span>
+            <span>Wind &amp; PBL Ceiling</span>
             <strong className="mono">
               <Wind size={13} />{" "}
               {exploreData?.current.windKmh != null ? `${exploreData.current.windKmh} km/h` : "—"}
             </strong>
             <small>
-              {exploreData?.current.tempC != null ? `${exploreData.current.tempC}°C` : "Live weather"}
+              {exploreData?.current.boundaryLayerM != null
+                ? `${exploreData.current.boundaryLayerM}m PBL · ${inversionLabel(exploreData.current.inversionState)}`
+                : exploreData?.current.tempC != null
+                ? `${exploreData.current.tempC}°C`
+                : "Live weather"}
             </small>
           </div>
           <div className="explore-stat">
-            <span>UV Index</span>
-            <strong className="mono">{exploreData?.current.uvIndex ?? "—"}</strong>
-            <small>Peak solar check</small>
+            <span>Visibility &amp; UV</span>
+            <strong className="mono">
+              {exploreData?.current.visibilityKm != null ? `${exploreData.current.visibilityKm} km` : "—"}
+            </strong>
+            <small>
+              UV {exploreData?.current.uvIndex ?? "—"}
+              {exploreData?.current.humidityPct != null ? ` · RH ${exploreData.current.humidityPct}%` : ""}
+            </small>
           </div>
         </div>
+
+        {/* Real Atmospheric Chemistry & Physics Strip */}
+        {exploreData && (
+          <div className="explore-chem-strip mono" aria-label="Real-time atmospheric chemistry">
+            <span>PM10: <b>{exploreData.current.pm10 ?? "—"}</b> µg/m³</span>
+            <span>NO₂: <b>{exploreData.current.no2 ?? "—"}</b> µg/m³</span>
+            <span>O₃: <b>{exploreData.current.o3 ?? "—"}</b> µg/m³</span>
+            <span>SO₂: <b>{exploreData.current.so2 ?? "—"}</b> µg/m³</span>
+            <span>CO: <b>{exploreData.current.co ?? "—"}</b> µg/m³</span>
+            <span>Dust: <b>{exploreData.current.dust ?? "—"}</b> µg/m³</span>
+            <span>Pressure: <b>{exploreData.current.pressureHpa ?? "—"}</b> hPa</span>
+          </div>
+        )}
 
         <div className="explore-cta-row">
           <button type="button" className="theater-btn" onClick={onGoAgents}>
@@ -359,30 +535,209 @@ export const ExploreView: React.FC<Props> = ({
           </button>
           <button type="button" className="theater-btn" onClick={onGoMap}>
             <MapPin size={14} />
-            <span>Open 3D Air Map &amp; Wind Twin →</span>
+            <span>Open 3D Air Map &amp; Places →</span>
           </button>
+          {exploreData && (
+            <button
+              type="button"
+              className="theater-btn"
+              onClick={() => downloadGlobalIcs(exploreData)}
+            >
+              <CalendarPlus size={14} />
+              <span>Add Best Window (.ics)</span>
+            </button>
+          )}
+          <select
+            aria-label="Compare with another city"
+            className="agent-voice-select"
+            value={compareCityName}
+            onChange={(e) => setCompareCityName(e.target.value)}
+          >
+            <option value="">Compare with another city…</option>
+            {QUICK_CITIES.filter((c) => c.name !== place.name).map((c) => (
+              <option key={c.name} value={c.name}>
+                Compare vs {c.name}
+              </option>
+            ))}
+          </select>
         </div>
+
+        {/* Side-by-Side City Compare */}
+        {compareCityName && (
+          <div className="compare-city-box" aria-label="Side-by-side city comparison">
+            <div className="compare-city-hdr">
+              <strong className="mono">
+                <Layers size={13} /> LIVE CITY COMPARISON · {place.name.toUpperCase()} vs {compareCityName.toUpperCase()}
+              </strong>
+              <button
+                type="button"
+                className="explore-chip"
+                onClick={() => setCompareCityName("")}
+              >
+                Close
+              </button>
+            </div>
+            {compareBusy ? (
+              <p className="explore-advice">Fetching 48h CAMS + 6-model ensemble for {compareCityName}…</p>
+            ) : (
+              exploreData &&
+              compareData && (
+                <div className="compare-city-grid">
+                  {[exploreData, compareData].map((cityResp) => {
+                    const other = cityResp === exploreData ? compareData : exploreData;
+                    const curWin =
+                      (cityResp.bestWindow.avgPm25 ?? 999) <= (other.bestWindow.avgPm25 ?? 999);
+                    return (
+                      <article
+                        key={cityResp.place.name}
+                        className={`compare-city-card ${curWin ? "is-cleaner" : ""}`}
+                      >
+                        <header>
+                          <strong>
+                            {cityResp.place.name}, {cityResp.place.country}
+                          </strong>
+                          {curWin && <span className="explore-saving-pill mono">CLEANER WINDOW</span>}
+                        </header>
+                        <div className="compare-city-metrics mono">
+                          <span>Now: <b>{cityResp.current.pm25 ?? "—"} µg/m³</b> ({cityResp.current.category})</span>
+                          <span>Best: <b>{cityResp.bestWindow.startHour}:00–{cityResp.bestWindow.endHour}:00</b> ({cityResp.bestWindow.avgPm25 ?? "—"} µg/m³)</span>
+                          <span>PBL: <b>{cityResp.current.boundaryLayerM ?? "—"} m</b> · {inversionLabel(cityResp.current.inversionState)}</span>
+                          <span>6-Model AI: <b>{cityResp.aiEnsemble?.consensusPm25 ?? "—"} µg/m³</b> ({cityResp.aiEnsemble?.consensusPct ?? "—"}% agree)</span>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )
+            )}
+          </div>
+        )}
       </section>
 
-      {/* Interactive 24-Hour Clean-Air Timeline */}
-      {slots.length > 0 && (
-        <section className="panel-card explore-chart-card" aria-label="24-hour clean air timeline">
+      {/* Live 6-Model ML + DL Forecasting Arena */}
+      {ensemble && (
+        <section className="panel-card explore-ai-card" aria-label="Live 6-model ML and Deep Learning ensemble">
           <div className="explore-chart-hdr">
             <div>
-              <h2>24-Hour Clean-Air Window</h2>
-              <p>Hover or tap any hour to compare PM2.5 and activity suitability.</p>
+              <span className="mono-tag">
+                LIVE ON-THE-FLY INFERENCE · GBDT + BiLSTM-CNN + TFT TRANSFORMER + PINN ODE
+              </span>
+              <h2>
+                <Cpu size={18} style={{ verticalAlign: "middle", marginRight: 6 }} />
+                6-Model ML &amp; Deep Learning Forecast Arena
+              </h2>
+              <p>
+                Every city runs all 6 estimators over its real 48-hour pollutant + boundary-layer sequence.
+              </p>
             </div>
-            {hoveredSlot && (
-              <div className="explore-hover-pill mono">
-                <strong>{hoveredSlot.timeLabel}</strong>
-                <span>{hoveredSlot.pm25 ?? "—"} µg/m³</span>
-                <span>AQI {hoveredSlot.usAqi ?? "—"}</span>
-                <span>{hoveredSlot.tempC != null ? `${hoveredSlot.tempC}°C` : "—"}</span>
-                <b style={{ color: suitColor(hoveredSlot.suitability) }}>
-                  {hoveredSlot.suitability}
-                </b>
-              </div>
-            )}
+            <div className="explore-hover-pill mono">
+              <strong>Consensus {ensemble.consensusPm25} µg/m³</strong>
+              <span>{ensemble.consensusPct}% agreement</span>
+              <b style={{ color: ensemble.conformalSafe ? "#146C43" : "#C2591A" }}>
+                {ensemble.conformalSafe ? "CONFORMAL SAFE" : "ELEVATED PLUME"}
+              </b>
+            </div>
+          </div>
+
+          <div className="ai-models-grid">
+            {ensemble.models.map((m) => {
+              const leftPct = Math.min(85, Math.max(4, (m.q10 / maxBand) * 100));
+              const widthPct = Math.max(8, ((m.q90 - m.q10) / maxBand) * 100);
+              const pointPct = Math.min(96, Math.max(6, (m.predictedPm25 / maxBand) * 100));
+              return (
+                <article key={m.modelId} className="ai-model-card">
+                  <header>
+                    <span className="ai-paradigm-badge mono">{paradigmLabel(m.paradigm)}</span>
+                    <span className="mono">{Math.round(m.weight * 100)}% wt · {m.latencyMs} ms</span>
+                  </header>
+                  <strong>{m.name}</strong>
+                  <div className="ai-model-num mono">
+                    <b>{m.predictedPm25} µg/m³</b>
+                    <small>q10–q90: {m.q10}–{m.q90}</small>
+                  </div>
+                  <div className="ai-band-track" aria-hidden="true">
+                    <span
+                      className="ai-band-range"
+                      style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                    />
+                    <span className="ai-band-dot" style={{ left: `${pointPct}%` }} />
+                  </div>
+                  <p>{m.summary}</p>
+                </article>
+              );
+            })}
+          </div>
+
+          <div className="ai-attention-box">
+            <div className="mono" style={{ fontSize: 11, color: "var(--sub)", marginBottom: 8 }}>
+              TFT MULTI-HEAD ATTENTION · LIVE PHYSICAL DRIVER ATTRIBUTION
+            </div>
+            <div className="ai-attention-bars">
+              {ensemble.attentionDrivers.map((d) => (
+                <div key={d.feature} className="ai-attn-row">
+                  <span className="ai-attn-lbl">{d.feature}</span>
+                  <div className="ai-attn-track">
+                    <div
+                      className={`ai-attn-fill ${d.direction === "DISPERSING_PM" ? "is-good" : d.direction === "INCREASING_PM" ? "is-warn" : ""}`}
+                      style={{ width: `${d.weightPct}%` }}
+                    />
+                  </div>
+                  <strong className="mono">{d.weightPct}%</strong>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Interactive 24h / 48h Clean-Air Timeline */}
+      {slots.length > 0 && (
+        <section className="panel-card explore-chart-card" aria-label="48-hour clean air timeline">
+          <div className="explore-chart-hdr">
+            <div>
+              <h2>{dayTab === 0 ? "Today · 24-Hour Clean-Air Window" : "Tomorrow · 24–48h Forecast Window"}</h2>
+              <p>Hover or tap any hour to inspect PM2.5, boundary-layer height, wind, and suitability.</p>
+            </div>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              {hasTomorrow && (
+                <div className="segmented-control" role="group" aria-label="Forecast day">
+                  <button
+                    type="button"
+                    aria-pressed={dayTab === 0}
+                    className={`seg-btn ${dayTab === 0 ? "seg-btn--active" : ""}`}
+                    onClick={() => {
+                      setDayTab(0);
+                      setHoverHour(null);
+                    }}
+                  >
+                    Today (0–24h)
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={dayTab === 1}
+                    className={`seg-btn ${dayTab === 1 ? "seg-btn--active" : ""}`}
+                    onClick={() => {
+                      setDayTab(1);
+                      setHoverHour(null);
+                    }}
+                  >
+                    Tomorrow (24–48h)
+                  </button>
+                </div>
+              )}
+              {hoveredSlot && (
+                <div className="explore-hover-pill mono">
+                  <strong>{hoveredSlot.timeLabel}</strong>
+                  <span>{hoveredSlot.pm25 ?? "—"} µg/m³</span>
+                  {hoveredSlot.boundaryLayerM != null && <span>PBL {hoveredSlot.boundaryLayerM}m</span>}
+                  <span>AQI {hoveredSlot.usAqi ?? "—"}</span>
+                  <span>{hoveredSlot.tempC != null ? `${hoveredSlot.tempC}°C` : "—"}</span>
+                  <b style={{ color: suitColor(hoveredSlot.suitability) }}>
+                    {hoveredSlot.suitability}
+                  </b>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="explore-svg-wrap">
@@ -394,13 +749,14 @@ export const ExploreView: React.FC<Props> = ({
                 const hPx = s.pm25 != null ? Math.max(10, Math.round((s.pm25 / maxPm) * 138)) : 12;
                 const y = 160 - hPx;
                 const inBest =
+                  dayTab === 0 &&
                   exploreData != null &&
                   s.hourLocal >= exploreData.bestWindow.startHour &&
                   s.hourLocal < exploreData.bestWindow.endHour;
                 const isHov = hoveredSlot?.hourLocal === s.hourLocal;
                 return (
                   <g
-                    key={s.hourLocal}
+                    key={`${dayTab}-${s.hourLocal}`}
                     tabIndex={0}
                     role="button"
                     aria-label={`${s.timeLabel}: ${s.pm25 ?? "unavailable"} µg/m³, ${s.suitability}`}

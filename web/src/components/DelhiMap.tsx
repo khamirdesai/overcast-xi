@@ -4,7 +4,8 @@ import {type Planner,weatherText} from '../usePlanner'
 import {type RevealResponse} from '@overcast-xi/shared'
 import {synthesizeVoice} from '../api'
 import {buildStationTowerGeoJson,LANDMARK_LABELS} from '../data/delhiLandmarks'
-import {addScene,along,empty,interpolate,light,traffic,windParticles} from './scene'
+import {addScene,along,buildGlobalAtmosphereGeoJson,empty,interpolate,light,traffic,windParticles} from './scene'
+import {getLandmarksForPlace,type GlobalPlaceLandmark} from '../data/globalLandmarks'
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Compass, Layers, Radio } from "lucide-react";
 import maplibregl from "maplibre-gl";
@@ -28,6 +29,7 @@ interface Props {
   reducedMotion: boolean;
   selectedPlace?: GeoPlace;
   exploreData?: GlobalExploreResponse | null;
+  focusLandmark?: { name: string; lat: number; lon: number } | null;
   onChangeMode: (mode: MapMode) => void;
   onSelectHour: (hr: number) => void;
   onSelectGround: (venueId: string) => void;
@@ -125,6 +127,7 @@ export const DelhiMap: React.FC<Props> = ({
   reducedMotion,
   selectedPlace,
   exploreData,
+  focusLandmark,
   onChangeMode,
   onSelectHour,
   onSelectGround,
@@ -142,9 +145,18 @@ export const DelhiMap: React.FC<Props> = ({
   const [worldScope, setWorldScope] = useState<"global" | "delhi">(() =>
     isOutsideDelhi ? "global" : "delhi"
   );
+  const [show3DBuildings, setShow3DBuildings] = useState<boolean>(true);
+  const [showAirPlume, setShowAirPlume] = useState<boolean>(true);
+  const [showWindStreams, setShowWindStreams] = useState<boolean>(true);
+  const [activeLandmarkId, setActiveLandmarkId] = useState<string | null>(null);
+  const globalLandmarks = useMemo<GlobalPlaceLandmark[]>(
+    () => (activeGeoPlace ? getLandmarksForPlace(activeGeoPlace) : []),
+    [activeGeoPlace?.name, activeGeoPlace?.latitude, activeGeoPlace?.longitude]
+  );
   const windDegRef = useRef<number>(295);
   const windCenterRef = useRef<[number, number]>(NW_DELHI_CENTER);
   const globalMarkerRef = useRef<maplibregl.Marker | null>(null);
+  const landmarkMarkersRef = useRef<maplibregl.Marker[]>([]);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
   const tileErrorsRef = useRef<number[]>([]);
@@ -400,6 +412,8 @@ export const DelhiMap: React.FC<Props> = ({
       setReady(null);tileErrorsRef.current=[];ro.disconnect();
       globalMarkerRef.current?.remove();
       globalMarkerRef.current = null;
+      landmarkMarkersRef.current.forEach((m) => m.remove());
+      landmarkMarkersRef.current = [];
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
       mapRef.current = null;
@@ -704,13 +718,21 @@ export const DelhiMap: React.FC<Props> = ({
     };
   }, [pulseCount, reducedMotion, mapMode]);
 
-  // Fly MapLibre 3D camera + pulsing beacon to global searched city when worldScope === "global"
+  // Fly MapLibre 3D camera + pulsing beacon + volumetric plume/towers to global searched city
   useEffect(() => {
     const map = mapRef.current;
     globalMarkerRef.current?.remove();
     globalMarkerRef.current = null;
+    landmarkMarkersRef.current.forEach((m) => m.remove());
+    landmarkMarkersRef.current = [];
     if (!map || ready !== map || mapMode === "Plot") return;
+
+    const heatSrc = map.getSource("global-plume-heat") as maplibregl.GeoJSONSource | undefined;
+    const towerSrc = map.getSource("global-plume-towers") as maplibregl.GeoJSONSource | undefined;
+
     if (worldScope !== "global" || !activeGeoPlace) {
+      if (heatSrc) heatSrc.setData(empty);
+      if (towerSrc) towerSrc.setData(empty);
       map.fitBounds(
         [
           [77.108, 28.668],
@@ -726,6 +748,17 @@ export const DelhiMap: React.FC<Props> = ({
       );
       return;
     }
+
+    const pmNum = exploreData?.current.pm25 ?? 28;
+    const atmo = buildGlobalAtmosphereGeoJson(
+      [activeGeoPlace.longitude, activeGeoPlace.latitude],
+      pmNum,
+      exploreData?.current.windDirDeg ?? 295,
+      exploreData?.current.boundaryLayerM ?? 450,
+      globalLandmarks
+    );
+    if (heatSrc) heatSrc.setData(atmo.heat);
+    if (towerSrc) towerSrc.setData(atmo.towers);
 
     const startHr = exploreData ? String(exploreData.bestWindow.startHour).padStart(2, "0") : "—";
     const endHr = exploreData ? String(exploreData.bestWindow.endHour).padStart(2, "0") : "—";
@@ -752,17 +785,40 @@ export const DelhiMap: React.FC<Props> = ({
       .setLngLat([activeGeoPlace.longitude, activeGeoPlace.latitude])
       .addTo(map);
 
+    for (const lm of globalLandmarks) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "geo-tag";
+      chip.textContent = `${lm.name} · ${Math.round(pmNum * lm.pmFactor)}`;
+      chip.addEventListener("click", () => {
+        setActiveLandmarkId(lm.id);
+        map.flyTo({
+          center: [lm.lon, lm.lat],
+          zoom: 14.3,
+          pitch: mapMode === "3D" && !reducedMotion ? 62 : 0,
+          bearing: mapMode === "3D" && !reducedMotion ? -16 : 0,
+          duration: reducedMotion ? 0 : 1000,
+        });
+      });
+      const mk = new maplibregl.Marker({ element: chip, anchor: "bottom", offset: [0, -6] })
+        .setLngLat([lm.lon, lm.lat])
+        .addTo(map);
+      landmarkMarkersRef.current.push(mk);
+    }
+
     map.flyTo({
-      center: [activeGeoPlace.longitude, activeGeoPlace.latitude],
-      zoom: 12.6,
-      pitch: mapMode === "3D" && !reducedMotion ? 56 : 0,
-      bearing: mapMode === "3D" && !reducedMotion ? -18 : 0,
+      center: focusLandmark ? [focusLandmark.lon, focusLandmark.lat] : [activeGeoPlace.longitude, activeGeoPlace.latitude],
+      zoom: focusLandmark ? 14.3 : 13.8,
+      pitch: mapMode === "3D" && !reducedMotion ? 60 : 0,
+      bearing: mapMode === "3D" && !reducedMotion ? -22 : 0,
       duration: reducedMotion ? 0 : 1200,
     });
 
     return () => {
       globalMarkerRef.current?.remove();
       globalMarkerRef.current = null;
+      landmarkMarkersRef.current.forEach((m) => m.remove());
+      landmarkMarkersRef.current = [];
     };
   }, [
     ready,
@@ -773,19 +829,93 @@ export const DelhiMap: React.FC<Props> = ({
     activeGeoPlace?.latitude,
     activeGeoPlace?.longitude,
     exploreData?.current.pm25,
+    exploreData?.current.windDirDeg,
+    exploreData?.current.boundaryLayerM,
     exploreData?.bestWindow.startHour,
     exploreData?.bestWindow.endHour,
+    globalLandmarks,
+    focusLandmark?.name,
+    focusLandmark?.lat,
+    focusLandmark?.lon,
+  ]);
+
+  // Sync blended 3D layers & atmospheric sky haze
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || ready !== map || mapMode === "Plot") return;
+    if (map.getLayer("bldg-3d")) {
+      map.setLayoutProperty(
+        "bldg-3d",
+        "visibility",
+        mapMode === "3D" && show3DBuildings ? "visible" : "none"
+      );
+    }
+    if (map.getLayer("overcast-global-heat")) {
+      map.setLayoutProperty(
+        "overcast-global-heat",
+        "visibility",
+        worldScope === "global" && showAirPlume ? "visible" : "none"
+      );
+    }
+    if (map.getLayer("overcast-global-towers")) {
+      map.setLayoutProperty(
+        "overcast-global-towers",
+        "visibility",
+        worldScope === "global" && mapMode === "3D" && showAirPlume ? "visible" : "none"
+      );
+    }
+    if (map.getLayer("overcast-wind-streams")) {
+      map.setLayoutProperty(
+        "overcast-wind-streams",
+        "visibility",
+        showWindStreams ? "visible" : "none"
+      );
+    }
+    const pm = exploreData?.current.pm25 ?? 28;
+    if (typeof (map as unknown as { setSky?: (sky: Record<string, unknown>) => void }).setSky === "function") {
+      try {
+        const horizon = day
+          ? pm >= 85
+            ? "#E6CDB8"
+            : pm <= 22
+            ? "#DCEEE4"
+            : "#F2EFE4"
+          : "#13293D";
+        const fog = day ? (pm >= 85 ? "#DFC4AD" : "#EAE6DC") : "#0A1726";
+        map.setSky({
+          "sky-color": day ? "#C8E2D7" : "#07111D",
+          "horizon-color": horizon,
+          "fog-color": fog,
+          "sky-horizon-blend": 0.65,
+          "horizon-fog-blend": 0.72,
+          "fog-ground-blend": 0.48,
+        });
+      } catch {
+        // Ignore if MapLibre sky method unavailable in older contexts
+      }
+    }
+  }, [
+    ready,
+    mapMode,
+    mapTheme,
+    day,
+    worldScope,
+    show3DBuildings,
+    showAirPlume,
+    showWindStreams,
+    exploreData?.current.pm25,
   ]);
 
   const resetCamera = () => {
     const map = mapRef.current;
     if (!map) return;
+    setActiveLandmarkId(null);
     if (worldScope === "global" && activeGeoPlace) {
       map.easeTo({
         center: [activeGeoPlace.longitude, activeGeoPlace.latitude],
-        zoom: 12.6,
-        pitch: mapMode === "3D" && !reducedMotion ? 56 : 0,
-        bearing: mapMode === "3D" && !reducedMotion ? -18 : 0,
+        zoom: 13.8,
+        pitch: mapMode === "3D" && !reducedMotion ? 60 : 0,
+        bearing: mapMode === "3D" && !reducedMotion ? -22 : 0,
         duration: reducedMotion ? 0 : 650,
       });
       return;
@@ -832,6 +962,70 @@ export const DelhiMap: React.FC<Props> = ({
               onClick={() => setWorldScope("delhi")}
             >
               NW Delhi CPCB Pilot
+            </button>
+          </div>
+        </div>
+      )}
+
+      {activeGeoPlace && mapMode !== "Plot" && (
+        <div className="map-places-strip">
+          {worldScope === "global" && (
+            <div className="map-places-pills" aria-label="3D places quick fly">
+              <span className="mono" style={{ fontSize: 10.5, color: "var(--sub)" }}>3D PLACES:</span>
+              {globalLandmarks.map((lm) => (
+                <button
+                  key={lm.id}
+                  type="button"
+                  className={`explore-chip ${activeLandmarkId === lm.id ? "is-active" : ""}`}
+                  onClick={() => {
+                    setActiveLandmarkId(lm.id);
+                    mapRef.current?.flyTo({
+                      center: [lm.lon, lm.lat],
+                      zoom: 14.3,
+                      pitch: mapMode === "3D" && !reducedMotion ? 62 : 0,
+                      bearing: mapMode === "3D" && !reducedMotion ? -16 : 0,
+                      duration: reducedMotion ? 0 : 1000,
+                    });
+                  }}
+                >
+                  {lm.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="map-places-pills" aria-label="3D layer toggles">
+            <button
+              type="button"
+              aria-pressed={show3DBuildings}
+              className={`explore-chip ${show3DBuildings ? "is-active" : ""}`}
+              onClick={() => setShow3DBuildings((v) => !v)}
+            >
+              3D Buildings
+            </button>
+            <button
+              type="button"
+              aria-pressed={showAirPlume}
+              className={`explore-chip ${showAirPlume ? "is-active" : ""}`}
+              onClick={() => setShowAirPlume((v) => !v)}
+            >
+              Air Plume
+            </button>
+            <button
+              type="button"
+              aria-pressed={showWindStreams}
+              className={`explore-chip ${showWindStreams ? "is-active" : ""}`}
+              onClick={() => setShowWindStreams((v) => !v)}
+            >
+              Wind Streams
+            </button>
+            <button
+              type="button"
+              aria-pressed={tour}
+              disabled={reducedMotion}
+              className={`explore-chip ${tour ? "is-active" : ""}`}
+              onClick={() => orbit((v) => !v)}
+            >
+              {tour ? "Stop 360° Orbit" : "360° Orbit"}
             </button>
           </div>
         </div>

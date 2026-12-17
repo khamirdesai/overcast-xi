@@ -168,21 +168,62 @@ describe("Overcast XI LiveProxyLambda (/api/live & /api/route)", () => {
         );
       }
       if (url.includes("air-quality-api.open-meteo.com")) {
-        const times = Array.from({ length: 24 }, (_, h) => `2026-12-17T${String(h).padStart(2, "0")}:00`);
-        const pm25 = times.map((_, h) => (h >= 13 && h <= 14 ? 8.0 : h === 8 ? 40.0 : 22.0));
+        const times = Array.from({ length: 48 }, (_, h) =>
+          `2026-12-${h < 24 ? "17" : "18"}T${String(h % 24).padStart(2, "0")}:00`
+        );
+        const pm25 = times.map((_, h) => {
+          const hr = h % 24;
+          return hr >= 13 && hr <= 14 ? 8.0 : hr === 8 ? 40.0 : 22.0;
+        });
         return new Response(
           JSON.stringify({
             timezone: "Australia/Sydney",
-            current: { pm2_5: 18.0, pm10: 29.0, us_aqi: 62, uv_index: 4.5 },
-            hourly: { time: times, pm2_5: pm25, pm10: pm25, us_aqi: pm25, uv_index: times.map(() => 3) },
+            current: {
+              pm2_5: 18.0,
+              pm10: 29.0,
+              nitrogen_dioxide: 21.5,
+              ozone: 64.0,
+              sulphur_dioxide: 8.2,
+              carbon_monoxide: 410,
+              dust: 4.0,
+              us_aqi: 62,
+              european_aqi: 34,
+              uv_index: 4.5,
+            },
+            hourly: {
+              time: times,
+              pm2_5: pm25,
+              pm10: pm25,
+              nitrogen_dioxide: times.map(() => 20.0),
+              ozone: times.map(() => 58.0),
+              dust: times.map(() => 4.0),
+              us_aqi: pm25,
+              uv_index: times.map(() => 3),
+            },
           }),
           { status: 200 }
         );
       }
       return new Response(
         JSON.stringify({
-          current: { temperature_2m: 23.5, wind_speed_10m: 16.0, wind_direction_10m: 120 },
-          hourly: { temperature_2m: Array(24).fill(23.0), wind_speed_10m: Array(24).fill(16.0) },
+          current: {
+            temperature_2m: 23.5,
+            apparent_temperature: 23.0,
+            relative_humidity_2m: 58,
+            wind_speed_10m: 16.0,
+            wind_direction_10m: 120,
+            wind_gusts_10m: 24.0,
+            surface_pressure: 1014,
+          },
+          hourly: {
+            temperature_2m: Array(48).fill(23.0),
+            relative_humidity_2m: Array(48).fill(58),
+            wind_speed_10m: Array(48).fill(16.0),
+            wind_direction_10m: Array(48).fill(120),
+            boundary_layer_height: Array(48).fill(720),
+            precipitation_probability: Array(48).fill(10),
+            visibility: Array(48).fill(12000),
+          },
         }),
         { status: 200 }
       );
@@ -212,5 +253,31 @@ describe("Overcast XI LiveProxyLambda (/api/live & /api/route)", () => {
     expect(exp.bestWindow.endHour).toBe(15);
     expect(exp.bestWindow.avgPm25).toBe(8.0);
     expect(exp.bestWindow.exposureReductionPct).toBe(80);
+    expect(exp.hourly).toHaveLength(24);
+    expect(exp.hourly48).toHaveLength(48);
+    expect(exp.current.no2).toBe(21.5);
+    expect(exp.current.o3).toBe(64.0);
+    expect(exp.current.boundaryLayerM).toBe(720);
+    expect(exp.current.inversionState).toBe("ACTIVE_VENTILATION");
+    expect(exp.aiEnsemble).toBeDefined();
+    expect(exp.aiEnsemble.models).toHaveLength(6);
+    expect(exp.aiEnsemble.models.map((m: { paradigm: string }) => m.paradigm)).toEqual([
+      "ML_GBDT",
+      "DL_LSTM_CNN",
+      "DL_TRANSFORMER",
+      "HYBRID_PINN",
+      "ML_LINEAR",
+      "ML_ENSEMBLE",
+    ]);
+    for (const m of exp.aiEnsemble.models) {
+      expect(m.predictedPm25).toBeGreaterThan(0);
+      expect(m.q10).toBeLessThanOrEqual(m.predictedPm25);
+      expect(m.q90).toBeGreaterThanOrEqual(m.predictedPm25);
+    }
+    const attnSum = exp.aiEnsemble.attentionDrivers.reduce(
+      (acc: number, d: { weightPct: number }) => acc + d.weightPct,
+      0
+    );
+    expect(attnSum).toBe(100);
   });
 });
