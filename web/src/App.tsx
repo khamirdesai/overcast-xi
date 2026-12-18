@@ -37,6 +37,8 @@ import { DelhiMap, type MapMode } from "./components/DelhiMap.js";
 import { HoldoutView } from "./components/HoldoutView.js";
 import { PlannerSidebar } from "./components/PlannerSidebar.js";
 import { SystemView } from "./components/SystemView.js";
+import { BroadcastVideoModal } from "./components/BroadcastVideoModal.js";
+import type { BroadcastVideoSpec } from "./video/videoTypes.js";
 
 const DEFAULT_SNAPSHOT_ID = "delhi-2024-12-05-0900ist";
 const ALL_SLOTS = [11, 12, 13] as const;
@@ -96,6 +98,7 @@ export const App: React.FC = () => {
   const [activeHour, setActiveHour] = useState<number>(11);
   const [mobileMapOpen, setMobileMapOpen] = useState<boolean>(true);
   const [focusLandmark, setFocusLandmark] = useState<{ name: string; lat: number; lon: number } | null>(null);
+  const [videoModalSpec, setVideoModalSpec] = useState<BroadcastVideoSpec | null>(null);
   const [reducedMotion] = useState<boolean>(() =>
     typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -368,6 +371,7 @@ export const App: React.FC = () => {
           onSelectActivity={setSelectedActivity}
           onGoAgents={()=>navigate('agents')}
           onGoMap={()=>navigate('planner')}
+          onWatchVideo={(spec)=>setVideoModalSpec(spec)}
         />
       )}
       {activeTab==='agents'&&(
@@ -547,7 +551,14 @@ export const App: React.FC = () => {
         }}
         onSelectActivity={(a) => setSelectedActivity(a)}
         onFocusLandmark={(lm) => setFocusLandmark(lm)}
+        onOpenVideoBrief={(spec) => setVideoModalSpec(spec)}
       />
+      {videoModalSpec && (
+        <BroadcastVideoModal
+          initialSpec={videoModalSpec}
+          onClose={() => setVideoModalSpec(null)}
+        />
+      )}
     </div>
   );
 };

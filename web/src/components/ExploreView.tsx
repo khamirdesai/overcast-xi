@@ -6,6 +6,7 @@ import {
   Bike,
   Bookmark,
   CalendarPlus,
+  Clapperboard,
   Cpu,
   Flame,
   HeartPulse,
@@ -27,6 +28,7 @@ import type {
   VoiceLanguage,
 } from "@overcast-xi/shared";
 import { fetchGlobalExplore, searchPlaces, synthesizeVoice } from "../api.js";
+import { type BroadcastVideoSpec, buildNarrationScript } from "../video/videoTypes.js";
 
 interface Props {
   place: GeoPlace;
@@ -37,6 +39,7 @@ interface Props {
   onSelectActivity: (activity: ActivityProfileId) => void;
   onGoAgents: () => void;
   onGoMap: () => void;
+  onWatchVideo?: (spec: BroadcastVideoSpec) => void;
 }
 
 const SAVED_CITIES_KEY = "overcast_saved_cities_v1";
@@ -128,6 +131,7 @@ export const ExploreView: React.FC<Props> = ({
   onSelectActivity,
   onGoAgents,
   onGoMap,
+  onWatchVideo,
 }) => {
   const [query, setQuery] = useState<string>("");
   const [results, setResults] = useState<GeoPlace[]>([]);
@@ -237,6 +241,24 @@ export const ExploreView: React.FC<Props> = ({
       () => setLocNotice("Location permission declined. Search or pick any city below."),
       { timeout: 8000 }
     );
+  }
+
+  function handleLaunchCustomVideo() {
+    if (!exploreData || !onWatchVideo) return;
+    const isDuel = Boolean(compareCityName && compareData);
+    const templateId = isDuel ? "CITY_VERSUS_DUEL" : "CLEAN_WINDOW_BROADCAST";
+    const userQuestion = isDuel
+      ? `Compare ${exploreData.place.name} vs ${compareData!.place.name}`
+      : `When is the cleanest window for ${exploreData.activityLabel} in ${exploreData.place.name}?`;
+    const base: Omit<BroadcastVideoSpec, "narrationScript"> = {
+      templateId,
+      userQuestion,
+      language: voiceLang,
+      exploreData,
+      compareData: isDuel ? compareData : null,
+      audioBase64: null,
+    };
+    onWatchVideo({ ...base, narrationScript: buildNarrationScript(base) });
   }
 
   async function handleSpeakBrief() {
@@ -465,6 +487,16 @@ export const ExploreView: React.FC<Props> = ({
                 {speaking ? <Pause size={14} /> : <Volume2 size={14} />}
                 <span>{speaking ? "Pause Voice" : "Hear AI Voice Brief"}</span>
               </button>
+              {exploreData && onWatchVideo && (
+                <button
+                  type="button"
+                  className="theater-btn theater-btn--solid"
+                  onClick={handleLaunchCustomVideo}
+                >
+                  <Clapperboard size={14} />
+                  <span>Watch Custom Video Brief</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -541,6 +573,12 @@ export const ExploreView: React.FC<Props> = ({
             <MapPin size={14} />
             <span>Open 3D Air Map &amp; Places →</span>
           </button>
+          {exploreData && onWatchVideo && (
+            <button type="button" className="theater-btn" onClick={handleLaunchCustomVideo}>
+              <Clapperboard size={14} />
+              <span>Export Custom Video (.mp4)</span>
+            </button>
+          )}
           {exploreData && (
             <button
               type="button"

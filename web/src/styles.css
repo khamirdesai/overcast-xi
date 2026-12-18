@@ -2151,3 +2151,48 @@ em {color:var(--green)}
 @media (max-width: 1120px) {
   .core-eng-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Parametric Broadcast Video Studio Modal & JEV Inline Trigger */
+.jev-video-btn {
+  display: inline-flex; align-items: center; gap: 6px; justify-self: start; margin-top: 3px;
+  border: 1px solid #146C43; background: #146C43; color: #FFFFFF; border-radius: 14px;
+  padding: 5px 10px; font-size: 11px; font-weight: 700; cursor: pointer;
+}
+.jev-video-btn:hover { background: #0E5132; }
+
+.bvid-backdrop {
+  position: fixed; inset: 0; z-index: 90; background: rgba(8, 17, 14, 0.78); backdrop-filter: blur(6px);
+  display: grid; place-items: center; padding: 14px;
+}
+.bvid-modal {
+  width: min(980px, 100%); max-height: 94dvh; overflow-y: auto;
+  background: #FAF8F4; border: 1px solid var(--line); border-radius: 20px; padding: 16px;
+  display: grid; gap: 12px; box-shadow: 0 28px 70px rgba(0, 0, 0, 0.4);
+}
+.bvid-hdr { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.bvid-title-wrap { display: flex; align-items: center; gap: 10px; }
+.bvid-title-wrap strong { display: block; font-size: 15px; color: var(--ink); }
+.bvid-title-wrap small { display: block; font-size: 11px; color: var(--sub); }
+.bvid-live-dot { width: 10px; height: 10px; border-radius: 50%; background: #22C55E; box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.25); flex: none; }
+.bvid-hdr-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bvid-close-btn {
+  width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: #FFFFFF;
+  color: var(--ink); display: grid; place-items: center; cursor: pointer;
+}
+.bvid-templates { display: flex; flex-wrap: wrap; gap: 6px; }
+.bvid-stage {
+  background: #08110E; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex; justify-content: center; align-items: center; max-height: 54dvh;
+}
+.bvid-canvas { width: 100%; height: auto; max-height: 54dvh; display: block; object-fit: contain; }
+.bvid-stage.is-portrait .bvid-canvas { width: auto; height: 52dvh; max-width: 100%; }
+.bvid-controls { display: grid; gap: 8px; }
+.bvid-scrub-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.bvid-scrub-row input[type=range] { flex: 1; min-width: 120px; accent-color: #146C43; }
+.bvid-clock { font-size: 11.5px; color: var(--ink); }
+.bvid-export-note { font-size: 11.5px; color: #146C43; font-weight: 700; }
+.bvid-prompt-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  background: #FFFFFF; border: 1px solid var(--line); border-radius: 14px; padding: 6px 10px;
+}
+.bvid-prompt-row input { flex: 1; min-width: 180px; border: 0; outline: 0; background: none; font-size: 12.5px; color: var(--ink); }

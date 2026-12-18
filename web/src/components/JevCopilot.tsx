@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Bot,
+  Clapperboard,
   Mic,
   MicOff,
   Pause,
@@ -23,6 +24,11 @@ import {
   synthesizeVoice,
 } from "../api.js";
 import { getLandmarksForPlace } from "../data/globalLandmarks.js";
+import {
+  type BroadcastVideoSpec,
+  buildNarrationScript,
+  pickTemplateForQuestion,
+} from "../video/videoTypes.js";
 
 interface Props {
   activeTab: WorkspaceTab;
@@ -33,6 +39,7 @@ interface Props {
   onSelectPlace: (place: GeoPlace) => void;
   onSelectActivity: (activity: ActivityProfileId) => void;
   onFocusLandmark: (lm: { name: string; lat: number; lon: number } | null) => void;
+  onOpenVideoBrief?: (spec: BroadcastVideoSpec) => void;
 }
 
 interface JevTurn {
@@ -40,6 +47,7 @@ interface JevTurn {
   role: "user" | "jev";
   text: string;
   tools?: string[];
+  videoSpec?: BroadcastVideoSpec | null;
 }
 
 interface SpeechRecognitionLike {
@@ -54,6 +62,7 @@ interface SpeechRecognitionLike {
 }
 
 const QUICK_PROMPTS = [
+  "Make 15s Custom Video",
   "Why This Pollution?",
   "Lung Dose & 72h Winner",
   "Fly 3D: Marine Drive",
@@ -80,6 +89,7 @@ export const JevCopilot: React.FC<Props> = ({
   onSelectPlace,
   onSelectActivity,
   onFocusLandmark,
+  onOpenVideoBrief,
 }) => {
   const [open, setOpen] = useState<boolean>(false);
   const [input, setInput] = useState<string>("");
@@ -161,6 +171,8 @@ export const JevCopilot: React.FC<Props> = ({
     const tools: string[] = [];
     let reply = "";
     let customAudioB64 = "";
+    let compareVideoPair: { primary: GlobalExploreResponse; other: GlobalExploreResponse } | null = null;
+    let squadVideoHeadline: string | undefined;
 
     try {
       // 1. Compare two cities
@@ -189,6 +201,7 @@ export const JevCopilot: React.FC<Props> = ({
             }),
           ]);
           tools.push(`✓ explore("${p1.name}")`, `✓ explore("${p2.name}")`);
+          compareVideoPair = { primary: e1, other: e2 };
           const winner =
             (e1.bestWindow.avgPm25 ?? 999) <= (e2.bestWindow.avgPm25 ?? 999) ? e1 : e2;
           reply = `${p1.name} best window is ${e1.bestWindow.startHour}:00–${e1.bestWindow.endHour}:00 (${e1.bestWindow.avgPm25 ?? "—"} µg/m³, PBL ${e1.current.boundaryLayerM ?? "—"}m), while ${p2.name} is ${e2.bestWindow.startHour}:00–${e2.bestWindow.endHour}:00 (${e2.bestWindow.avgPm25 ?? "—"} µg/m³). Winner for cleaner air: ${winner.place.name}.`;
@@ -232,6 +245,7 @@ export const JevCopilot: React.FC<Props> = ({
           `✓ polly("${replyLang}")`
         );
         customAudioB64 = res.voice?.audioBase64 ?? "";
+        squadVideoHeadline = res.spokenBrief.slice(0, 120);
         reply = res.spokenBrief;
       }
 
@@ -367,6 +381,13 @@ export const JevCopilot: React.FC<Props> = ({
         reply = "Opened Team & Voice Multi-Agent Studio synced to your current city.";
       }
 
+      // 5b. Direct custom broadcast video request
+      const wantsDirectVideo = /\bvideo\b|\breel\b|\bclip\b|\bshort\b|\bbroadcast\b/.test(q);
+      if (!reply && wantsDirectVideo && exploreData) {
+        tools.push("✓ parametric_video_studio", "✓ mediabunny_mp4");
+        reply = `Generated custom 15s animated broadcast video for ${exploreData.place.name} with synced Amazon Polly voiceover and live data cards.`;
+      }
+
       // 6. General city + activity exploration fallback
       if (!reply) {
         const nextAct = detectActivity(q) ?? selectedActivity;
@@ -375,7 +396,7 @@ export const JevCopilot: React.FC<Props> = ({
           tools.push(`✓ activity("${nextAct}")`);
         }
         const cleanedCity = prompt
-          .replace(/\b(check|find|show|air|quality|for|kids|asthma|running|walking|commute|in|clean|window|please)\b/gi, "")
+          .replace(/\b(check|find|show|air|quality|for|kids|asthma|running|walking|commute|in|clean|window|please|make|video|custom|15s)\b/gi, "")
           .trim();
         let targetPlace = selectedPlace;
         if (cleanedCity.length >= 2) {
@@ -402,9 +423,31 @@ export const JevCopilot: React.FC<Props> = ({
       setBusy(false);
     }
 
+    const baseExplore = compareVideoPair?.primary ?? exploreData;
+    let builtVideoSpec: BroadcastVideoSpec | null = null;
+    if (baseExplore) {
+      const tpl = pickTemplateForQuestion(prompt, Boolean(compareVideoPair));
+      const specBase: Omit<BroadcastVideoSpec, "narrationScript"> = {
+        templateId: tpl,
+        userQuestion: prompt,
+        language: replyLang,
+        exploreData: baseExplore,
+        compareData: compareVideoPair?.other ?? null,
+        squadHeadline: squadVideoHeadline,
+        audioBase64: customAudioB64 || null,
+      };
+      builtVideoSpec = {
+        ...specBase,
+        narrationScript: buildNarrationScript(specBase),
+      };
+      if (/\bvideo\b|\breel\b|\bclip\b|\bshort\b|\bbroadcast\b/.test(q) && onOpenVideoBrief) {
+        onOpenVideoBrief(builtVideoSpec);
+      }
+    }
+
     setTurns((prev) => [
       ...prev,
-      { id: `j-${Date.now()}`, role: "jev", text: reply, tools },
+      { id: `j-${Date.now()}`, role: "jev", text: reply, tools, videoSpec: builtVideoSpec },
     ]);
 
     if (autoVoice && reply) {
@@ -523,6 +566,16 @@ export const JevCopilot: React.FC<Props> = ({
                   </div>
                 )}
                 <p>{t.text}</p>
+                {t.role === "jev" && t.videoSpec && onOpenVideoBrief && (
+                  <button
+                    type="button"
+                    className="jev-video-btn mono"
+                    onClick={() => onOpenVideoBrief(t.videoSpec!)}
+                  >
+                    <Clapperboard size={12} />
+                    <span>▶ Watch Custom 15s Video</span>
+                  </button>
+                )}
               </div>
             ))}
           </div>

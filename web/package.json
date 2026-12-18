@@ -12,6 +12,7 @@
     "@overcast-xi/shared": "*",
     "lucide-react": "^1.93.0",
     "maplibre-gl": "^5.1.0",
+    "mediabunny": "^1.66.8",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
