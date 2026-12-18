@@ -1,4 +1,5 @@
 import { renderBroadcastFrame } from "./broadcastTemplates.js";
+import { prepareRealWorldBackdrop, syncRealWorldFrame } from "./realWorldMapBackdrop.js";
 import type { BroadcastVideoSpec, VideoAspect } from "./videoTypes.js";
 
 export interface ExportVideoResult {
@@ -111,8 +112,10 @@ async function exportViaWebCodecsMp4(
     }
   }
 
+  await prepareRealWorldBackdrop(spec, width, height);
   for (let frame = 0; frame < totalFrames; frame += 1) {
     const tSec = frame * frameDur;
+    await syncRealWorldFrame(spec, tSec, finalDurationSec, width, height);
     renderBroadcastFrame(ctx, tSec, finalDurationSec, spec, width, height);
     await videoSource.add(tSec, frameDur, { keyFrame: frame % (fps * 2) === 0 });
     if (frame % 6 === 0 || frame === totalFrames - 1) {
@@ -153,6 +156,7 @@ async function exportViaMediaRecorder(
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("2D canvas context unavailable");
 
+  await prepareRealWorldBackdrop(spec, width, height);
   const fps = 30;
   const stream = canvas.captureStream(fps);
 

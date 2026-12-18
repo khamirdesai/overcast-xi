@@ -13,6 +13,12 @@ import {
 import type { GlobalExploreResponse, VoiceLanguage } from "@overcast-xi/shared";
 import { fetchGlobalExplore, searchPlaces, synthesizeVoice } from "../api.js";
 import { renderBroadcastFrame, TEMPLATE_META } from "../video/broadcastTemplates.js";
+import {
+  disposeRealWorldBackdrop,
+  onRealWorldIdle,
+  prepareRealWorldBackdrop,
+  syncRealWorldFrame,
+} from "../video/realWorldMapBackdrop.js";
 import { exportBroadcastVideo } from "../video/videoExporter.js";
 import {
   type BroadcastTemplateId,
@@ -64,12 +70,32 @@ export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) =
   const specRef = useRef<BroadcastVideoSpec>(spec);
   const durRef = useRef<number>(durationSec);
   const tRef = useRef<number>(tSec);
+  const exportActive = useRef(false);
   specRef.current = spec;
   durRef.current = durationSec;
   tRef.current = tSec;
 
   const width = aspect === "16:9" ? 1280 : 720;
   const height = aspect === "16:9" ? 720 : 1280;
+  const exporting = exportPct !== null;
+  const pausedTime = playing ? null : tSec;
+
+  useEffect(() => () => {
+    if (!exportActive.current) disposeRealWorldBackdrop();
+  }, []);
+
+  // Only the exporter may move the shared maps while encoding. A late tile
+  // or voice response must never jump the export back to the preview clock.
+  useEffect(() => {
+    if (exporting) return;
+    let cancelled = false;
+    void prepareRealWorldBackdrop(specRef.current, width, height).then(() => {
+      if (cancelled || exportActive.current) return;
+      const ctx = canvasRef.current?.getContext("2d");
+      if (ctx) renderBroadcastFrame(ctx, tRef.current, durRef.current, specRef.current, width, height);
+    });
+    return () => { cancelled = true; };
+  }, [spec.exploreData, spec.compareData, spec.templateId, spec.weatherMood, spec.userQuestion, width, height, exporting]);
 
   // Ensure compareData exists whenever CITY_VERSUS_DUEL is active
   useEffect(() => {
@@ -160,20 +186,34 @@ export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) =
     }
   }, [muted]);
 
-  // 60 FPS deterministic Canvas playback loop
+  // A paused preview also needs the new camera frame after a seek.
   useEffect(() => {
+    if (exporting) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
+    if (pausedTime !== null) {
+      let cancelled = false;
+      const repaint = () => {
+        if (!cancelled && !exportActive.current)
+          renderBroadcastFrame(ctx, pausedTime, durationSec, spec, width, height);
+      };
+      void syncRealWorldFrame(spec, pausedTime, durationSec, width, height).then(repaint);
+      const unsubscribe = onRealWorldIdle(repaint);
+      return () => {
+        cancelled = true;
+        unsubscribe();
+      };
+    }
     renderBroadcastFrame(ctx, tRef.current, durRef.current, specRef.current, width, height);
-    if (!playing) return;
 
     let raf = 0;
     let lastNow = performance.now();
 
     const tick = (now: number) => {
+      if (exportActive.current) return;
       const dt = Math.min(0.1, Math.max(0, (now - lastNow) / 1000));
       lastNow = now;
       let nextT = tRef.current + dt;
@@ -193,7 +233,7 @@ export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) =
 
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [playing, aspect, spec, durationSec, width, height]);
+  }, [pausedTime, spec, durationSec, width, height, exporting]);
 
   function togglePlay() {
     if (playing) {
@@ -217,11 +257,6 @@ export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) =
     setTSec(nextT);
     if (audioElRef.current) {
       audioElRef.current.currentTime = nextT;
-    }
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext("2d");
-    if (ctx) {
-      renderBroadcastFrame(ctx, nextT, durRef.current, specRef.current, width, height);
     }
   }
 
@@ -310,6 +345,7 @@ export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) =
 
   async function handleExportVideo() {
     if (exportPct !== null) return;
+    exportActive.current = true;
     setPlaying(false);
     audioElRef.current?.pause();
     setExportNote(null);
@@ -324,7 +360,7 @@ export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) =
       );
       const url = URL.createObjectURL(res.blob);
       const a = document.createElement("a");
-      const slug = specRef.current.exploreData.place.name
+      const slug = spec.exploreData.place.name
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-");
       a.href = url;
@@ -339,6 +375,8 @@ export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) =
     } catch (err) {
       setExportNote(err instanceof Error ? err.message : "Export failed");
     } finally {
+      exportActive.current = false;
+      if (!canvasRef.current) disposeRealWorldBackdrop();
       setExportPct(null);
     }
   }
@@ -366,7 +404,7 @@ export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) =
             </div>
           </div>
           <div className="bvid-hdr-actions">
-            <div className="segmented-control" role="group" aria-label="Video aspect ratio">
+            <div className="segmented-control" role="group" aria-label="Video aspect ratio" inert={exporting}>
               {(["16:9", "9:16"] as const).map((a) => (
                 <button
                   key={a}
@@ -382,6 +420,7 @@ export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) =
             <button
               type="button"
               className="theater-btn"
+              disabled={exporting}
               onClick={() => selectLanguage(spec.language === "en-IN" ? "hi-IN" : "en-IN")}
             >
               {spec.language === "en-IN" ? "EN (Arjun)" : "हिन्दी (Kajal)"}
@@ -401,7 +440,7 @@ export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) =
         </header>
 
         {/* Template Selector Strip + 3D Weather Simulation Moods */}
-        <div className="bvid-toolbar-stack">
+        <div className="bvid-toolbar-stack" inert={exporting}>
           <div className="bvid-templates" role="toolbar" aria-label="Broadcast video templates">
             {TEMPLATE_ORDER.map((id) => (
               <button
@@ -425,10 +464,7 @@ export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) =
                   type="button"
                   aria-pressed={active}
                   className={`explore-chip ${active ? "is-active" : ""}`}
-                  onClick={() => {
-                    setSpec((prev) => ({ ...prev, weatherMood: m }));
-                    if (!playing) scrubTo(tRef.current);
-                  }}
+                  onClick={() => setSpec((prev) => ({ ...prev, weatherMood: m }))}
                 >
                   {WEATHER_MOOD_LABELS[m]}
                 </button>
@@ -443,7 +479,7 @@ export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) =
         </div>
 
         {/* Playback Controls + Question Prompt + Export MP4 */}
-        <div className="bvid-controls">
+        <div className="bvid-controls" inert={exporting}>
           <div className="bvid-scrub-row">
             <button type="button" className="theater-btn theater-btn--solid" onClick={togglePlay}>
               {playing ? <Pause size={14} /> : <Play size={14} />}

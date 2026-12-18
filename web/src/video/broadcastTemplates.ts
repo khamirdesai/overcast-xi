@@ -23,7 +23,7 @@ export const TEMPLATE_META: Record<
   },
   CITY_VERSUS_DUEL: {
     title: "City duel",
-    subtitle: "Twin 3D skyline comparison",
+    subtitle: "Side-by-side aerial comparison",
     badge: "CITY DUEL",
     accent: "#7DDCFF",
   },
@@ -41,7 +41,7 @@ export const TEMPLATE_META: Record<
   },
   SQUAD_DISPATCH_ALERT: {
     title: "Squad dispatch",
-    subtitle: "3D turf arcs & AWS SNS/SFN",
+    subtitle: "City dispatch arcs & AWS SNS/SFN",
     badge: "DISPATCH",
     accent: "#5DE9DD",
   },
@@ -275,6 +275,22 @@ export function renderBroadcastFrame(
     });
   }
 
+  function splitLabels() {
+    if (templateId !== "CITY_VERSUS_DUEL" || !other) return;
+    const y = portrait ? H-235 : H-185;
+    const size = portrait ? 20 : 17;
+    const names = [place.name, other.place.name];
+    ctx.font = font(size,700);
+    const w = Math.min(W/2-2*margin,Math.max(...names.map(n=>ctx.measureText(n).width))+64);
+    names.forEach((name,i) => {
+      const x = W*(i ? .75 : .25);
+      const color = i ? mint : accent;
+      glass(x-w/2,y,w,38,19);
+      pill(x-w/2+15,y+15,8,8,4,color);
+      label(name,x+6,y+19,w-48,size,white,700,"center");
+    });
+  }
+
 
   function story() {
     if (templateId === "CITY_VERSUS_DUEL" && (beat === 1 || beat === 2)) {
@@ -395,7 +411,14 @@ export function renderBroadcastFrame(
     ctx.fillStyle = vignette;
     ctx.fillRect(0,0,W,H);
     chrome();
+    splitLabels();
     captions();
+    ctx.save();
+    ctx.shadowBlur = 4;
+    ctx.shadowColor = "#020b15";
+    label("Imagery © Esri  ·  OpenFreeMap  ·  © OpenStreetMap contributors",
+      W/2,H-(portrait ? 15 : 8),W-2*margin,portrait ? 14 : 12,white,500,"center");
+    ctx.restore();
     const enter = ease(phase*6);
     ctx.globalAlpha = .66+.34*enter;
     ctx.translate(0,8*(1-enter));
