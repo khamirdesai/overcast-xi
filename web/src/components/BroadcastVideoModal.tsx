@@ -19,7 +19,10 @@ import {
   type BroadcastVideoSpec,
   buildNarrationScript,
   pickTemplateForQuestion,
+  resolveWeatherMood,
   type VideoAspect,
+  WEATHER_MOOD_LABELS,
+  type WeatherMood,
 } from "../video/videoTypes.js";
 
 interface Props {
@@ -33,6 +36,15 @@ const TEMPLATE_ORDER: BroadcastTemplateId[] = [
   "POLLUTION_FORENSICS",
   "ML_DL_MODEL_ARENA",
   "SQUAD_DISPATCH_ALERT",
+];
+
+const MOOD_ORDER: WeatherMood[] = [
+  "AUTO",
+  "HAZE_POLLUTION",
+  "CLEAR",
+  "WIND_FLOW",
+  "RAIN_STORM",
+  "SNOWFALL",
 ];
 
 export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) => {
@@ -348,7 +360,7 @@ export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) =
                 Parametric Broadcast Video Studio · {spec.exploreData.place.name}
               </strong>
               <small className="mono">
-                {TEMPLATE_META[spec.templateId].badge} · {aspect} · Synced Amazon Polly ({spec.language})
+                {TEMPLATE_META[spec.templateId].badge} · 3D LIVE: {resolveWeatherMood(spec)} · {aspect} · Amazon Polly ({spec.language})
                 {voiceLoading ? " · Synthesizing Audio…" : ""}
               </small>
             </div>
@@ -388,19 +400,41 @@ export const BroadcastVideoModal: React.FC<Props> = ({ initialSpec, onClose }) =
           </div>
         </header>
 
-        {/* Template Selector Strip */}
-        <div className="bvid-templates" role="toolbar" aria-label="Broadcast video templates">
-          {TEMPLATE_ORDER.map((id) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={spec.templateId === id}
-              className={`explore-chip ${spec.templateId === id ? "is-active" : ""}`}
-              onClick={() => selectTemplate(id)}
-            >
-              {TEMPLATE_META[id].title}
-            </button>
-          ))}
+        {/* Template Selector Strip + 3D Weather Simulation Moods */}
+        <div className="bvid-toolbar-stack">
+          <div className="bvid-templates" role="toolbar" aria-label="Broadcast video templates">
+            {TEMPLATE_ORDER.map((id) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={spec.templateId === id}
+                className={`explore-chip ${spec.templateId === id ? "is-active" : ""}`}
+                onClick={() => selectTemplate(id)}
+              >
+                {TEMPLATE_META[id].title}
+              </button>
+            ))}
+          </div>
+          <div className="bvid-moods" role="toolbar" aria-label="3D weather simulation atmosphere">
+            <span className="mono bvid-mood-lbl">3D ATMOSPHERE:</span>
+            {MOOD_ORDER.map((m) => {
+              const active = (spec.weatherMood ?? "AUTO") === m;
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={active}
+                  className={`explore-chip ${active ? "is-active" : ""}`}
+                  onClick={() => {
+                    setSpec((prev) => ({ ...prev, weatherMood: m }));
+                    if (!playing) scrubTo(tRef.current);
+                  }}
+                >
+                  {WEATHER_MOOD_LABELS[m]}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* 60 FPS Canvas Stage */}

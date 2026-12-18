@@ -2179,7 +2179,9 @@ em {color:var(--green)}
   width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: #FFFFFF;
   color: var(--ink); display: grid; place-items: center; cursor: pointer;
 }
-.bvid-templates { display: flex; flex-wrap: wrap; gap: 6px; }
+.bvid-toolbar-stack { display: grid; gap: 6px; }
+.bvid-templates, .bvid-moods { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.bvid-mood-lbl { font-size: 10.5px; color: var(--sub); font-weight: 700; margin-right: 2px; }
 .bvid-stage {
   background: #08110E; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255, 255, 255, 0.12);
   display: flex; justify-content: center; align-items: center; max-height: 54dvh;

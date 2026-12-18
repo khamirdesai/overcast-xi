@@ -9,6 +9,25 @@ export type BroadcastTemplateId =
 
 export type VideoAspect = "16:9" | "9:16";
 
+export type WeatherMood =
+  | "AUTO"
+  | "CLEAR"
+  | "HAZE_POLLUTION"
+  | "WIND_FLOW"
+  | "RAIN_STORM"
+  | "SNOWFALL";
+
+export type ResolvedWeatherMood = Exclude<WeatherMood, "AUTO">;
+
+export const WEATHER_MOOD_LABELS: Record<WeatherMood, string> = {
+  AUTO: "Auto Live",
+  HAZE_POLLUTION: "Smog & Haze",
+  CLEAR: "Clear Sky",
+  WIND_FLOW: "Wind Flow",
+  RAIN_STORM: "Rain Storm",
+  SNOWFALL: "Snowfall",
+};
+
 export interface BroadcastVideoSpec {
   templateId: BroadcastTemplateId;
   userQuestion: string;
@@ -18,6 +37,26 @@ export interface BroadcastVideoSpec {
   compareData?: GlobalExploreResponse | null;
   squadHeadline?: string;
   audioBase64?: string | null;
+  weatherMood?: WeatherMood;
+}
+
+export function resolveWeatherMood(spec: BroadcastVideoSpec): ResolvedWeatherMood {
+  if (spec.weatherMood && spec.weatherMood !== "AUTO") {
+    return spec.weatherMood;
+  }
+  const q = spec.userQuestion.toLowerCase();
+  if (/snow|blizzard|frost|sleet|winter/.test(q)) return "SNOWFALL";
+  if (/rain|storm|monsoon|thunder|shower/.test(q)) return "RAIN_STORM";
+  if (/haze|smog|pollut|smoke|fog|dust|bad air/.test(q)) return "HAZE_POLLUTION";
+  if (/wind|gust|breeze|dispersion/.test(q)) return "WIND_FLOW";
+
+  const cur = spec.exploreData.current;
+  const precipProb = spec.exploreData.hourly[0]?.precipProbPct ?? 0;
+  if (cur.tempC != null && cur.tempC <= 2) return "SNOWFALL";
+  if (precipProb >= 45 || (cur.humidityPct ?? 0) >= 84) return "RAIN_STORM";
+  if ((cur.pm25 ?? 0) >= 50 || (cur.aod550 ?? 0) >= 0.35) return "HAZE_POLLUTION";
+  if ((cur.windKmh ?? 0) >= 18) return "WIND_FLOW";
+  return "CLEAR";
 }
 
 export function pickTemplateForQuestion(
