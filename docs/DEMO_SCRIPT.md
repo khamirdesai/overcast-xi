@@ -1,38 +1,35 @@
-# Overcast XI — Demo Video Shot List (< 180s) & Builder Center Outline
+# Overcast XI — Flagship Demo Video Script (< 180s)
 
-**Target Duration:** `165 seconds` (strictly `< 180s`)  
-**Demo Snapshot:** `2024-12-05` at `09:00 IST` (held-out Thursday replay, non-closure day)
+**Target Duration:** `~168 seconds` (strictly `< 180s` for WeMakeDevs × AWS Winter Hacks)  
+**Output:** `demo-video/overcast-xi-full-demo.mp4` (`1920×1080`, `30 fps`, H.264/AAC)  
+**Live AWS Stack (`ap-southeast-2`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com
 
-## Timed Shot List
+## 9-Scene Shot List
 
-1. **`0–15s` — The Morning Decision**
-   - *Screen:* Initial desktop view (`2024-12-05`, `REPLAY · ASSUMED ACCESS` badge, `Pitampura Sports Complex · 11:00 IST`).
-   - *Narration:* "It's nine in Delhi. Our cricket team has one hour of nets inside a three-hour block. Should we switch grounds, switch hours, or stay put?"
-2. **`15–30s` — Answer, Age & Distance**
-   - *Screen:* Click `WHY?` drawer to show `Wazirpur, Delhi - DPCC` (`1.60 km`, `89.0 µg/m³`, `60 min` old, ended `08:00 IST`, `D` estimate `114.7 µg/m³`, 80% band `74.7–170.1`).
-   - *Narration:* "Overcast XI checks straight-line distance and freshness first — Wazirpur reported at 8 AM, 60 minutes before our call, and recommends holding our 11 AM plan."
-3. **`30–55s` — Two Grounds, One Monitor (+ Runner-Up Sensitivity)**
-   - *Screen:* Tap `Wazirpur` on the map (both Pitampura `1.60 km` and Ashok Vihar MDCSC `1.78 km` pulse together). Then toggle `Check another station` to display `site_1420` (`Ashok Vihar`, `1.93 km`).
-   - *Narration:* "Both Pitampura and Ashok Vihar rely on Wazirpur at 11 AM — moving grounds gives zero new evidence. Checking Ashok Vihar's runner-up station 150 meters farther away shifts the ranking, so Overcast XI flags sensitivity."
-4. **`55–80s` — Constraints & AWS Lambda Trace**
-   - *Screen:* Uncheck `allow` on Pitampura `12:00`, highlight `REQ` ID in the banner, and show the matching structured JSON log / Lambda trace in CloudWatch (or local handler log + `infra/template.yaml` IAM isolation).
-   - *Narration:* "Removing an inaccessible slot calls our stateless Compare Lambda on AWS HTTP API — isolated by IAM so it can read snapshots but is explicitly denied from reading future outcomes."
-5. **`80–106s` — Outage Simulation & Restore**
-   - *Screen:* Click `Simulate Wazirpur outage` (danger banner + dashed links + `Rohini Sec 14` fallback), then click `Reset`.
-   - *Narration:* "Simulating a Wazirpur outage removes every link and model estimate that depends on it; one tap restores the exact snapshot."
-6. **`106–132s` — Honest Hindsight Reveal**
-   - *Screen:* Click `Reveal later readings` (fetches `/api/reveal/delhi-2024-12-05-0900ist`). Show Pitampura `11:00` measured `85 µg/m³` vs `13:00` `58 µg/m³` and Rohini `13:00` `50 µg/m³`.
-   - *Narration:* "Only on explicit reveal do we unlock measured afternoon readings: Wazirpur dropped from 85 to 58 by 1 PM, showing why conservative screening missed useful late-morning dispersion."
-7. **`132–155s` — Sealed December Holdout & Spatial Audit**
-   - *Screen:* Open `Evidence` dialog (`28/31` scorable December mornings, `T = 122.79 µg/m³`, `D` calibrated `66.3 µg/m³` vs post-hoc Rule `B` `2.6 µg/m³`, `Wazirpur → Ashok Vihar` `75.4%` hour agreement).
-   - *Narration:* "Across 28 held-out December mornings, November's severe smog set a high threshold so calibrated ML stayed silent — while simple Rule B captured the morning drop. Full-year spatial checks show nearby stations still disagree 25% of the time on best hour."
-8. **`155–165s` — Copyable Note & Closing**
-   - *Screen:* Click `Copy practice note`, show `Plot view` fallback, and point to the date selector.
-   - *Narration:* "Captains get one deterministic note with age, distance, and clear proxy limits — ready in under 30 seconds."
-
-## 5-Slide Evidence Deck Outline
-1. **The Question**: Changing hour vs changing ground at 09:00 IST in NW Delhi.
-2. **One Monitor, Two Grounds**: Verified haversine crosswalk (`1.60 km`, `1.78 km`, `2.60 km`) & `site_1420` sensitivity.
-3. **Architecture**: CloudFront OAC + HTTP API + IAM-separated Compare vs Reveal Lambdas (`< $0.50` / 1,000 visits).
-4. **Sealed December Holdout**: Honest negative result (`T = 122.79 µg/m³`, `0` harmful switches, Rule `B` `2.6 µg/m³` regret) + `338/366` spatial proxy test.
-5. **Integrity & Verification**: `5/5` Python DoD tests, `6/6` TypeScript engine/IAM tests, zero-WebGL fallback, live mobile & desktop checks.
+1. **`01 / 09` — `s1_hook` (The Winter Inversion Hook):**
+   - Visual: Winter haze skyline problem + Delhi 09:00 IST cricket net block decision.
+   - Voice (`v01_hook.mp3`, Amazon Polly): Why static AQI fails when two grounds share the same distant monitor.
+2. **`02 / 09` — `s2_explore` (Global Explore, Lung Dose & 6-Model 72h Backtest):**
+   - Visual: `explore-global.png` (60-min inhaled lung dose, N95 savings, source fingerprint, NASA EONET) → `explore-arena-72h.png` (live 72h rolling out-of-sample backtesting across 6 ML/DL models).
+   - Voice (`v02_explore.mp3`, Amazon Polly): Satellite AOD, lung exposure, NASA EONET hazards, and 6-model backtest winner.
+3. **`03 / 09` — `s2b_broadcast3d` (Showstopper: Cinema 3D Living City & Broadcast Video Studio):**
+   - Visual: Live AWS captures of Three.js PBR skyline & planar river reflections across `Smog & Haze` (3D PBL dome + satellite scan cone), `Snowfall`, `Rain Storm`, `City Duel` (`Wind Flow` silk ribbons), `Model Arena`, and `9:16 Reels` export.
+   - Voice (`v02b_broadcast3d.mp3`, Amazon Polly): Parametric 3D weather broadcast generation, synced Polly voice, and client-side WebCodecs H.264 `.mp4` export.
+4. **`04 / 09` — `s3_agents` (Bilingual Multi-Agent AWS Orchestration):**
+   - Visual: `voice-agents-hindi.png` — Step Functions Express + Amazon SNS + DynamoDB + Amazon Polly squad desk.
+   - Voice (`v03_agents.mp3`, Amazon Polly).
+5. **`05 / 09` — `s4_followup_failover` (Live Wazirpur Failover Dialogue):**
+   - Visual: Captain asks about Wazirpur outage; agent reroutes cleanly to `Rohini Sec 14` (`site_1420` fallback check).
+   - Voice (`v04a_captain_q1.mp3` + `v04b_agent_a1.mp3`).
+6. **`06 / 09` — `s5_followup_hindi_rsvp` (Hindi Voice Briefing & DynamoDB RSVP):**
+   - Visual: `voice-iphone-hindi.png` — Hindi Kajal Neural briefing + DynamoDB team attendance lock.
+   - Voice (`v05a_captain_q2.mp3` + `v05b_agent_hi.mp3` + `v05c_rsvp_hi.mp3`).
+7. **`07 / 09` — `s6_3dmap` (Volumetric 3D Air Map & JEV AI Co-Pilot):**
+   - Visual: `3d-world-global.png` (24h dispersion scrubber) + `jev-copilot-3d.png` (JEV AI over 3D Marine Drive).
+   - Voice (`v06_3dmap.mp3`).
+8. **`08 / 09` — `s7_science` (Core Distributed Systems & Sealed December Holdout):**
+   - Visual: `platform-aws.png` (`Singleflight 32→1`, Bulkhead, Chaos Circuit Breakers, live AWS S3 `403 AccessDenied` IAM probe, SHA-256 audit ledger) + `science-holdout.png` (`0` harmful switches / `28` December mornings).
+   - Voice (`v07_science.mp3`, Amazon Polly).
+9. **`09 / 09` — `s8_outro` (10 AWS Services in `ap-southeast-2` & Closing Lock):**
+   - Visual: 10 live AWS service pills + `Overcast XI — Built for Real-World Winter Air Decisions` + live HTTPS URL.
+   - Voice (`v08_outro.mp3`, Amazon Polly).
