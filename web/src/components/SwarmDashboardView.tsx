@@ -76,6 +76,15 @@ function Metrics({ data }: { data: Dashboard }) {
           <span className="swarm-pill" data-warn={ssmConfig.source === "DEFAULT_FALLBACK"}>SSM: {ssmConfig.source}</span>
           <span className="swarm-pill">SQS: {number(sqsTelemetry.totalDispatched)} queued</span>
           <span className="swarm-pill" data-warn={kmsAuditSeal.secretSource === "LOCAL_FALLBACK"}>KMS+Secrets: {kmsAuditSeal.secretSource}</span>
+          {data.cedarPolicy && (
+            <span
+              className="swarm-pill"
+              data-warn={data.cedarPolicy.engine !== "AWS_VERIFIED_PERMISSIONS_LIVE"}
+              title={`Amazon Verified Permissions store ${data.cedarPolicy.policyStoreId} (${data.cedarPolicy.policiesLoaded.length} Cedar policies, fail-closed)`}
+            >
+              <ShieldCheck size={11} /> Cedar: {data.cedarPolicy.engine === "AWS_VERIFIED_PERMISSIONS_LIVE" ? "LIVE" : "LOCAL"} ({data.cedarPolicy.policyStoreId.slice(0, 8)})
+            </span>
+          )}
           {xrayTraceId && <span className="swarm-pill" title={xrayTraceId}>X-Ray {xrayTraceId.slice(0, 12)}…</span>}
         </div>
       </article>
@@ -326,6 +335,11 @@ function WaveRow({ wave, verified }: { wave: SwarmWaveRecord; verified: boolean 
       <div className="swarm-execution">
         <span>Step Functions <code>{wave.stepFunctionExecutionId}</code></span>
         <span>X-Ray <code>{wave.xrayTraceId || "No trace attached"}</code></span>
+        {wave.cedarDecision && (
+          <span>
+            Cedar <code>{wave.cedarDecision.decision} · {wave.cedarDecision.policyStoreId.slice(0, 10)}</code>
+          </span>
+        )}
       </div>
     </article>
   );

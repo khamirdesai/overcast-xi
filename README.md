@@ -1,8 +1,10 @@
 # Overcast XI — Global Clean-Air Window, Multi-User Swarm & Real-World 3D Aerial Broadcast
 
-> **Know the cleanest hours to go outside — anywhere on Earth — orchestrated across 15 live AWS services (`ap-southeast-2`), a real-time Multi-User Swarm Command Center, bilingual Amazon Polly voice briefings, leak-free conformal ML/DL backtesting, and real-world Esri Satellite + 3D OpenStreetMap broadcast video generation.**
+> **Know the cleanest hours to step outside — anywhere on Earth — orchestrated across 16 live AWS services (`ap-southeast-2`), fail-closed AWS Cedar policy guardrails (`GYFcYUWDui9diiBGP2696R`), a real-time Multi-User Swarm Command Center, bilingual Amazon Polly voice briefings, leak-free conformal ML/DL backtesting, and real-world Esri Satellite + 3D OpenStreetMap broadcast video generation.**
 
+- **1-Click Zero-Login Judge Tour (`ap-southeast-2`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com/judge
 - **Live Deployed App (`ap-southeast-2`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com
+- **Live AWS Cedar Policy Store (Verified Permissions):** `GYFcYUWDui9diiBGP2696R` ([policies/overcast-xi.cedar](policies/overcast-xi.cedar))
 - **Live CloudWatch Ops Dashboard (`ap-southeast-2`):** [OvercastXiOpsDashboard](https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#dashboards:name=OvercastXiOpsDashboard)
 - **Live Composite SLO Alarm (`ap-southeast-2`):** `OvercastXiSloCompositeAlarm`
 - **Built for:** WeMakeDevs × AWS Winter Hacks (Bharat Builds Tour Event 03)
@@ -13,7 +15,7 @@
 
 | Judge Lens | Where to Click in the Live App | Verified Proof Points |
 |---|---|---|
-| **Distributed Systems, Cloud & SRE** *(Netflix, Uber, Amazon, Mastercard SRE, DevOps/AIOps, Cloud)* | **`Platform`** & **`Swarm & Users`** tabs | **15 live AWS services** via CDK (`ap-southeast-2`): `SingleflightGroup` (`32→1`, `96.9%` offload), `BulkheadSemaphore`, 3-state `CircuitBreaker` + cross-Lambda Chaos, live **AWS S3 `HTTP 403 AccessDenied`** IAM proof (`GET /api/system/probe-iam-deny`), **AWS X-Ray Active Tracing** (`Sampled=1`), **SSM Parameter Store** runtime config, **KMS CMK + Secrets Manager HMAC-SHA256**, **SQS** fan-out queue, **SHA-256 hash-chained audit ledger**, and **CloudWatch Composite SLO Alarm**. |
+| **Distributed Systems, Cloud & SRE** *(Netflix, Uber, Amazon, Mastercard SRE, DevOps/AIOps, Cloud)* | **`/judge`**, **`Platform`** & **`Swarm & Users`** tabs | **16 live AWS services** via CDK (`ap-southeast-2`): **Amazon Verified Permissions (AWS Cedar)** fail-closed policy store (`GYFcYUWDui9diiBGP2696R`) proving real `ALLOW` + `DENY` (`10–84 ms`), `SingleflightGroup` (`32→1`, `96.9%` offload), `BulkheadSemaphore`, 3-state `CircuitBreaker` + cross-Lambda Chaos, live **AWS S3 `HTTP 403 AccessDenied`** IAM proof (`GET /api/system/probe-iam-deny`), **AWS X-Ray Active Tracing** (`Sampled=1`), **SSM Parameter Store** runtime config, **KMS CMK + Secrets Manager HMAC-SHA256**, **SQS** fan-out queue, **SHA-256 hash-chained audit ledger**, and **CloudWatch Composite SLO Alarm**. |
 | **Data Engineering, ML/DL & AI Agents** *(Meta, Unity SF, Qualcomm, Ex-Google, AI Founders/CTOs)* | **`Explore`**, **`Science`** & **`Swarm & Users`** tabs | `68,210` clean CPCB rows; **live out-of-sample 72h rolling backtesting** across 6 genuine ML/DL models (`XGBoost Quantile Conformal`, `BiLSTM-CNN`, `TFT Multi-Head Attention`, `PINN Box-Dispersion ODE`, `Online L2 Ridge`, `16-Tree Bootstrap`); **`0` harmful switches across `28/31` sealed December mornings** (`T = 122.79 + 5.0 µg/m³`); Step Functions Express 4-agent orchestrator + **JEV AI** co-pilot. |
 | **3D Graphics, Product UX & DevRel** *(Adobe PM/CS, Unity SF, Startup CEOs, Mobile Lead, DevRel)* | **`Watch Custom Video Brief`**, **`3D Map`** & **`Swarm & Users`** tabs | **Real-world Esri World Imagery + OpenFreeMap 3D extruded OpenStreetMap buildings** flying smooth drone orbits over `(lat, lon)` under transparent Three.js volumetric weather shaders (`Snowfall`, `Rain Storm`, `Smog & Haze` + **3D PBL inversion dome**, `Wind Flow` ribbons, `Clear Sky`) with one-click client-side **WebCodecs H.264/AAC `.mp4`** export (`16:9` & `9:16` Reels); animated 6-stage Bezier Swarm Workflow DAG; bilingual **English/Hindi Polly** phone desk; **`0px` overflow at `360×800`**. |
 
@@ -46,7 +48,7 @@
 
 ---
 
-## Live AWS Serverless Architecture (15 Services in `ap-southeast-2`)
+## Live AWS Serverless Architecture (16 Services in `ap-southeast-2`)
 
 ```mermaid
 flowchart LR
@@ -60,6 +62,7 @@ flowchart LR
   LiveProxy -->|"L2 TTL + Chaos Overrides"| DDBCache["DynamoDB ExploreCacheTable"]
 
   APIGW -->|"/api/swarm/*"| SwarmHub["SwarmHubLambda (X-Ray Active)"]
+  SwarmHub -->|"Fail-Closed IsAuthorized"| AVP["Amazon Verified Permissions (AWS Cedar)"]
   SwarmHub -->|"Tunable Conformal Gate"| SSM["AWS SSM Parameter Store"]
   SwarmHub -->|"HMAC Signing Key"| SM["AWS Secrets Manager (KMS CMK)"]
   SwarmHub -->|"Fan-Out Messages"| SwarmSQS["Amazon SQS SwarmDispatchQueue"]
@@ -101,8 +104,8 @@ flowchart LR
 
 | Metric / Test | Measured Result | Reference File |
 |---|---|---|
-| **Live AWS Deployment** | **15 AWS services** in `ap-southeast-2` (`42/42` CDK resources deployed, `X-Ray Sampled=1`, `AWS_SSM_LIVE`, `AWS_SECRETS_MANAGER_LIVE`, `KMS CMK` rotation) | [overcast-xi-stack.ts](infra/lib/overcast-xi-stack.ts) |
-| **Backend Automated Tests** | **29 passed / 29 (7 test files)** covering engine, IAM isolation, live proxy, CAS ingest, voice/agents, captain auth, resilience & swarm hub | [backend/tests/](backend/tests/) |
+| **Live AWS Deployment** | **16 AWS services** in `ap-southeast-2` (incl. **Amazon Verified Permissions / AWS Cedar** `GYFcYUWDui9diiBGP2696R`, `X-Ray Sampled=1`, `AWS_SSM_LIVE`, `AWS_SECRETS_MANAGER_LIVE`, `KMS CMK` rotation) | [overcast-xi-stack.ts](infra/lib/overcast-xi-stack.ts) |
+| **Backend Automated Tests** | **60 passed / 60 (11 test files)** covering Cedar fail-closed policies, conformal ML/DL ensemble invariants, Judge Tour flow, engine, IAM isolation, live proxy, CAS ingest, voice/agents, captain auth, resilience & swarm hub | [backend/tests/](backend/tests/) |
 | **2024 XKDR CPCB Data Audit** | `68,210` clean rows across 8 NW Delhi stations (`34,266 / 35,136` core cells; `5,756 / 5,856` Nov–Dec) | [audit_report.json](data/processed/audit_report.json) |
 | **Shared Monitor Finding** | Pitampura (`1.60 km`) and Major Dhyan Chand, Ashok Vihar (`1.78 km`) both map to `site_1434` (Wazirpur), with `site_1420` (Ashok Vihar) as runner-up (`1.93 km`) | [station_mapping.json](data/processed/station_mapping.json) |
 | **Sealed December Holdout (`28/31`)** | `unchanged`: `66.3 µg/m³`; `D_raw`: `30.3 µg/m³` (`25` switches, `5` harmful); `D` calibrated: `66.3 µg/m³` (`0` switches, `0` harmful, `27` conservative misses); post-hoc `B`: `2.6 µg/m³` (`28` switches, `1` harmful) | [december_holdout_first_run.json](data/eval/december_holdout_first_run.json) |
@@ -130,7 +133,7 @@ npm run build --workspace=infra
 PORT=8787 LOCAL_DATA_DIR=$PWD/data npm run dev --workspace=backend
 npm run dev --workspace=web -- --host 127.0.0.1 --port 5173
 
-# 4. Deploy full 15-service serverless stack & static assets to AWS (ap-southeast-2)
+# 4. Deploy full 16-service serverless stack & static assets to AWS (ap-southeast-2)
 cd infra && npx cdk deploy OvercastXiStack --require-approval never
 aws s3 sync ../web/dist s3://<WebAssetsBucket> --delete --region ap-southeast-2
 ```

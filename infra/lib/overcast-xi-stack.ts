@@ -19,6 +19,7 @@ import * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import * as sns from "aws-cdk-lib/aws-sns";
 import * as sqs from "aws-cdk-lib/aws-sqs";
 import * as ssm from "aws-cdk-lib/aws-ssm";
+import * as verifiedpermissions from "aws-cdk-lib/aws-verifiedpermissions";
 import { Construct } from "constructs";
 
 export class OvercastXiStack extends cdk.Stack {
@@ -858,6 +859,52 @@ export class OvercastXiStack extends cdk.Stack {
       encryptionMasterKey: ledgerKmsKey,
     });
 
+    // 8h. Amazon Verified Permissions (AWS Cedar) — Fail-closed policy store & 4 static policies
+    const cedarPolicyStore = new verifiedpermissions.CfnPolicyStore(this, "OvercastCedarPolicyStore", {
+      description: "Fail-closed Cedar authorization store for Overcast XI swarm dispatch & cohort guardrails",
+      validationSettings: { mode: "OFF" },
+    });
+
+    new verifiedpermissions.CfnPolicy(this, "CedarPermitSwarmDispatch", {
+      policyStoreId: cedarPolicyStore.attrPolicyStoreId,
+      definition: {
+        static: {
+          description: "PermitSwarmDispatch: allow bounded swarm wave within live SSM fanoutLimit",
+          statement: `permit (principal, action == OvercastXI::Action::"DispatchSwarmWave", resource) when { context.cohortCount > 0 && context.cohortCount <= context.fanoutLimit && context.conformalGateUgM3 > 0 };`,
+        },
+      },
+    });
+
+    new verifiedpermissions.CfnPolicy(this, "CedarForbidExcessiveFanout", {
+      policyStoreId: cedarPolicyStore.attrPolicyStoreId,
+      definition: {
+        static: {
+          description: "ForbidExcessiveFanout: block swarm wave exceeding SSM fanoutLimit",
+          statement: `forbid (principal, action == OvercastXI::Action::"DispatchSwarmWave", resource) when { context.cohortCount > context.fanoutLimit };`,
+        },
+      },
+    });
+
+    new verifiedpermissions.CfnPolicy(this, "CedarForbidUnverifiedSnsEmergency", {
+      policyStoreId: cedarPolicyStore.attrPolicyStoreId,
+      definition: {
+        static: {
+          description: "ForbidUnverifiedSnsEmergency: block emergency SNS broadcast below conformal gate without override",
+          statement: `forbid (principal, action == OvercastXI::Action::"DispatchSwarmWave", resource) when { context.publishSns == true && context.pm25Now < context.conformalGateUgM3 && context.overrideAuthorized == false };`,
+        },
+      },
+    });
+
+    new verifiedpermissions.CfnPolicy(this, "CedarPermitCohortCheckin", {
+      policyStoreId: cedarPolicyStore.attrPolicyStoreId,
+      definition: {
+        static: {
+          description: "PermitCohortCheckin: permit individual clean-window cohort check-ins",
+          statement: `permit (principal, action == OvercastXI::Action::"RecordCheckin", resource);`,
+        },
+      },
+    });
+
     const swarmLogGroup = new logs.LogGroup(this, "SwarmHubLogGroup", {
       retention: logs.RetentionDays.ONE_WEEK,
       removalPolicy: cdk.RemovalPolicy.DESTROY,
@@ -923,6 +970,15 @@ export class OvercastXiStack extends cdk.Stack {
         resources: [squadAlertsTopic.topicArn],
       })
     );
+    swarmRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["verifiedpermissions:IsAuthorized"],
+        resources: [
+          `arn:aws:verifiedpermissions::${this.account}:policy-store/${cedarPolicyStore.attrPolicyStoreId}`,
+        ],
+      })
+    );
 
     const swarmFn = new lambda.Function(this, "SwarmHubLambda", {
       runtime: lambda.Runtime.NODEJS_22_X,
@@ -942,6 +998,7 @@ export class OvercastXiStack extends cdk.Stack {
         SSM_FANOUT_PARAM: ssmFanoutParam.parameterName,
         AGENT_STATE_MACHINE_ARN: agentStateMachine.stateMachineArn,
         SNS_TOPIC_ARN: squadAlertsTopic.topicArn,
+        AVP_POLICY_STORE_ID: cedarPolicyStore.attrPolicyStoreId,
         ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
       },
     });
@@ -959,6 +1016,11 @@ export class OvercastXiStack extends cdk.Stack {
     });
     httpApi.addRoutes({
       path: "/api/swarm/checkin",
+      methods: [apigwv2.HttpMethod.POST],
+      integration: swarmIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/swarm/policy-check",
       methods: [apigwv2.HttpMethod.POST],
       integration: swarmIntegration,
     });
@@ -1121,6 +1183,9 @@ export class OvercastXiStack extends cdk.Stack {
     });
     new cdk.CfnOutput(this, "SloCompositeAlarmArn", {
       value: sloCompositeAlarm.alarmArn,
+    });
+    new cdk.CfnOutput(this, "CedarPolicyStoreId", {
+      value: cedarPolicyStore.attrPolicyStoreId,
     });
     new cdk.CfnOutput(this, "CaptainUserPoolId", {
       value: captainUserPool.userPoolId,

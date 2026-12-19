@@ -8,13 +8,16 @@ import { GetQueueAttributesCommand, SendMessageCommand, SQSClient } from "@aws-s
 import { GetParametersCommand, SSMClient } from "@aws-sdk/client-ssm";
 import {
   SwarmCheckinRequestSchema,
+  SwarmPolicyCheckRequestSchema,
   SwarmWaveRequestSchema,
+  type CedarPolicyDecision,
   type SwarmCohortId,
   type SwarmCohortState,
   type SwarmDashboardResponse,
   type SwarmWaveRecord,
   type SwarmWorkflowNodeTelemetry,
 } from "@overcast-xi/shared";
+import { CEDAR_POLICY_IDS, evaluateSwarmPolicy } from "./cedarGuard.js";
 
 const REGION = process.env.AWS_REGION ?? "ap-southeast-2";
 const TABLE_NAME = process.env.SWARM_ACTIVITY_TABLE ?? "";
@@ -127,6 +130,7 @@ interface PersistedSwarmState {
   cohorts: Record<SwarmCohortId, { activeUsers: number; protectedUsers: number; status: "MONITORING" | "DISPATCHED" | "PROTECTED"; lastActionNote: string; updatedAt: string }>;
   totalSqsDispatched: number;
   recentWaves: SwarmWaveRecord[];
+  lastCedarDecision?: CedarPolicyDecision | null;
 }
 
 const localStateByCity = new Map<string, PersistedSwarmState>();
@@ -424,6 +428,7 @@ function buildResponse(
       "AWS SSM Parameter Store",
       "AWS X-Ray Active Tracing",
       "Amazon CloudWatch (Composite SLO)",
+      "Amazon Verified Permissions (Cedar)",
     ],
     ssmConfig: ssm,
     kmsAuditSeal: {
@@ -435,6 +440,15 @@ function buildResponse(
       queueName,
       approxMessages: sqsApprox,
       totalDispatched: persisted.totalSqsDispatched,
+    },
+    cedarPolicy: {
+      policyStoreId: process.env.AVP_POLICY_STORE_ID || "local-cedar-mirror",
+      engine: process.env.AVP_POLICY_STORE_ID
+        ? "AWS_VERIFIED_PERMISSIONS_LIVE"
+        : "LOCAL_CEDAR_FALLBACK",
+      mode: "FAIL_CLOSED",
+      policiesLoaded: [...CEDAR_POLICY_IDS],
+      lastDecision: persisted.lastCedarDecision ?? latestWave?.cedarDecision ?? null,
     },
     summary: {
       totalActiveUsers,
@@ -476,6 +490,41 @@ export async function handleSwarmEvent(event: APIGatewayProxyEventV2): Promise<A
       readSqsDepth(),
     ]);
     return respond(200, buildResponse(city, persisted, safeNow, defaultPmWin, defaultWindow, ssm, secret.source, sqsApprox));
+  }
+
+  if (method === "POST" && (path === "/api/swarm/policy-check" || path === "/swarm/policy-check")) {
+    let parsed;
+    try {
+      parsed = SwarmPolicyCheckRequestSchema.parse(JSON.parse(event.body ?? "{}"));
+    } catch (err) {
+      return respond(400, { error: "Invalid policy-check payload", detail: String(err) });
+    }
+    const cityKey = normalizeCityKey(parsed.city);
+    const ssm = await readSsmConfig();
+    const policy = await evaluateSwarmPolicy({
+      cityKey,
+      action: parsed.action,
+      cohortCount: parsed.cohortCount,
+      fanoutLimit: ssm.swarmFanoutLimit,
+      pm25Now: parsed.pm25Now,
+      conformalGateUgM3: ssm.conformalThresholdUgM3,
+      publishSns: parsed.publishSns,
+      overrideAuthorized: parsed.overrideAuthorized,
+      principalId: parsed.principalId,
+    });
+    // Persist latest policy decision for live dashboard visibility
+    try {
+      const persisted = await loadCityState(cityKey);
+      persisted.lastCedarDecision = policy;
+      await saveCityState(cityKey, persisted);
+    } catch {
+      // Non-fatal persistence failure on read-only policy probe
+    }
+    return respond(200, {
+      policy,
+      ssmConfig: ssm,
+      policyStoreId: policy.policyStoreId,
+    });
   }
 
   if (method === "POST" && (path === "/api/swarm/checkin" || path === "/swarm/checkin")) {
@@ -558,10 +607,32 @@ export async function handleSwarmEvent(event: APIGatewayProxyEventV2): Promise<A
       readSigningSecret(),
     ]);
 
-    const targets = (parsed.cohortIds?.length
+    const rawTargetIds = parsed.cohortIds?.length
       ? parsed.cohortIds
-      : COHORT_TEMPLATES.map((t) => t.id)
-    ).slice(0, ssm.swarmFanoutLimit);
+      : COHORT_TEMPLATES.map((t) => t.id);
+
+    // Fail-closed AWS Verified Permissions (Cedar) check BEFORE any dispatch side-effect
+    const cedarDecision = await evaluateSwarmPolicy({
+      cityKey,
+      action: "DispatchSwarmWave",
+      cohortCount: rawTargetIds.length,
+      fanoutLimit: ssm.swarmFanoutLimit,
+      pm25Now: pmNow,
+      conformalGateUgM3: ssm.conformalThresholdUgM3,
+      publishSns: Boolean(parsed.publishSns),
+      overrideAuthorized: false,
+      principalId: "swarm-wave-dispatcher",
+    });
+    if (cedarDecision.decision === "DENY") {
+      persisted.lastCedarDecision = cedarDecision;
+      await saveCityState(cityKey, persisted).catch(() => {});
+      return respond(403, {
+        error: "Denied by AWS Verified Permissions (Cedar) fail-closed policy",
+        policy: cedarDecision,
+      });
+    }
+
+    const targets = rawTargetIds.slice(0, ssm.swarmFanoutLimit);
 
     const waveId = `wave_${randomUUID().slice(0, 8)}`;
     const nowIso = new Date().toISOString();
@@ -672,8 +743,10 @@ export async function handleSwarmEvent(event: APIGatewayProxyEventV2): Promise<A
       ssmThresholdUgM3: ssm.conformalThresholdUgM3,
       durationMs,
       summary: `${targets.length} cohorts · ${totalUsersReached.toLocaleString()} users · ${totalDoseSavedMg.toFixed(1)} mg PM2.5 prevented`,
+      cedarDecision,
     };
 
+    persisted.lastCedarDecision = cedarDecision;
     persisted.recentWaves = [waveRecord, ...persisted.recentWaves].slice(0, 10);
     await saveCityState(cityKey, persisted);
     emitSwarmEmf(totalUsersReached, totalDoseSavedMg, durationMs);

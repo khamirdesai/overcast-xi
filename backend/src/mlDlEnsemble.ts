@@ -462,7 +462,7 @@ export function runLiveMlDlEnsemble(
   const p4 = pct(rawChemScore);
   const p5 = Math.max(1, 100 - (p1 + p2 + p3 + p4));
 
-  const attentionDrivers: AiAttentionWeight[] = [
+  const rawDrivers: AiAttentionWeight[] = [
     {
       feature: "Boundary Layer Ceiling (PBL)",
       weightPct: p1,
@@ -488,7 +488,8 @@ export function runLiveMlDlEnsemble(
       weightPct: p5,
       direction: rh > 72 ? "INCREASING_PM" : "NEUTRAL",
     },
-  ].sort((a, b) => b.weightPct - a.weightPct);
+  ];
+  const attentionDrivers: AiAttentionWeight[] = rawDrivers.sort((a, b) => b.weightPct - a.weightPct);
 
   // 4. Hybrid Physics-Informed Neural Dispersion ODE (PINN)
   const t4 = performance.now();

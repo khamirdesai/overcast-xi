@@ -1047,6 +1047,30 @@ export const SwarmWorkflowNodeTelemetrySchema = z.object({
 });
 export type SwarmWorkflowNodeTelemetry = z.infer<typeof SwarmWorkflowNodeTelemetrySchema>;
 
+export const CedarPolicyDecisionSchema = z.object({
+  decision: z.enum(["ALLOW", "DENY"]),
+  engine: z.enum(["AWS_VERIFIED_PERMISSIONS_LIVE", "LOCAL_CEDAR_FALLBACK"]),
+  policyStoreId: z.string(),
+  action: z.string(),
+  determiningPolicies: z.array(z.string()),
+  reason: z.string(),
+  latencyMs: z.number().nonnegative(),
+  evaluatedAtUtc: z.string(),
+  context: z.record(z.string(), z.union([z.number(), z.boolean()])),
+});
+export type CedarPolicyDecision = z.infer<typeof CedarPolicyDecisionSchema>;
+
+export const SwarmPolicyCheckRequestSchema = z.object({
+  city: z.string().min(1).max(80).default("New Delhi"),
+  cohortCount: z.number().int().min(0).max(50),
+  pm25Now: z.number().min(0).max(1200).default(220),
+  publishSns: z.boolean().optional().default(false),
+  overrideAuthorized: z.boolean().optional().default(false),
+  principalId: z.string().min(1).max(80).optional(),
+  action: z.enum(["DispatchSwarmWave", "RecordCheckin"]).optional().default("DispatchSwarmWave"),
+});
+export type SwarmPolicyCheckRequest = z.infer<typeof SwarmPolicyCheckRequestSchema>;
+
 export const SwarmWaveRecordSchema = z.object({
   waveId: z.string(),
   city: z.string(),
@@ -1063,6 +1087,7 @@ export const SwarmWaveRecordSchema = z.object({
   ssmThresholdUgM3: z.number().nonnegative(),
   durationMs: z.number().nonnegative(),
   summary: z.string(),
+  cedarDecision: CedarPolicyDecisionSchema.optional(),
 });
 export type SwarmWaveRecord = z.infer<typeof SwarmWaveRecordSchema>;
 
@@ -1086,6 +1111,15 @@ export const SwarmDashboardResponseSchema = z.object({
     approxMessages: z.number().int().nonnegative(),
     totalDispatched: z.number().int().nonnegative(),
   }),
+  cedarPolicy: z
+    .object({
+      policyStoreId: z.string(),
+      engine: z.enum(["AWS_VERIFIED_PERMISSIONS_LIVE", "LOCAL_CEDAR_FALLBACK"]),
+      mode: z.literal("FAIL_CLOSED"),
+      policiesLoaded: z.array(z.string()),
+      lastDecision: CedarPolicyDecisionSchema.nullable(),
+    })
+    .optional(),
   summary: z.object({
     totalActiveUsers: z.number().int().nonnegative(),
     totalProtectedToday: z.number().int().nonnegative(),

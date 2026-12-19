@@ -225,7 +225,9 @@ import type {
   StampedeResult,
   SwarmCheckinRequest,
   SwarmDashboardResponse,
+  SwarmPolicyCheckRequest,
   SwarmWaveRequest,
+  CedarPolicyDecision,
 } from "@overcast-xi/shared";
 
 export const searchPlaces = (q: string): Promise<GeocodeResponse> =>
@@ -280,3 +282,14 @@ export const postSwarmWave = (body: SwarmWaveRequest): Promise<SwarmDashboardRes
 
 export const postSwarmCheckin = (body: SwarmCheckinRequest): Promise<SwarmDashboardResponse> =>
   request<SwarmDashboardResponse>("/swarm/checkin", "POST", undefined, body);
+
+export interface SwarmPolicyCheckResponse {
+  policy: CedarPolicyDecision;
+  ssmConfig: { conformalThresholdUgM3: number; swarmFanoutLimit: number; source: string };
+  policyStoreId: string;
+}
+
+export const postSwarmPolicyCheck = (
+  body: SwarmPolicyCheckRequest
+): Promise<SwarmPolicyCheckResponse> =>
+  request<SwarmPolicyCheckResponse>("/swarm/policy-check", "POST", undefined, body);

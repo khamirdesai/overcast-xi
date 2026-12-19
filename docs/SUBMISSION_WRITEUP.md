@@ -3,7 +3,9 @@
 > Copy-pasteable submission summary for the Bharat Builds Tour Event 03 (WeMakeDevs × AWS Winter Hacks).
 
 - **Project Title:** Overcast XI — Global Clean-Air Window, Multi-User Swarm & Real-World 3D Aerial Broadcast Platform
+- **1-Click Zero-Login Judge Tour (`ap-southeast-2`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com/judge
 - **Live AWS URL (`ap-southeast-2`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com
+- **Live AWS Cedar Policy Store (`ap-southeast-2`):** `GYFcYUWDui9diiBGP2696R` (`policies/overcast-xi.cedar`)
 - **Live CloudWatch Dashboard (`ap-southeast-2`):** https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#dashboards:name=OvercastXiOpsDashboard
 - **Live Composite SLO Alarm:** `OvercastXiSloCompositeAlarm` (`ap-southeast-2`)
 - **GitHub Repository:** https://github.com/khamirdesai/overcast-xi
@@ -28,7 +30,7 @@ Winter thermal inversions collapse the Planetary Boundary Layer (PBL) ceiling, t
 
 ---
 
-## Where & How AWS Is Used (15 Live Services in `ap-southeast-2`)
+## Where & How AWS Is Used (16 Live Services in `ap-southeast-2`)
 
 | # | AWS Service | Live Role in Overcast XI |
 |---|---|---|
@@ -47,11 +49,12 @@ Winter thermal inversions collapse the Planetary Boundary Layer (PBL) ceiling, t
 | 13 | **AWS SSM Parameter Store** | Live runtime config (`/overcast-xi/config/conformal-threshold-ugm3`, `/overcast-xi/config/swarm-fanout-limit`). |
 | 14 | **AWS X-Ray** | Active tracing (`Sampled=1`) enabled across all Lambda handlers and Step Functions Express. |
 | 15 | **Amazon CloudWatch** | Custom EMF metrics, `OvercastXiOpsDashboard`, individual alarms, and `OvercastXiSloCompositeAlarm`. |
+| 16 | **Amazon Verified Permissions (AWS Cedar)** | Fail-closed policy store `GYFcYUWDui9diiBGP2696R` (`policies/overcast-xi.cedar`) enforcing `PermitSwarmDispatch`, `ForbidExcessiveFanout`, `ForbidUnverifiedSnsEmergency`, and `PermitCohortCheckin` live on every swarm dispatch. |
 
 ---
 
 ## AI Tools Used (Disclosure)
 
-- **Google Antigravity:** Systems architecture, CPCB pipeline, Zod contracts, Lambda resilience primitives (`SingleflightGroup`, `BulkheadSemaphore`, `CircuitBreaker`, SHA-256 ledger), `SwarmHubLambda` + 15-service AWS CDK stack, and Vitest/pytest verification (`29/29` backend tests).
+- **Google Antigravity:** Systems architecture, CPCB pipeline, Zod contracts, Lambda resilience primitives (`SingleflightGroup`, `BulkheadSemaphore`, `CircuitBreaker`, SHA-256 ledger), `SwarmHubLambda` + **Amazon Verified Permissions (AWS Cedar)** guard + 16-service AWS CDK stack, zero-login `/judge` Live AWS Tour, and Vitest verification (`60/60` backend tests across 11 files).
 - **OpenAI Codex CLI (`codex-cli 0.178.0`, `gpt-6.3-astra`):** Editorial daylight React UI views, MapLibre 3D choreography, `SwarmDashboardView.tsx` animated 6-stage DAG & exposure-shift chart, HyperFrames demo compositions, and the real-world Esri Satellite + 3D OSM broadcast studio (`realWorldMapBackdrop.ts`, `weather3DScene.ts`, `broadcastTemplates.ts`).
 - **Anthropic Claude Code CLI (`claude -p --tools ""`):** Independent skeptical review of holdout exchangeability breaks, `08:00 IST` boundary tests, and 3D map layer separation.

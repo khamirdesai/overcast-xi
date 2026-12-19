@@ -20,6 +20,7 @@
     "@aws-sdk/client-sns": "^3.1192.0",
     "@aws-sdk/client-sqs": "^3.1194.0",
     "@aws-sdk/client-ssm": "^3.1194.0",
+    "@aws-sdk/client-verifiedpermissions": "^3.1194.0",
     "@overcast-xi/shared": "*",
     "zod": "^3.23.8"
   },

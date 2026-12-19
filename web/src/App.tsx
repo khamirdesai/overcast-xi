@@ -39,6 +39,7 @@ import { PlannerSidebar } from "./components/PlannerSidebar.js";
 import { SystemView } from "./components/SystemView.js";
 import { SwarmDashboardView } from "./components/SwarmDashboardView.js";
 import { BroadcastVideoModal } from "./components/BroadcastVideoModal.js";
+import { JudgeTourOverlay } from "./components/JudgeTourOverlay.js";
 import type { BroadcastVideoSpec } from "./video/videoTypes.js";
 
 const DEFAULT_SNAPSHOT_ID = "delhi-2024-12-05-0900ist";
@@ -100,6 +101,14 @@ export const App: React.FC = () => {
   const [mobileMapOpen, setMobileMapOpen] = useState<boolean>(true);
   const [focusLandmark, setFocusLandmark] = useState<{ name: string; lat: number; lon: number } | null>(null);
   const [videoModalSpec, setVideoModalSpec] = useState<BroadcastVideoSpec | null>(null);
+  const [judgeTourOpen, setJudgeTourOpen] = useState<boolean>(() => {
+    if (typeof window === "undefined") return false;
+    return (
+      window.location.pathname === "/judge" ||
+      window.location.pathname.startsWith("/judge/") ||
+      window.location.search.includes("judge=1")
+    );
+  });
   const [reducedMotion] = useState<boolean>(() =>
     typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -338,6 +347,14 @@ export const App: React.FC = () => {
           {(Object.keys(pages) as WorkspaceTab[]).map(tab=><button key={tab} aria-current={activeTab===tab?'page':undefined} onClick={()=>navigate(tab)}>{pages[tab]}</button>)}
         </nav>
         <div className="tools">
+          <button
+            type="button"
+            className={`judge-nav-pill ${judgeTourOpen ? "judge-nav-pill--active" : ""}`}
+            onClick={() => setJudgeTourOpen((v) => !v)}
+            title="Zero-login 1-click live AWS verification tour"
+          >
+            Judge Tour
+          </button>
           <button onClick={()=>navigate('explore')} title="Change active city">
             <MapPin size={12} style={{display:'inline',verticalAlign:'-2px',marginRight:4}}/>
             {selectedPlace.name}{exploreData?.current.pm25 != null ? ` · ${Math.round(exploreData.current.pm25)} µg` : ''}
@@ -569,6 +586,16 @@ export const App: React.FC = () => {
         <BroadcastVideoModal
           initialSpec={videoModalSpec}
           onClose={() => setVideoModalSpec(null)}
+        />
+      )}
+      {judgeTourOpen && (
+        <JudgeTourOverlay
+          place={selectedPlace}
+          activity={selectedActivity}
+          exploreData={exploreData}
+          onNavigateTab={(t) => navigate(t)}
+          onOpenVideo={(spec) => setVideoModalSpec(spec)}
+          onClose={() => setJudgeTourOpen(false)}
         />
       )}
     </div>
