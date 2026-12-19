@@ -223,6 +223,9 @@ import type {
   GlobalExploreResponse,
   IamDenyProbeResult,
   StampedeResult,
+  SwarmCheckinRequest,
+  SwarmDashboardResponse,
+  SwarmWaveRequest,
 } from "@overcast-xi/shared";
 
 export const searchPlaces = (q: string): Promise<GeocodeResponse> =>
@@ -256,3 +259,24 @@ export const runStampedeTest = (city = "Mumbai"): Promise<StampedeResult> =>
 
 export const probeLiveIamDeny = (): Promise<IamDenyProbeResult> =>
   fetchJson<IamDenyProbeResult>(`${API_BASE}/system/probe-iam-deny`);
+
+export const fetchSwarmState = (params: {
+  city: string;
+  pm25?: number | null;
+  pm25Window?: number | null;
+  window?: string;
+  reductionPct?: number;
+}): Promise<SwarmDashboardResponse> => {
+  const qs = new URLSearchParams({ city: params.city });
+  if (params.pm25 != null) qs.set("pm25", String(params.pm25));
+  if (params.pm25Window != null) qs.set("pm25Window", String(params.pm25Window));
+  if (params.window) qs.set("window", params.window);
+  if (params.reductionPct != null) qs.set("reductionPct", String(params.reductionPct));
+  return fetchJson<SwarmDashboardResponse>(`${API_BASE}/swarm/state?${qs.toString()}`);
+};
+
+export const postSwarmWave = (body: SwarmWaveRequest): Promise<SwarmDashboardResponse> =>
+  request<SwarmDashboardResponse>("/swarm/wave", "POST", undefined, body);
+
+export const postSwarmCheckin = (body: SwarmCheckinRequest): Promise<SwarmDashboardResponse> =>
+  request<SwarmDashboardResponse>("/swarm/checkin", "POST", undefined, body);

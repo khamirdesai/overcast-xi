@@ -1004,3 +1004,118 @@ export const IamDenyProbeResultSchema = z.object({
   probedAtIso: z.string(),
 });
 export type IamDenyProbeResult = z.infer<typeof IamDenyProbeResultSchema>;
+
+// ─── Multi-User Swarm Agents & Live Visual Workflow Contracts ──────────────
+
+export const SwarmCohortIdSchema = z.enum([
+  "runners",
+  "schools",
+  "squads",
+  "clinic",
+  "commuters",
+  "sensors",
+]);
+export type SwarmCohortId = z.infer<typeof SwarmCohortIdSchema>;
+
+export const SwarmCohortStateSchema = z.object({
+  id: SwarmCohortIdSchema,
+  name: z.string(),
+  icon: z.string(),
+  roleLabel: z.string(),
+  activeUsers: z.number().int().nonnegative(),
+  protectedUsers: z.number().int().nonnegative(),
+  targetWindowLabel: z.string(),
+  avgPm25Now: z.number().nonnegative(),
+  avgPm25Window: z.number().nonnegative(),
+  exposureSavedPct: z.number().min(0).max(100),
+  lungDoseSavedUgPerUser: z.number().nonnegative(),
+  totalCommunitySavedMg: z.number().nonnegative(),
+  status: z.enum(["MONITORING", "DISPATCHED", "PROTECTED"]),
+  lastActionNote: z.string(),
+  updatedAt: z.string(),
+});
+export type SwarmCohortState = z.infer<typeof SwarmCohortStateSchema>;
+
+export const SwarmWorkflowNodeTelemetrySchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  awsService: z.string(),
+  status: z.enum(["HEALTHY", "ACTIVE", "DEGRADED"]),
+  latencyMs: z.number().nonnegative(),
+  throughputLabel: z.string(),
+  detail: z.string(),
+});
+export type SwarmWorkflowNodeTelemetry = z.infer<typeof SwarmWorkflowNodeTelemetrySchema>;
+
+export const SwarmWaveRecordSchema = z.object({
+  waveId: z.string(),
+  city: z.string(),
+  timestampUtc: z.string(),
+  totalUsersReached: z.number().int().nonnegative(),
+  cohortsTriggered: z.number().int().nonnegative(),
+  totalDoseSavedMg: z.number().nonnegative(),
+  stepFunctionExecutionId: z.string(),
+  sqsMessagesSent: z.number().int().nonnegative(),
+  snsPublished: z.boolean(),
+  xrayTraceId: z.string().nullable(),
+  hmacSignature: z.string(),
+  kmsEncrypted: z.boolean(),
+  ssmThresholdUgM3: z.number().nonnegative(),
+  durationMs: z.number().nonnegative(),
+  summary: z.string(),
+});
+export type SwarmWaveRecord = z.infer<typeof SwarmWaveRecordSchema>;
+
+export const SwarmDashboardResponseSchema = z.object({
+  city: z.string(),
+  liveMode: z.enum(["AWS_LIVE", "LOCAL_SIM"]),
+  xrayTraceId: z.string().nullable(),
+  awsServicesActive: z.array(z.string()),
+  ssmConfig: z.object({
+    conformalThresholdUgM3: z.number().nonnegative(),
+    swarmFanoutLimit: z.number().int().positive(),
+    source: z.enum(["AWS_SSM_LIVE", "DEFAULT_FALLBACK"]),
+  }),
+  kmsAuditSeal: z.object({
+    keyAlias: z.string(),
+    secretSource: z.enum(["AWS_SECRETS_MANAGER_LIVE", "LOCAL_FALLBACK"]),
+    verified: z.boolean(),
+  }),
+  sqsTelemetry: z.object({
+    queueName: z.string(),
+    approxMessages: z.number().int().nonnegative(),
+    totalDispatched: z.number().int().nonnegative(),
+  }),
+  summary: z.object({
+    totalActiveUsers: z.number().int().nonnegative(),
+    totalProtectedToday: z.number().int().nonnegative(),
+    totalCommunityDoseSavedMg: z.number().nonnegative(),
+    activeAgentsOnline: z.number().int().nonnegative(),
+    wavesExecuted: z.number().int().nonnegative(),
+  }),
+  cohorts: z.array(SwarmCohortStateSchema),
+  workflowNodes: z.array(SwarmWorkflowNodeTelemetrySchema),
+  recentWaves: z.array(SwarmWaveRecordSchema),
+});
+export type SwarmDashboardResponse = z.infer<typeof SwarmDashboardResponseSchema>;
+
+export const SwarmWaveRequestSchema = z.object({
+  city: z.string().min(1).max(80).default("New Delhi"),
+  pm25Now: z.number().min(0).max(1200).optional(),
+  pm25Window: z.number().min(0).max(1200).optional(),
+  windowLabel: z.string().min(3).max(40).optional(),
+  reductionPct: z.number().min(0).max(99).optional(),
+  cohortIds: z.array(SwarmCohortIdSchema).max(6).optional(),
+  publishSns: z.boolean().optional().default(true),
+});
+export type SwarmWaveRequest = z.infer<typeof SwarmWaveRequestSchema>;
+
+export const SwarmCheckinRequestSchema = z.object({
+  city: z.string().min(1).max(80).default("New Delhi"),
+  cohortId: SwarmCohortIdSchema,
+  displayName: z.string().min(1).max(60).optional(),
+  pm25Now: z.number().min(0).max(1200).optional(),
+  pm25Window: z.number().min(0).max(1200).optional(),
+  windowLabel: z.string().min(3).max(40).optional(),
+});
+export type SwarmCheckinRequest = z.infer<typeof SwarmCheckinRequestSchema>;

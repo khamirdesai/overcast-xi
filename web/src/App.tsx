@@ -37,13 +37,14 @@ import { DelhiMap, type MapMode } from "./components/DelhiMap.js";
 import { HoldoutView } from "./components/HoldoutView.js";
 import { PlannerSidebar } from "./components/PlannerSidebar.js";
 import { SystemView } from "./components/SystemView.js";
+import { SwarmDashboardView } from "./components/SwarmDashboardView.js";
 import { BroadcastVideoModal } from "./components/BroadcastVideoModal.js";
 import type { BroadcastVideoSpec } from "./video/videoTypes.js";
 
 const DEFAULT_SNAPSHOT_ID = "delhi-2024-12-05-0900ist";
 const ALL_SLOTS = [11, 12, 13] as const;
 
-export type WorkspaceTab = "explore" | "agents" | "planner" | "holdout" | "system";
+export type WorkspaceTab = "explore" | "swarm" | "agents" | "planner" | "holdout" | "system";
 
 const DEFAULT_PLACE: GeoPlace = {
   name: "New Delhi",
@@ -323,6 +324,7 @@ export const App: React.FC = () => {
   }
   const pages: Record<WorkspaceTab, string> = {
     explore: 'Explore',
+    swarm: 'Swarm & Users',
     agents: 'Team & Voice',
     planner: '3D Map',
     holdout: 'Science',
@@ -330,7 +332,7 @@ export const App: React.FC = () => {
   };
   return (
     <div className={`app-root ${reducedMotion ? "reduced-motion" : ""}`}>
-      <header className="mast">
+      <header className="mast swarm-mast">
         <button className="wordmark" onClick={()=>navigate('explore')}><CloudSun/> Overcast</button>
         <nav aria-label="Primary workspaces">
           {(Object.keys(pages) as WorkspaceTab[]).map(tab=><button key={tab} aria-current={activeTab===tab?'page':undefined} onClick={()=>navigate(tab)}>{pages[tab]}</button>)}
@@ -372,6 +374,16 @@ export const App: React.FC = () => {
           onGoAgents={()=>navigate('agents')}
           onGoMap={()=>navigate('planner')}
           onWatchVideo={(spec)=>setVideoModalSpec(spec)}
+        />
+      )}
+      {activeTab === "swarm" && (
+        <SwarmDashboardView
+          key={`${selectedPlace.name}-${selectedPlace.latitude}-${selectedPlace.longitude}`}
+          place={selectedPlace}
+          exploreData={exploreData?.place.name === selectedPlace.name && exploreData.activity === selectedActivity ? exploreData : null}
+          reducedMotion={reducedMotion}
+          onGoExplore={() => navigate("explore")}
+          onGoAgents={() => navigate("agents")}
         />
       )}
       {activeTab==='agents'&&(

@@ -2,9 +2,10 @@
 
 > Copy-pasteable submission summary for the Bharat Builds Tour Event 03 (WeMakeDevs × AWS Winter Hacks).
 
-- **Project Title:** Overcast XI — Global Clean-Air Window, Multi-Agent Voice & Cinema 3D Broadcast Platform
+- **Project Title:** Overcast XI — Global Clean-Air Window, Multi-User Swarm & Real-World 3D Aerial Broadcast Platform
 - **Live AWS URL (`ap-southeast-2`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com
 - **Live CloudWatch Dashboard (`ap-southeast-2`):** https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#dashboards:name=OvercastXiOpsDashboard
+- **Live Composite SLO Alarm:** `OvercastXiSloCompositeAlarm` (`ap-southeast-2`)
 - **GitHub Repository:** https://github.com/khamirdesai/overcast-xi
 - **YouTube Demo Video (`< 3 min`):** `<PASTE_YOUTUBE_LINK_HERE>`
 
@@ -12,41 +13,45 @@
 
 ## Problem Statement (Making Winter Easier)
 
-Winter thermal inversions collapse the Planetary Boundary Layer (PBL) ceiling, trapping hazardous PM2.5 near street level across North India and major cities worldwide. Existing weather and AQI apps show a single static number — they do not tell runners, schools, sports captains, or commuters **which 2-hour window cuts their actual inhaled lung dose**, **why pollution spiked**, or **how confident any forecast model actually is** once winter air regimes shift.
+Winter thermal inversions collapse the Planetary Boundary Layer (PBL) ceiling, trapping hazardous PM2.5 near street level across North India and major cities worldwide. Existing AQI apps show a single static number — they do not tell runners, schools, sports captains, asthma clinics, or commuters **which 2-hour window cuts inhaled lung dose**, **why pollution spiked**, **how to coordinate whole community groups cleanly**, or **how reliable any model is** when winter regimes shift.
 
-## What We Built
+## What We Built (8 Pillars)
 
-Overcast XI turns live atmospheric telemetry, satellite aerosols, and leak-free ML/DL guardrails into actionable daily decisions across seven integrated capabilities:
-
-1. **Global Clean-Air Window, Satellite Telemetry & 6-Model 72h Backtest (`Explore`):** Search or pin any city worldwide, compare two cities side-by-side, inspect live **PM2.5, PM10, NO₂, O₃, SO₂, CO, Dust, Satellite Aerosol Optical Depth (`AOD 550nm`), Methane (`CH₄`), Terrain Elevation, Visibility, and PBL Inversion depth** across Today (`0–24h`), Tomorrow (`24–48h`), and **Past 72h History** (`past_days=3`). Computes an activity-specific **60-Minute Inhaled Lung Dose & N95 Calculator**, **Source Attribution Fingerprint**, live **NASA EONET Earth Observatory Hazard Watch**, `.ics` calendar export, and **live out-of-sample rolling 3h-ahead backtesting** (`MAE`, `RMSE`, skill vs persistence, `72h CITY WINNER ★`) across 6 genuine ML & DL models (`XGBoost Quantile Conformal`, `BiLSTM-CNN`, `TFT Multi-Head Attention`, `Physics-Informed PINN ODE`, `Online L2 Ridge Solver`, `16-Tree Bootstrap`).
-2. **Real-World 3D Satellite Aerial & Parametric Broadcast Studio (`Explore` & `JEV AI`):** Every user question routes to one of **5 deterministic broadcast templates** (`Clean Window`, `City Duel`, `Pollution Forensics`, `Model Arena`, `Squad Dispatch`) flying a drone orbit over the **actual city using Esri World Imagery satellite tiles + OpenFreeMap 3D OpenStreetMap buildings** (`realWorldMapBackdrop.ts`), overlaid with transparent Three.js volumetric weather shaders (`Snowfall`, `Rain Storm` + lightning, `Smog & Haze` + **3D PBL inversion dome**, `Clear Sky`, silk `Wind Flow` ribbons), synced bilingual **Amazon Polly** narration, and one-click client-side **WebCodecs H.264/AAC `.mp4`** export (`16:9` Wide & `9:16` vertical Reels).
-3. **Always-On JEV Autonomous AI Co-Pilot (`JEV AI`):** Flies the 3D map to global landmarks, runs side-by-side city duels, diagnoses pollution sources + satellite AOD, explains 6-model ML/DL drivers, dispatches AWS Step Functions + SNS briefings, and responds aloud via Amazon Polly.
-4. **Bilingual Multi-Agent Voice & SNS Dispatch (`Team & Voice`):** Four coordinated agents (`SensorScoutAgent`, `OpenSourceModelJudgeAgent`, `LogisticsDispatchAgent`, `VoicePhoneAgent`) execute **AWS Step Functions Express (`OvercastAgentWorkflow`)**, broadcast **Amazon SNS** alerts, persist team RSVPs to **Amazon DynamoDB**, and place bilingual **English (`en-IN` Arjun/Kiara)** & **Hindi (`hi-IN` Kajal)** briefings on an interactive squad phone desk.
-5. **Volumetric 3D Air Map & 24h Dispersion Scrubber (`3D Map`):** MapLibre GL JS 3D city twin with real-time 24h downwind dispersion plumes, volumetric landmark towers, wind streamlines, and one-click NW Delhi CPCB pilot replay.
-6. **Core Distributed Systems Control Plane (`Platform`):** Production resilience layer (`backend/src/resilience.ts`) with live interactive verification for `SingleflightGroup` request coalescing (`32 → 1` burst, `96.9%` upstream offload), bounded `BulkheadSemaphore` (`6` concurrent / `24` queued), 3-state `CircuitBreaker` + cross-Lambda **Chaos Injection**, L1 LRU + L2 **DynamoDB TTL (`ExploreCacheTable`)** SWR cache, live **AWS S3 IAM `403 AccessDenied` Probe** (`GET /api/system/probe-iam-deny`), and a tamper-evident **SHA-256 Hash-Chained Audit Ledger**.
-7. **Sealed Scientific Holdout Rigor (`Science`):** Across `68,210` clean CPCB rows and `28/31` sealed December 2024 mornings (`T = 122.79 + 5.0 µg/m³`), conformal XGBoost Model `D` delivered **`0` harmful switches** (honestly documenting its `27` conservative misses), backed by explicit S3 IAM prefix isolation (`CompareLambda` denied `outcomes/*`, `RevealLambda` denied `snapshots/*` & `eval/*`).
+1. **Multi-User Swarm Agents & Visual Workflow Command Center (`Swarm & Users`):** Tracks **6 concurrent user cohorts** (*Morning Runners Club*, *School Bus Dispatch*, *Cricket & Turf Squads*, *Asthma & Sensitive Clinic*, *Outdoor Commuters*, *Citizen Sensor Watchdogs*) flowing through an **animated 6-stage Bezier DAG** with live Node Telemetry Inspectors, **"+ Check In Live"** DynamoDB persistence, **"Launch Live AWS Swarm Wave"** (`Step Functions + SQS + KMS/Secrets HMAC + SSM + SNS + X-Ray`), an interactive **Community Exposure-Shift Chart**, and a **Cryptographic Swarm Audit & X-Ray Trace Feed**.
+2. **Global Clean-Air Window, Satellite Telemetry & 6-Model 72h Backtest (`Explore`):** Live global PM2.5/PM10/NO₂/O₃/SO₂/CO/Dust/AOD/CH₄/Elevation/PBL across Today (`0–24h`), Tomorrow (`24–48h`), and **Past 72h History**; **60-Minute Inhaled Lung Dose & N95 Calculator**; **Source Attribution Fingerprint**; **NASA EONET Hazard Watch**; `.ics` export; and live rolling 3h-ahead out-of-sample backtesting across **6 genuine ML & DL models** (`XGBoost Quantile Conformal`, `BiLSTM-CNN`, `TFT Multi-Head Attention`, `PINN ODE`, `Online L2 Ridge`, `16-Tree Bootstrap`).
+3. **Real-World 3D Satellite Aerial & Parametric Broadcast Studio (`Explore` & `JEV AI`):** Flies a smooth drone orbit over the **actual city using Esri World Imagery + OpenFreeMap 3D OpenStreetMap buildings** (`realWorldMapBackdrop.ts`), overlaid with transparent Three.js volumetric weather shaders (`Snowfall`, `Rain Storm` + lightning, `Smog & Haze` + **3D PBL inversion dome**, `Clear Sky`, silk `Wind Flow` ribbons), synced bilingual **Amazon Polly** narration, and one-click client-side **WebCodecs H.264/AAC `.mp4`** export (`16:9` Wide & `9:16` vertical Reels).
+4. **Always-On JEV Autonomous AI Co-Pilot (`JEV AI`):** Flies the 3D map to global landmarks, compares cities, diagnoses pollution sources + satellite AOD, explains 6-model ML/DL winners, triggers Step Functions + SNS briefings, and speaks via Amazon Polly.
+5. **Bilingual Multi-Agent Voice & SNS Dispatch (`Team & Voice`):** 4 coordinated agents execute **AWS Step Functions Express**, publish **Amazon SNS** alerts, persist team RSVPs to **DynamoDB**, and place bilingual **English (`en-IN`) / Hindi (`hi-IN`)** audio briefings on an interactive squad phone desk.
+6. **Volumetric 3D Air Map & 24h Dispersion Scrubber (`3D Map`):** MapLibre GL JS 3D city twin with real-time 24h downwind dispersion plumes, volumetric landmark towers, wind streamlines, and NW Delhi CPCB pilot replay.
+7. **Core Distributed Systems Control Plane (`Platform`):** `SingleflightGroup` (`32 → 1`, `96.9%` offload), `BulkheadSemaphore` (`6/24`), 3-state `CircuitBreaker` + cross-Lambda **Chaos Injection**, L1 LRU + L2 **DynamoDB TTL SWR** cache, live **AWS S3 `403 AccessDenied` IAM Probe**, and append-only **SHA-256 Hash-Chained Audit Ledger**.
+8. **Sealed Scientific Holdout Rigor (`Science`):** Across `68,210` clean CPCB rows and `28/31` sealed December 2024 mornings (`T = 122.79 + 5.0 µg/m³`), calibrated Model `D` delivered **`0` harmful switches** (honestly reporting `27` conservative misses), backed by explicit S3 IAM prefix isolation.
 
 ---
 
-## Where & How AWS Is Used (10 Live Services in `ap-southeast-2`)
+## Where & How AWS Is Used (15 Live Services in `ap-southeast-2`)
 
-| AWS Service | Role in Overcast XI |
-|---|---|
-| **Amazon API Gateway (HTTP API v2)** | Single HTTPS ingress routing web assets and all `/api/*` microservices (`https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com`). |
-| **AWS Lambda (Node.js 20, 8+ functions)** | Isolated handlers: `WebShellLambda`, `LiveProxyLambda`, `CompareLambda`, `RevealLambda`, `CaptainLambda`, `CoachLambda`, `VoiceAgentLambda`, `AgentOrchestratorLambda`, `IngestLambda`. |
-| **Amazon S3 (Dual Buckets + Explicit IAM `DENY`)** | `WebAssetsBucket` serves static bundle; `DataArtifactsBucket` isolates `snapshots/*`, `eval/*`, and `outcomes/*` (provable live via `GET /api/system/probe-iam-deny` returning `HTTP 403 AccessDenied`). |
-| **Amazon DynamoDB (3 Tables)** | `CityPointerTable` (monotonic CAS ingestion pointers), `CaptainStateTable` (RSVPs, team decisions, chaos overrides), `ExploreCacheTable` (shared L2 TTL SWR cache). |
-| **AWS Step Functions Express** | `OvercastAgentWorkflow` orchestrates deterministic sensor verification, model evaluation, and alert preparation via `StartSyncExecution`. |
-| **Amazon SNS** | `SquadAlertsTopic` delivers real-time clean-window alert broadcasts and email/SMS subscriptions. |
-| **Amazon Polly** | Synthesizes bilingual **English (`en-IN` Generative)** and **Hindi (`hi-IN` Neural)** voice briefings and synced Broadcast Studio narration. |
-| **Amazon Cognito** | `UserPool` authentication for verified team captain sessions and protected write endpoints. |
-| **Amazon EventBridge + Amazon SQS DLQ** | Hourly scheduled global telemetry ingestion (`IngestLambda`) with dead-letter queue retry protection. |
-| **Amazon CloudWatch** | Embedded Metric Format (EMF) custom `OvercastXI` telemetry and live `OvercastXiOpsDashboard`. |
+| # | AWS Service | Live Role in Overcast XI |
+|---|---|---|
+| 1 | **Amazon API Gateway (HTTP API v2)** | Single HTTPS ingress routing web assets & all `/api/*` microservices. |
+| 2 | **AWS Lambda (Node.js 22, 10 functions)** | Isolated `WebShell`, `LiveProxy`, `Compare`, `Reveal`, `Captain`, `Coach`, `VoiceAgent`, `AgentOrchestrator`, `SwarmHub`, and `Ingest` handlers. |
+| 3 | **Amazon S3 (Dual Buckets + Explicit IAM `DENY`)** | Static bundle + isolated `snapshots/*`, `eval/*`, `outcomes/*` (live `HTTP 403 AccessDenied` probe). |
+| 4 | **Amazon DynamoDB (4 Tables)** | `CityPointerTable` (CAS), `CaptainStateTable` (RSVPs/decisions), `ExploreCacheTable` (L2 TTL SWR), and KMS-encrypted `SwarmActivityTable`. |
+| 5 | **AWS Step Functions Express** | `OvercastAgentWorkflow` (`tracingEnabled: true`) orchestrates 4-agent verification & swarm waves via `StartSyncExecution`. |
+| 6 | **Amazon SNS** | `SquadAlertsTopic` broadcasts real-time clean-window alerts & swarm wave notifications. |
+| 7 | **Amazon Polly** | Bilingual `en-IN` Generative (`Arjun`/`Kiara`) & `hi-IN` Neural (`Kajal`) speech synthesis. |
+| 8 | **Amazon Cognito** | `UserPool` authentication for verified captain sessions. |
+| 9 | **Amazon EventBridge** | Hourly scheduled telemetry ingestion into `IngestLambda`. |
+| 10 | **Amazon SQS (2 Queues)** | `IngestDeadLetterQueue` (DLQ protection) + KMS-encrypted `SwarmDispatchQueue` (cohort fan-out). |
+| 11 | **AWS KMS (Customer-Managed Key)** | `OvercastLedgerKmsKey` (`alias/overcast-xi-ledger`) with automatic key rotation encrypting swarm state, SQS queue, and HMAC secret. |
+| 12 | **AWS Secrets Manager** | `OvercastAuditSigningSecret` storing KMS-encrypted HMAC-SHA256 signing key for cryptographic wave seals. |
+| 13 | **AWS SSM Parameter Store** | Live runtime config (`/overcast-xi/config/conformal-threshold-ugm3`, `/overcast-xi/config/swarm-fanout-limit`). |
+| 14 | **AWS X-Ray** | Active tracing (`Sampled=1`) enabled across all Lambda handlers and Step Functions Express. |
+| 15 | **Amazon CloudWatch** | Custom EMF metrics, `OvercastXiOpsDashboard`, individual alarms, and `OvercastXiSloCompositeAlarm`. |
 
 ---
 
 ## AI Tools Used (Disclosure)
 
-- **Google Antigravity:** Systems architecture, CPCB pipeline, Zod contracts, Lambda resilience primitives (`SingleflightGroup`, `BulkheadSemaphore`, `CircuitBreaker`, SHA-256 ledger), AWS CDK stack, and Vitest/pytest verification (`26/26` backend tests).
-- **OpenAI Codex CLI (`codex-cli 0.178.0`, `gpt-6.3-astra`):** Editorial daylight React UI views, MapLibre 3D choreography, HyperFrames demo compositions, and the Three.js PBR waterfront + volumetric weather shader broadcast studio (`web/src/video/weather3DScene.ts`, `web/src/video/broadcastTemplates.ts`).
+- **Google Antigravity:** Systems architecture, CPCB pipeline, Zod contracts, Lambda resilience primitives (`SingleflightGroup`, `BulkheadSemaphore`, `CircuitBreaker`, SHA-256 ledger), `SwarmHubLambda` + 15-service AWS CDK stack, and Vitest/pytest verification (`29/29` backend tests).
+- **OpenAI Codex CLI (`codex-cli 0.178.0`, `gpt-6.3-astra`):** Editorial daylight React UI views, MapLibre 3D choreography, `SwarmDashboardView.tsx` animated 6-stage DAG & exposure-shift chart, HyperFrames demo compositions, and the real-world Esri Satellite + 3D OSM broadcast studio (`realWorldMapBackdrop.ts`, `weather3DScene.ts`, `broadcastTemplates.ts`).
 - **Anthropic Claude Code CLI (`claude -p --tools ""`):** Independent skeptical review of holdout exchangeability breaks, `08:00 IST` boundary tests, and 3D map layer separation.

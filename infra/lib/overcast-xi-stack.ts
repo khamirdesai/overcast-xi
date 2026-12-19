@@ -10,12 +10,15 @@ import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as events from "aws-cdk-lib/aws-events";
 import * as targets from "aws-cdk-lib/aws-events-targets";
 import * as iam from "aws-cdk-lib/aws-iam";
+import * as kms from "aws-cdk-lib/aws-kms";
 import * as lambda from "aws-cdk-lib/aws-lambda";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
+import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
 import * as sns from "aws-cdk-lib/aws-sns";
 import * as sqs from "aws-cdk-lib/aws-sqs";
+import * as ssm from "aws-cdk-lib/aws-ssm";
 import { Construct } from "constructs";
 
 export class OvercastXiStack extends cdk.Stack {
@@ -165,6 +168,7 @@ export class OvercastXiStack extends cdk.Stack {
       role: compareRole,
       memorySize: 256,
       timeout: cdk.Duration.seconds(10),
+      tracing: lambda.Tracing.ACTIVE,
       logGroup: compareLogGroup,
       environment: {
         DATA_BUCKET_NAME: dataBucket.bucketName,
@@ -216,6 +220,7 @@ export class OvercastXiStack extends cdk.Stack {
       role: revealRole,
       memorySize: 256,
       timeout: cdk.Duration.seconds(10),
+      tracing: lambda.Tracing.ACTIVE,
       logGroup: revealLogGroup,
       environment: {
         DATA_BUCKET_NAME: dataBucket.bucketName,
@@ -277,6 +282,7 @@ export class OvercastXiStack extends cdk.Stack {
       role: ingestRole,
       memorySize: 256,
       timeout: cdk.Duration.seconds(30),
+      tracing: lambda.Tracing.ACTIVE,
       deadLetterQueue: ingestDlq,
       logGroup: ingestLogGroup,
       environment: {
@@ -324,6 +330,7 @@ export class OvercastXiStack extends cdk.Stack {
       role: liveRole,
       memorySize: 256,
       timeout: cdk.Duration.seconds(15),
+      tracing: lambda.Tracing.ACTIVE,
       logGroup: liveLogGroup,
       environment: {
         EXPLORE_CACHE_TABLE: exploreCacheTable.tableName,
@@ -394,6 +401,7 @@ export class OvercastXiStack extends cdk.Stack {
       role: captainRole,
       memorySize: 256,
       timeout: cdk.Duration.seconds(10),
+      tracing: lambda.Tracing.ACTIVE,
       logGroup: captainLogGroup,
       environment: {
         CAPTAIN_TABLE_NAME: captainStateTable.tableName,
@@ -443,6 +451,7 @@ export class OvercastXiStack extends cdk.Stack {
       role: coachRole,
       memorySize: 256,
       timeout: cdk.Duration.seconds(15),
+      tracing: lambda.Tracing.ACTIVE,
       logGroup: coachLogGroup,
       environment: {
         ENABLE_BEDROCK_COACH: "true",
@@ -644,6 +653,7 @@ export class OvercastXiStack extends cdk.Stack {
 
     const agentStateMachine = new sfn.StateMachine(this, "OvercastAgentWorkflow", {
       stateMachineType: sfn.StateMachineType.EXPRESS,
+      tracingEnabled: true,
       definitionBody: sfn.DefinitionBody.fromChainable(
         sensorScoutPass
           .next(ossModelJudgePass)
@@ -695,6 +705,7 @@ export class OvercastXiStack extends cdk.Stack {
       role: voiceRole,
       memorySize: 256,
       timeout: cdk.Duration.seconds(15),
+      tracing: lambda.Tracing.ACTIVE,
       logGroup: voiceLogGroup,
       environment: {
         ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
@@ -766,6 +777,7 @@ export class OvercastXiStack extends cdk.Stack {
       role: agentRole,
       memorySize: 512,
       timeout: cdk.Duration.seconds(25),
+      tracing: lambda.Tracing.ACTIVE,
       logGroup: agentLogGroup,
       environment: {
         DATA_BUCKET_NAME: dataBucket.bucketName,
@@ -802,6 +814,155 @@ export class OvercastXiStack extends cdk.Stack {
       integration: agentIntegration,
     });
 
+    // 8g. Multi-User Swarm & Crypto Control Plane (KMS CMK + Secrets Manager + SSM + SQS + DynamoDB + X-Ray)
+    const ledgerKmsKey = new kms.Key(this, "OvercastLedgerKmsKey", {
+      alias: "alias/overcast-xi-ledger",
+      description: "Customer-managed KMS key encrypting Overcast XI swarm audit state, queue, and HMAC secret.",
+      enableKeyRotation: true,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const auditSigningSecret = new secretsmanager.Secret(this, "OvercastAuditSigningSecret", {
+      description: "HMAC-SHA256 signing secret for Overcast XI swarm wave audit digests.",
+      encryptionKey: ledgerKmsKey,
+      generateSecretString: {
+        passwordLength: 32,
+        excludePunctuation: true,
+      },
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const ssmConformalParam = new ssm.StringParameter(this, "ConformalThresholdParam", {
+      parameterName: "/overcast-xi/config/conformal-threshold-ugm3",
+      stringValue: "127.79",
+      description: "Live conformal PM2.5 threshold (µg/m3) read by SwarmHubLambda.",
+    });
+
+    const ssmFanoutParam = new ssm.StringParameter(this, "SwarmFanoutLimitParam", {
+      parameterName: "/overcast-xi/config/swarm-fanout-limit",
+      stringValue: "6",
+      description: "Maximum user cohorts dispatched per Swarm Wave.",
+    });
+
+    const swarmActivityTable = new dynamodb.Table(this, "SwarmActivityTable", {
+      partitionKey: { name: "pk", type: dynamodb.AttributeType.STRING },
+      billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
+      encryption: dynamodb.TableEncryption.CUSTOMER_MANAGED,
+      encryptionKey: ledgerKmsKey,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const swarmDispatchQueue = new sqs.Queue(this, "SwarmDispatchQueue", {
+      retentionPeriod: cdk.Duration.days(4),
+      encryption: sqs.QueueEncryption.KMS,
+      encryptionMasterKey: ledgerKmsKey,
+    });
+
+    const swarmLogGroup = new logs.LogGroup(this, "SwarmHubLogGroup", {
+      retention: logs.RetentionDays.ONE_WEEK,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const swarmRole = new iam.Role(this, "SwarmHubLambdaRole", {
+      assumedBy: new iam.ServicePrincipal("lambda.amazonaws.com"),
+      description: "Least-privilege multi-user swarm hub using DynamoDB, SQS, SSM, Secrets Manager, KMS, SFN, SNS, X-Ray.",
+    });
+    swarmRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["logs:CreateLogStream", "logs:PutLogEvents"],
+        resources: [swarmLogGroup.logGroupArn, `${swarmLogGroup.logGroupArn}:*`],
+      })
+    );
+    swarmRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["dynamodb:GetItem", "dynamodb:PutItem"],
+        resources: [swarmActivityTable.tableArn],
+      })
+    );
+    swarmRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["sqs:SendMessage", "sqs:GetQueueAttributes"],
+        resources: [swarmDispatchQueue.queueArn],
+      })
+    );
+    swarmRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["secretsmanager:GetSecretValue"],
+        resources: [auditSigningSecret.secretArn],
+      })
+    );
+    swarmRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["ssm:GetParameters", "ssm:GetParameter"],
+        resources: [ssmConformalParam.parameterArn, ssmFanoutParam.parameterArn],
+      })
+    );
+    swarmRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey"],
+        resources: [ledgerKmsKey.keyArn],
+      })
+    );
+    swarmRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["states:StartSyncExecution"],
+        resources: [agentStateMachine.stateMachineArn],
+      })
+    );
+    swarmRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["sns:Publish"],
+        resources: [squadAlertsTopic.topicArn],
+      })
+    );
+
+    const swarmFn = new lambda.Function(this, "SwarmHubLambda", {
+      runtime: lambda.Runtime.NODEJS_22_X,
+      handler: "swarmHandler.handler",
+      code: lambda.Code.fromAsset(backendBundlePath),
+      role: swarmRole,
+      memorySize: 256,
+      timeout: cdk.Duration.seconds(15),
+      tracing: lambda.Tracing.ACTIVE,
+      logGroup: swarmLogGroup,
+      environment: {
+        SWARM_ACTIVITY_TABLE: swarmActivityTable.tableName,
+        SWARM_QUEUE_URL: swarmDispatchQueue.queueUrl,
+        AUDIT_SIGNING_SECRET_ARN: auditSigningSecret.secretArn,
+        LEDGER_KMS_ALIAS: "alias/overcast-xi-ledger",
+        SSM_CONFORMAL_PARAM: ssmConformalParam.parameterName,
+        SSM_FANOUT_PARAM: ssmFanoutParam.parameterName,
+        AGENT_STATE_MACHINE_ARN: agentStateMachine.stateMachineArn,
+        SNS_TOPIC_ARN: squadAlertsTopic.topicArn,
+        ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
+      },
+    });
+
+    const swarmIntegration = new integrations.HttpLambdaIntegration("SwarmIntegration", swarmFn);
+    httpApi.addRoutes({
+      path: "/api/swarm/state",
+      methods: [apigwv2.HttpMethod.GET],
+      integration: swarmIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/swarm/wave",
+      methods: [apigwv2.HttpMethod.POST],
+      integration: swarmIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/swarm/checkin",
+      methods: [apigwv2.HttpMethod.POST],
+      integration: swarmIntegration,
+    });
+
     const defaultStage = httpApi.defaultStage?.node.defaultChild as apigwv2.CfnStage | undefined;
     if (defaultStage) {
       defaultStage.defaultRouteSettings = {
@@ -823,26 +984,31 @@ export class OvercastXiStack extends cdk.Stack {
       );
     }
 
-    // 10. CloudWatch alarms on errors & DLQ depth
-    new cloudwatch.Alarm(this, "CompareErrorsAlarm", {
+    // 10. CloudWatch alarms on errors, DLQ depth & Composite SLO
+    const compareErrorsAlarm = new cloudwatch.Alarm(this, "CompareErrorsAlarm", {
       metric: compareFn.metricErrors({ period: cdk.Duration.minutes(5) }),
       threshold: 1,
       evaluationPeriods: 1,
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     });
-    new cloudwatch.Alarm(this, "RevealErrorsAlarm", {
+    const revealErrorsAlarm = new cloudwatch.Alarm(this, "RevealErrorsAlarm", {
       metric: revealFn.metricErrors({ period: cdk.Duration.minutes(5) }),
       threshold: 1,
       evaluationPeriods: 1,
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     });
-    new cloudwatch.Alarm(this, "IngestDlqAlarm", {
+    const ingestDlqAlarm = new cloudwatch.Alarm(this, "IngestDlqAlarm", {
       metric: ingestDlq.metricApproximateNumberOfMessagesVisible({
         period: cdk.Duration.minutes(5),
       }),
       threshold: 1,
       evaluationPeriods: 1,
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+    const sloCompositeAlarm = new cloudwatch.CompositeAlarm(this, "OvercastSloCompositeAlarm", {
+      compositeAlarmName: "OvercastXiSloCompositeAlarm",
+      alarmDescription: "Composite SLO alarm combining CompareLambda, RevealLambda, and IngestDLQ health.",
+      alarmRule: cloudwatch.AlarmRule.anyOf(compareErrorsAlarm, revealErrorsAlarm, ingestDlqAlarm),
     });
 
     // 10b. Live AWS CloudWatch Operations Dashboard
@@ -900,6 +1066,23 @@ export class OvercastXiStack extends cdk.Stack {
         right: [ingestDlq.metricApproximateNumberOfMessagesVisible()],
       })
     );
+    opsDashboard.addWidgets(
+      new cloudwatch.GraphWidget({
+        title: "SwarmHubLambda Invocations & SQS SwarmDispatchQueue",
+        width: 12,
+        left: [swarmFn.metricInvocations(), swarmFn.metricErrors()],
+        right: [swarmDispatchQueue.metricNumberOfMessagesSent()],
+      }),
+      new cloudwatch.GraphWidget({
+        title: "SwarmActivityTable (KMS-Encrypted DynamoDB) & Trace Latency",
+        width: 12,
+        left: [
+          swarmActivityTable.metricConsumedReadCapacityUnits(),
+          swarmActivityTable.metricConsumedWriteCapacityUnits(),
+        ],
+        right: [swarmFn.metricDuration({ statistic: "p95" })],
+      })
+    );
 
     new cdk.CfnOutput(this, "AppUrl", {
       value: distribution
@@ -923,6 +1106,21 @@ export class OvercastXiStack extends cdk.Stack {
     });
     new cdk.CfnOutput(this, "ExploreCacheTableName", {
       value: exploreCacheTable.tableName,
+    });
+    new cdk.CfnOutput(this, "SwarmActivityTableName", {
+      value: swarmActivityTable.tableName,
+    });
+    new cdk.CfnOutput(this, "SwarmDispatchQueueUrl", {
+      value: swarmDispatchQueue.queueUrl,
+    });
+    new cdk.CfnOutput(this, "LedgerKmsKeyArn", {
+      value: ledgerKmsKey.keyArn,
+    });
+    new cdk.CfnOutput(this, "AuditSigningSecretArn", {
+      value: auditSigningSecret.secretArn,
+    });
+    new cdk.CfnOutput(this, "SloCompositeAlarmArn", {
+      value: sloCompositeAlarm.alarmArn,
     });
     new cdk.CfnOutput(this, "CaptainUserPoolId", {
       value: captainUserPool.userPoolId,

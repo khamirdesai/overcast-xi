@@ -7,6 +7,7 @@ import { handleCoachEvent } from "./coachHandler.js";
 import { handleCompareEvent } from "./compareHandler.js";
 import { handleLiveEvent } from "./liveHandler.js";
 import { handleRevealEvent } from "./revealHandler.js";
+import { handleSwarmEvent } from "./swarmHandler.js";
 import { handleVoiceEvent } from "./voiceHandler.js";
 import { LocalArtifactStore } from "./storage.js";
 
@@ -86,6 +87,7 @@ export function createLocalServer(customStore = store): http.Server {
     const isCoach = rawPath === "/api/coach" || rawPath === "/coach";
     const isVoice = rawPath === "/api/voice" || rawPath === "/voice";
     const isAgent = rawPath.startsWith("/api/agent/") || rawPath.startsWith("/agent/");
+    const isSwarm = rawPath.startsWith("/api/swarm/") || rawPath.startsWith("/swarm/");
     const result = (await (isReveal
       ? handleRevealEvent(event, customStore)
       : isLive
@@ -98,6 +100,8 @@ export function createLocalServer(customStore = store): http.Server {
       ? handleVoiceEvent(event)
       : isAgent
       ? handleAgentEvent(event, customStore)
+      : isSwarm
+      ? handleSwarmEvent(event)
       : handleCompareEvent(event, customStore))) as APIGatewayProxyStructuredResultV2;
 
     res.writeHead(result.statusCode ?? 200, result.headers as Record<string, string>);
