@@ -13,7 +13,25 @@ export const CEDAR_POLICY_IDS = [
   "ForbidUnverifiedSnsEmergency",
   "PermitCohortCheckin",
   "PermitDisplayPracticePlan",
+  "ForbidDisplayCancelledPlan",
+  "ForbidDisplayStaleForecast",
+  "ForbidDisplayAboveTeamLimit",
+  "ForbidDisplayElapsedSlot",
+  "PermitCancelPracticePlan",
 ] as const;
+
+export function resolvePolicyNames(policyIds: string[]): string[] {
+  const rawMap = process.env.AVP_POLICY_ID_MAP;
+  let idMap: Record<string, string> = {};
+  if (rawMap) {
+    try {
+      idMap = JSON.parse(rawMap) as Record<string, string>;
+    } catch {
+      idMap = {};
+    }
+  }
+  return policyIds.map((id) => idMap[id] ?? id);
+}
 
 export interface CedarEvalInput {
   cityKey: string;
@@ -137,8 +155,15 @@ export function evaluateLocalCedar(input: CedarEvalInput): CedarPolicyDecision {
   };
 }
 
+export interface CancelPlanCedarInput {
+  planId: string;
+  tokenVerified: boolean;
+  planOpen: boolean;
+}
+
 /**
  * Local deterministic mirror for DisplayPracticePlan (tenths-of-ug/m3 Long comparison).
+ * Evaluates all 4 explicit FORBID rules first (Cedar forbid-overrides-permit semantics).
  */
 export function evaluateLocalPracticePlanCedar(
   input: PracticePlanCedarInput
@@ -155,11 +180,27 @@ export function evaluateLocalPracticePlanCedar(
     teamLimitDeciUgM3,
   };
 
+  const forbids: string[] = [];
+  if (!input.planOpen) forbids.push("ForbidDisplayCancelledPlan");
+  if (!input.forecastFresh || !input.forecastPresent) forbids.push("ForbidDisplayStaleForecast");
+  if (forecastDeciUgM3 >= teamLimitDeciUgM3) forbids.push("ForbidDisplayAboveTeamLimit");
+  if (!input.slotInFuture) forbids.push("ForbidDisplayElapsedSlot");
+
+  if (forbids.length > 0) {
+    return {
+      decision: "DENY",
+      engine: "LOCAL_CEDAR_FALLBACK",
+      policyStoreId: "local-cedar-mirror",
+      action: "DisplayPracticePlan",
+      determiningPolicies: forbids,
+      reason: `Explicit Cedar forbid: ${forbids.join(", ")}.`,
+      latencyMs: Math.max(1, Date.now() - start),
+      evaluatedAtUtc: new Date().toISOString(),
+      context,
+    };
+  }
+
   const allowed =
-    Boolean(input.planOpen) &&
-    Boolean(input.slotInFuture) &&
-    Boolean(input.forecastPresent) &&
-    Boolean(input.forecastFresh) &&
     teamLimitDeciUgM3 > 0 &&
     forecastDeciUgM3 >= 0 &&
     forecastDeciUgM3 < teamLimitDeciUgM3;
@@ -177,6 +218,107 @@ export function evaluateLocalPracticePlanCedar(
     evaluatedAtUtc: new Date().toISOString(),
     context,
   };
+}
+
+/**
+ * Local mirror for CancelPracticePlan (captain HMAC-verified cancellation).
+ */
+export function evaluateLocalCancelPracticePlanCedar(
+  input: CancelPlanCedarInput
+): CedarPolicyDecision {
+  const start = Date.now();
+  const tokenVerified = Boolean(input.tokenVerified);
+  const planOpen = Boolean(input.planOpen);
+  const allowed = tokenVerified && planOpen;
+  return {
+    decision: allowed ? "ALLOW" : "DENY",
+    engine: "LOCAL_CEDAR_FALLBACK",
+    policyStoreId: "local-cedar-mirror",
+    action: "CancelPracticePlan",
+    determiningPolicies: allowed ? ["PermitCancelPracticePlan"] : [],
+    reason: allowed
+      ? "Allowed: captain HMAC token verified and plan is OPEN."
+      : "Fail-closed deny: valid captain token and OPEN plan required.",
+    latencyMs: Math.max(1, Date.now() - start),
+    evaluatedAtUtc: new Date().toISOString(),
+    context: { tokenVerified, planOpen },
+  };
+}
+
+/**
+ * Evaluates captain cancellation against live Amazon Verified Permissions (AWS Cedar).
+ */
+export async function evaluateCancelPracticePlan(
+  input: CancelPlanCedarInput
+): Promise<CedarPolicyDecision> {
+  const policyStoreId = process.env.AVP_POLICY_STORE_ID ?? "";
+  if (!policyStoreId) {
+    return evaluateLocalCancelPracticePlanCedar(input);
+  }
+
+  const start = Date.now();
+  const tokenVerified = Boolean(input.tokenVerified);
+  const planOpen = Boolean(input.planOpen);
+  const evaluatedAtUtc = new Date().toISOString();
+
+  try {
+    const res = await getAvp().send(
+      new IsAuthorizedCommand({
+        policyStoreId,
+        principal: {
+          entityType: "OvercastXI::User",
+          entityId: "captain",
+        },
+        action: {
+          actionType: "OvercastXI::Action",
+          actionId: "CancelPracticePlan",
+        },
+        resource: {
+          entityType: "OvercastXI::PracticePlan",
+          entityId: input.planId,
+        },
+        context: {
+          contextMap: {
+            tokenVerified: { boolean: tokenVerified },
+            planOpen: { boolean: planOpen },
+          },
+        },
+      })
+    );
+    const decision: "ALLOW" | "DENY" = res.decision === "ALLOW" ? "ALLOW" : "DENY";
+    const avpPolicyIds = (res.determiningPolicies ?? [])
+      .map((p) => p.policyId ?? "")
+      .filter(Boolean);
+    const names = resolvePolicyNames(avpPolicyIds);
+    return {
+      decision,
+      engine: "AWS_VERIFIED_PERMISSIONS_LIVE",
+      policyStoreId,
+      action: "CancelPracticePlan",
+      determiningPolicies: avpPolicyIds,
+      reason:
+        decision === "ALLOW"
+          ? `AVP Cedar ALLOW (${policyStoreId}): ${names.join(", ") || "CancelPracticePlan permitted"}.`
+          : `AVP Cedar DENY (${policyStoreId}): ${names.join(", ") || "default fail-closed deny"}.`,
+      latencyMs: Math.max(1, Date.now() - start),
+      evaluatedAtUtc,
+      context: { tokenVerified, planOpen },
+    };
+  } catch (err) {
+    const errName = err instanceof Error ? err.name : "AvpError";
+    return {
+      decision: "DENY",
+      engine: "AWS_VERIFIED_PERMISSIONS_ERROR",
+      policyStoreId,
+      action: "CancelPracticePlan",
+      determiningPolicies: [],
+      errorCode: errName,
+      reason: `Fail-closed AVP error (${errName}): ${err instanceof Error ? err.message : String(err)}`,
+      latencyMs: Math.max(1, Date.now() - start),
+      evaluatedAtUtc,
+      context: { tokenVerified, planOpen },
+    };
+  }
 }
 
 /**

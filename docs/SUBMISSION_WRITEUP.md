@@ -5,7 +5,8 @@
 - **Project Title:** Overcast XI — Global Clean-Air Window, Multi-User Swarm & Real-World 3D Aerial Broadcast Platform
 - **1-Click Zero-Login Judge Tour (`ap-southeast-2`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com/judge
 - **Live AWS URL (`ap-southeast-2`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com
-- **Live AWS Cedar Policy Store (`ap-southeast-2`):** `GYFcYUWDui9diiBGP2696R` (`policies/overcast-xi.cedar`)
+- **Live AWS Cedar Policy Store (`ap-southeast-2`):** `GYFcYUWDui9diiBGP2696R` (10 policies · `policies/overcast-xi.cedar`)
+- **Live Step Functions Standard Workflow (`waitForTaskToken`):** `OvercastPracticeGuardWorkflow` (`tracingEnabled: true`)
 - **Live CloudWatch Dashboard (`ap-southeast-2`):** https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#dashboards:name=OvercastXiOpsDashboard
 - **Live Composite SLO Alarm:** `OvercastXiSloCompositeAlarm` (`ap-southeast-2`)
 - **GitHub Repository:** https://github.com/khamirdesai/overcast-xi
@@ -38,7 +39,7 @@ Winter thermal inversions collapse the Planetary Boundary Layer (PBL) ceiling, t
 | 2 | **AWS Lambda (Node.js 22, 10 functions)** | Isolated `WebShell`, `LiveProxy`, `Compare`, `Reveal`, `Captain`, `Coach`, `VoiceAgent`, `AgentOrchestrator`, `SwarmHub`, and `Ingest` handlers. |
 | 3 | **Amazon S3 (Dual Buckets + Explicit IAM `DENY`)** | Static bundle + isolated `snapshots/*`, `eval/*`, `outcomes/*` (live `HTTP 403 AccessDenied` probe). |
 | 4 | **Amazon DynamoDB (4 Tables)** | `CityPointerTable` (CAS), `CaptainStateTable` (RSVPs/decisions), `ExploreCacheTable` (L2 TTL SWR), and KMS-encrypted `SwarmActivityTable`. |
-| 5 | **AWS Step Functions Express** | `OvercastAgentWorkflow` (`tracingEnabled: true`) records a 4-stage Pass-state execution audit trace (`SensorScoutPass` → `OpenSourceModelJudgePass` → `LogisticsDispatchPass` → `VoicePhoneBriefPass`) via `StartSyncExecution`. |
+| 5 | **AWS Step Functions (2 Workflows)** | **`OvercastPracticeGuardWorkflow` (Standard, `waitForTaskToken`)** pauses each live `/nets/{id}` card until captain call-off, resumes via `SendTaskSuccess`, re-verifies Cedar `DENY`, and seals a KMS SHA-256 digest; **`OvercastAgentWorkflow` (Express)** records a 4-stage Pass-state audit trace. |
 | 6 | **Amazon SNS** | `SquadAlertsTopic` broadcasts real-time clean-window alerts & swarm wave notifications. |
 | 7 | **Amazon Polly** | Bilingual `en-IN` Generative (`Arjun`/`Kiara`) & `hi-IN` Neural (`Kajal`) speech synthesis. |
 | 8 | **Amazon Cognito** | `UserPool` authentication for verified captain sessions. |
@@ -49,7 +50,7 @@ Winter thermal inversions collapse the Planetary Boundary Layer (PBL) ceiling, t
 | 13 | **AWS SSM Parameter Store** | Live runtime config (`/overcast-xi/config/conformal-threshold-ugm3`, `/overcast-xi/config/swarm-fanout-limit`). |
 | 14 | **AWS X-Ray** | Active tracing (`Sampled=1`) enabled across all Lambda handlers and Step Functions Express. |
 | 15 | **Amazon CloudWatch** | Custom EMF metrics, `OvercastXiOpsDashboard`, individual alarms, and `OvercastXiSloCompositeAlarm`. |
-| 16 | **Amazon Verified Permissions (AWS Cedar)** | Fail-closed policy store `GYFcYUWDui9diiBGP2696R` (`policies/overcast-xi.cedar`) enforcing 5 static Cedar policies (`PermitDisplayPracticePlan`, `PermitSwarmDispatch`, `ForbidExcessiveFanout`, `ForbidUnverifiedSnsEmergency`, `PermitCohortCheckin`) live on every `/nets/{id}` open and swarm dispatch. |
+| 16 | **Amazon Verified Permissions (AWS Cedar)** | Fail-closed policy store `GYFcYUWDui9diiBGP2696R` (`policies/overcast-xi.cedar`) hosting **10 static Cedar policies** (`5` permit + `5` explicit forbid, including `PermitDisplayPracticePlan`, `ForbidDisplayCancelledPlan`, `ForbidDisplayStaleForecast`, `ForbidDisplayAboveTeamLimit`, `ForbidDisplayElapsedSlot`, and `PermitCancelPracticePlan`) with human-readable `AVP_POLICY_ID_MAP` receipts and live DynamoDB audit counters (`GET /api/nets/audit`). |
 
 ---
 

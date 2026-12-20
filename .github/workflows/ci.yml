@@ -7,7 +7,8 @@ on:
     branches: [main]
 
 jobs:
-  build-and-test:
+  node-ts-and-cdk:
+    name: TypeScript, CDK Assertions & Web Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,8 +32,24 @@ jobs:
           npm run build --workspace=infra
           npx --workspace=infra cdk synth --no-color
 
-      - name: Run backend test suite (80 tests / 13 files)
+      - name: Run backend + CDK security assertion suite
         run: npm test --workspace=backend
 
       - name: Build web frontend
         run: npm run build --workspace=web
+
+  python-invariants:
+    name: Python Pipeline & QA Invariants
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pytest
+        run: python -m pip install --upgrade pip pytest
+
+      - name: Run deterministic QA invariant tests
+        run: pytest tests/test_qa_invariants.py -v

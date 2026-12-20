@@ -16,6 +16,7 @@ import * as logs from "aws-cdk-lib/aws-logs";
 import * as s3 from "aws-cdk-lib/aws-s3";
 import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
 import * as sfn from "aws-cdk-lib/aws-stepfunctions";
+import * as tasks from "aws-cdk-lib/aws-stepfunctions-tasks";
 import * as sns from "aws-cdk-lib/aws-sns";
 import * as sqs from "aws-cdk-lib/aws-sqs";
 import * as ssm from "aws-cdk-lib/aws-ssm";
@@ -860,13 +861,13 @@ export class OvercastXiStack extends cdk.Stack {
       encryptionMasterKey: ledgerKmsKey,
     });
 
-    // 8h. Amazon Verified Permissions (AWS Cedar) — Fail-closed policy store & 5 static policies
+    // 8h. Amazon Verified Permissions (AWS Cedar) — Fail-closed policy store & 10 static policies (5 permit + 5 forbid)
     const cedarPolicyStore = new verifiedpermissions.CfnPolicyStore(this, "OvercastCedarPolicyStore", {
       description: "Fail-closed Cedar authorization store for Overcast XI swarm dispatch & cohort guardrails",
       validationSettings: { mode: "OFF" },
     });
 
-    new verifiedpermissions.CfnPolicy(this, "CedarPermitSwarmDispatch", {
+    const pPermitSwarmDispatch = new verifiedpermissions.CfnPolicy(this, "CedarPermitSwarmDispatch", {
       policyStoreId: cedarPolicyStore.attrPolicyStoreId,
       definition: {
         static: {
@@ -876,7 +877,7 @@ export class OvercastXiStack extends cdk.Stack {
       },
     });
 
-    new verifiedpermissions.CfnPolicy(this, "CedarForbidExcessiveFanout", {
+    const pForbidExcessiveFanout = new verifiedpermissions.CfnPolicy(this, "CedarForbidExcessiveFanout", {
       policyStoreId: cedarPolicyStore.attrPolicyStoreId,
       definition: {
         static: {
@@ -886,7 +887,7 @@ export class OvercastXiStack extends cdk.Stack {
       },
     });
 
-    new verifiedpermissions.CfnPolicy(this, "CedarForbidUnverifiedSnsEmergency", {
+    const pForbidUnverifiedSns = new verifiedpermissions.CfnPolicy(this, "CedarForbidUnverifiedSnsEmergency", {
       policyStoreId: cedarPolicyStore.attrPolicyStoreId,
       definition: {
         static: {
@@ -896,7 +897,7 @@ export class OvercastXiStack extends cdk.Stack {
       },
     });
 
-    new verifiedpermissions.CfnPolicy(this, "CedarPermitCohortCheckin", {
+    const pPermitCohortCheckin = new verifiedpermissions.CfnPolicy(this, "CedarPermitCohortCheckin", {
       policyStoreId: cedarPolicyStore.attrPolicyStoreId,
       definition: {
         static: {
@@ -906,7 +907,7 @@ export class OvercastXiStack extends cdk.Stack {
       },
     });
 
-    new verifiedpermissions.CfnPolicy(this, "CedarPermitDisplayPracticePlan", {
+    const pPermitDisplayPlan = new verifiedpermissions.CfnPolicy(this, "CedarPermitDisplayPracticePlan", {
       policyStoreId: cedarPolicyStore.attrPolicyStoreId,
       definition: {
         static: {
@@ -916,6 +917,73 @@ export class OvercastXiStack extends cdk.Stack {
         },
       },
     });
+
+    const pForbidCancelledPlan = new verifiedpermissions.CfnPolicy(this, "CedarForbidDisplayCancelledPlan", {
+      policyStoreId: cedarPolicyStore.attrPolicyStoreId,
+      definition: {
+        static: {
+          description: "ForbidDisplayCancelledPlan: block provisional instruction after captain called off practice",
+          statement: `forbid (principal == OvercastXI::User::"public-player", action == OvercastXI::Action::"DisplayPracticePlan", resource) when { context.planOpen == false };`,
+        },
+      },
+    });
+
+    const pForbidStaleForecast = new verifiedpermissions.CfnPolicy(this, "CedarForbidDisplayStaleForecast", {
+      policyStoreId: cedarPolicyStore.attrPolicyStoreId,
+      definition: {
+        static: {
+          description: "ForbidDisplayStaleForecast: block provisional instruction when forecast is stale or missing",
+          statement: `forbid (principal == OvercastXI::User::"public-player", action == OvercastXI::Action::"DisplayPracticePlan", resource) when { context.forecastFresh == false || context.forecastPresent == false };`,
+        },
+      },
+    });
+
+    const pForbidAboveLimit = new verifiedpermissions.CfnPolicy(this, "CedarForbidDisplayAboveTeamLimit", {
+      policyStoreId: cedarPolicyStore.attrPolicyStoreId,
+      definition: {
+        static: {
+          description: "ForbidDisplayAboveTeamLimit: block provisional instruction when forecastDeciUgM3 >= teamLimitDeciUgM3",
+          statement: `forbid (principal == OvercastXI::User::"public-player", action == OvercastXI::Action::"DisplayPracticePlan", resource) when { context.forecastDeciUgM3 >= context.teamLimitDeciUgM3 };`,
+        },
+      },
+    });
+
+    const pForbidElapsedSlot = new verifiedpermissions.CfnPolicy(this, "CedarForbidDisplayElapsedSlot", {
+      policyStoreId: cedarPolicyStore.attrPolicyStoreId,
+      definition: {
+        static: {
+          description: "ForbidDisplayElapsedSlot: block provisional instruction once practice hour has started or passed",
+          statement: `forbid (principal == OvercastXI::User::"public-player", action == OvercastXI::Action::"DisplayPracticePlan", resource) when { context.slotInFuture == false };`,
+        },
+      },
+    });
+
+    const pPermitCancelPlan = new verifiedpermissions.CfnPolicy(this, "CedarPermitCancelPracticePlan", {
+      policyStoreId: cedarPolicyStore.attrPolicyStoreId,
+      definition: {
+        static: {
+          description: "PermitCancelPracticePlan: allow captain cancel only when HMAC token is verified and plan is open",
+          statement: `permit (principal == OvercastXI::User::"captain", action == OvercastXI::Action::"CancelPracticePlan", resource) when { context.tokenVerified == true && context.planOpen == true };`,
+        },
+      },
+    });
+
+    const avpPolicyIdMapJson = cdk.Fn.toJsonString({
+      [pPermitSwarmDispatch.attrPolicyId]: "PermitSwarmDispatch",
+      [pForbidExcessiveFanout.attrPolicyId]: "ForbidExcessiveFanout",
+      [pForbidUnverifiedSns.attrPolicyId]: "ForbidUnverifiedSnsEmergency",
+      [pPermitCohortCheckin.attrPolicyId]: "PermitCohortCheckin",
+      [pPermitDisplayPlan.attrPolicyId]: "PermitDisplayPracticePlan",
+      [pForbidCancelledPlan.attrPolicyId]: "ForbidDisplayCancelledPlan",
+      [pForbidStaleForecast.attrPolicyId]: "ForbidDisplayStaleForecast",
+      [pForbidAboveLimit.attrPolicyId]: "ForbidDisplayAboveTeamLimit",
+      [pForbidElapsedSlot.attrPolicyId]: "ForbidDisplayElapsedSlot",
+      [pPermitCancelPlan.attrPolicyId]: "PermitCancelPracticePlan",
+    });
+
+    const practiceGuardSfnName = "OvercastPracticeGuardWorkflow";
+    const practiceGuardSfnArn = `arn:aws:states:${this.region}:${this.account}:stateMachine:${practiceGuardSfnName}`;
+    const practiceGuardExecArnWildcard = `arn:aws:states:${this.region}:${this.account}:execution:${practiceGuardSfnName}:*`;
 
     const swarmLogGroup = new logs.LogGroup(this, "SwarmHubLogGroup", {
       retention: logs.RetentionDays.ONE_WEEK,
@@ -1009,9 +1077,112 @@ export class OvercastXiStack extends cdk.Stack {
         SSM_CONFORMAL_PARAM: ssmConformalParam.parameterName,
         SSM_FANOUT_PARAM: ssmFanoutParam.parameterName,
         AGENT_STATE_MACHINE_ARN: agentStateMachine.stateMachineArn,
+        PRACTICE_GUARD_SFN_ARN: practiceGuardSfnArn,
         SNS_TOPIC_ARN: squadAlertsTopic.topicArn,
         AVP_POLICY_STORE_ID: cedarPolicyStore.attrPolicyStoreId,
+        AVP_POLICY_ID_MAP: avpPolicyIdMapJson,
         ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
+      },
+    });
+
+    swarmRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: [
+          "states:StartExecution",
+          "states:SendTaskSuccess",
+          "states:DescribeExecution",
+          "states:GetExecutionHistory",
+        ],
+        resources: [practiceGuardSfnArn, practiceGuardExecArnWildcard],
+      })
+    );
+
+    // 8i. AWS Step Functions STANDARD Workflow (Real waitForTaskToken human-in-the-loop gate)
+    const practiceGuardLogGroup = new logs.LogGroup(this, "PracticeGuardWorkflowLogGroup", {
+      retention: logs.RetentionDays.ONE_WEEK,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
+    const evalInitialCedar = new tasks.LambdaInvoke(this, "EvaluateInitialCedar", {
+      lambdaFunction: swarmFn,
+      payload: sfn.TaskInput.fromObject({
+        kind: "SFN_EVALUATE_NETS_CEDAR",
+        planId: sfn.JsonPath.stringAt("$.planId"),
+        phase: "OPEN",
+      }),
+      resultPath: "$.initialCedar",
+    });
+
+    const awaitCaptainCallOff = new tasks.LambdaInvoke(this, "AwaitCaptainCallOff", {
+      lambdaFunction: swarmFn,
+      integrationPattern: sfn.IntegrationPattern.WAIT_FOR_TASK_TOKEN,
+      taskTimeout: sfn.Timeout.duration(cdk.Duration.hours(24)),
+      payload: sfn.TaskInput.fromObject({
+        kind: "SFN_REGISTER_TASK_TOKEN",
+        planId: sfn.JsonPath.stringAt("$.planId"),
+        taskToken: sfn.JsonPath.taskToken,
+        executionArn: sfn.JsonPath.executionId,
+      }),
+      resultPath: "$.captainAction",
+    });
+
+    const verifyPostCancelCedar = new tasks.LambdaInvoke(this, "VerifyPostCancelCedarDeny", {
+      lambdaFunction: swarmFn,
+      payload: sfn.TaskInput.fromObject({
+        kind: "SFN_EVALUATE_NETS_CEDAR",
+        planId: sfn.JsonPath.stringAt("$.planId"),
+        phase: "POST_CANCEL",
+      }),
+      resultPath: "$.postCancelCedar",
+    });
+
+    const sealCallOffAudit = new tasks.LambdaInvoke(this, "SealCallOffAudit", {
+      lambdaFunction: swarmFn,
+      payload: sfn.TaskInput.fromObject({
+        kind: "SFN_SEAL_AUDIT",
+        planId: sfn.JsonPath.stringAt("$.planId"),
+        outcome: "CALLED_OFF_SEALED",
+        executionArn: sfn.JsonPath.executionId,
+      }),
+      resultPath: "$.auditSeal",
+    });
+
+    const sealHoldAudit = new tasks.LambdaInvoke(this, "SealHoldAudit", {
+      lambdaFunction: swarmFn,
+      payload: sfn.TaskInput.fromObject({
+        kind: "SFN_SEAL_AUDIT",
+        planId: sfn.JsonPath.stringAt("$.planId"),
+        outcome: "HELD_BY_CEDAR",
+        executionArn: sfn.JsonPath.executionId,
+      }),
+      resultPath: "$.auditSeal",
+    });
+
+    const practiceGuardSm = new sfn.StateMachine(this, "OvercastPracticeGuardWorkflow", {
+      stateMachineName: practiceGuardSfnName,
+      stateMachineType: sfn.StateMachineType.STANDARD,
+      tracingEnabled: true,
+      timeout: cdk.Duration.hours(25),
+      definitionBody: sfn.DefinitionBody.fromChainable(
+        evalInitialCedar.next(
+          new sfn.Choice(this, "CheckInitialCedarAllow")
+            .when(
+              sfn.Condition.stringEquals("$.initialCedar.Payload.decision", "ALLOW"),
+              awaitCaptainCallOff
+                .next(verifyPostCancelCedar)
+                .next(sealCallOffAudit)
+                .next(new sfn.Succeed(this, "PracticeCallOffSealed"))
+            )
+            .otherwise(
+              sealHoldAudit.next(new sfn.Succeed(this, "PracticeHeldSealed"))
+            )
+        )
+      ),
+      logs: {
+        destination: practiceGuardLogGroup,
+        level: sfn.LogLevel.ERROR,
+        includeExecutionData: false,
       },
     });
 
@@ -1030,12 +1201,22 @@ export class OvercastXiStack extends cdk.Stack {
       integration: swarmIntegration,
     });
     httpApi.addRoutes({
+      path: "/api/nets/audit",
+      methods: [apigwv2.HttpMethod.GET],
+      integration: swarmIntegration,
+    });
+    httpApi.addRoutes({
       path: "/api/nets",
       methods: [apigwv2.HttpMethod.POST],
       integration: swarmIntegration,
     });
     httpApi.addRoutes({
       path: "/api/nets/{id}",
+      methods: [apigwv2.HttpMethod.GET],
+      integration: swarmIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/nets/{id}/workflow",
       methods: [apigwv2.HttpMethod.GET],
       integration: swarmIntegration,
     });
@@ -1241,6 +1422,9 @@ export class OvercastXiStack extends cdk.Stack {
     });
     new cdk.CfnOutput(this, "AgentStateMachineArn", {
       value: agentStateMachine.stateMachineArn,
+    });
+    new cdk.CfnOutput(this, "PracticeGuardStateMachineArn", {
+      value: practiceGuardSm.stateMachineArn,
     });
     new cdk.CfnOutput(this, "SquadAlertsTopicArn", {
       value: squadAlertsTopic.topicArn,

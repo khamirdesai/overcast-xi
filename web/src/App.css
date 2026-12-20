@@ -1292,3 +1292,146 @@
     padding: 12px 10px 28px;
   }
 }
+
+/* ─── Live AWS Cedar Audit Bar & Step Functions waitForTaskToken Stepper ─── */
+.nets-audit-bar {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  background: #0b1624;
+  color: #f8fafc;
+  border: 1px solid #1e293b;
+  border-radius: 16px;
+  padding: 12px 16px;
+  margin-bottom: 18px;
+}
+
+.nets-audit-bar > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.nets-audit-bar span {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+}
+
+.nets-audit-bar strong {
+  font-size: 15px;
+  color: #f8fafc;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nets-audit-bar code {
+  font-size: 13px;
+  color: #7dd3fc;
+}
+
+.nets-allow-txt { color: #4ade80; }
+.nets-deny-txt { color: #f87171; }
+
+.nets-sfn-box {
+  margin-top: 12px;
+  background: #0b1624;
+  color: #e2e8f0;
+  border: 1px solid #1e293b;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.nets-sfn-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+  margin-bottom: 10px;
+}
+
+.nets-sfn-badge {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.nets-sfn-badge--waiting_for_captain { background: #78350f; color: #fde68a; }
+.nets-sfn-badge--succeeded { background: #14532d; color: #86efac; }
+.nets-sfn-badge--running { background: #0c4a6e; color: #7dd3fc; }
+.nets-sfn-badge--failed { background: #7f1d1d; color: #fecaca; }
+.nets-sfn-badge--local_sim,
+.nets-sfn-badge--not_started { background: #334155; color: #e2e8f0; }
+
+.nets-sfn-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.nets-sfn-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.nets-sfn-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-top: 4px;
+  flex-shrink: 0;
+  background: #475569;
+}
+
+.nets-sfn-step--completed .nets-sfn-dot { background: #4ade80; }
+.nets-sfn-step--waiting .nets-sfn-dot { background: #fbbf24; box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.25); }
+.nets-sfn-step--active .nets-sfn-dot { background: #38bdf8; }
+.nets-sfn-step--failed .nets-sfn-dot { background: #f87171; }
+
+.nets-sfn-step strong {
+  display: block;
+  color: #f8fafc;
+  font-weight: 600;
+}
+
+.nets-sfn-step small {
+  display: block;
+  color: #94a3b8;
+  font-size: 11px;
+  word-break: break-word;
+}
+
+.nets-sfn-digest {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid #1e293b;
+  font-size: 11px;
+  color: #86efac;
+  word-break: break-all;
+}
+
+.nets-sfn-digest code {
+  color: #e2e8f0;
+}
+
+@media (max-width: 780px) {
+  .nets-audit-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

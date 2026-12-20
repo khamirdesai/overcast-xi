@@ -1246,7 +1246,19 @@ export const NetsPlanViewResponseSchema = z.object({
   ]),
   cedarPolicyStoreId: z.string(),
   cedarDeterminingPolicies: z.array(z.string()),
+  cedarDeterminingPolicyNames: z.array(z.string()).optional(),
   cedarLatencyMs: z.number().nonnegative(),
+  workflowExecutionArn: z.string().nullable().optional(),
+  workflowStatus: z
+    .enum([
+      "RUNNING",
+      "WAITING_FOR_CAPTAIN",
+      "SUCCEEDED",
+      "FAILED",
+      "LOCAL_SIM",
+      "NOT_STARTED",
+    ])
+    .optional(),
   cancelledAtIso: z.string().nullable().optional(),
 });
 export type NetsPlanViewResponse = z.infer<typeof NetsPlanViewResponseSchema>;
@@ -1261,3 +1273,45 @@ export const CancelNetsPlanRequestSchema = z.object({
   expectedRevision: z.number().int().positive().optional(),
 });
 export type CancelNetsPlanRequest = z.infer<typeof CancelNetsPlanRequestSchema>;
+
+export const NetsWorkflowStepSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  status: z.enum(["COMPLETED", "WAITING", "ACTIVE", "PENDING", "FAILED"]),
+  detail: z.string().optional(),
+  timestampIso: z.string().nullable().optional(),
+});
+export type NetsWorkflowStep = z.infer<typeof NetsWorkflowStepSchema>;
+
+export const NetsWorkflowStatusResponseSchema = z.object({
+  planId: z.string(),
+  executionArn: z.string().nullable(),
+  stateMachineName: z.string(),
+  status: z.enum([
+    "RUNNING",
+    "WAITING_FOR_CAPTAIN",
+    "SUCCEEDED",
+    "FAILED",
+    "LOCAL_SIM",
+    "NOT_STARTED",
+  ]),
+  waitingForTaskToken: z.boolean(),
+  steps: z.array(NetsWorkflowStepSchema),
+  auditSealed: z.boolean(),
+  auditDigest: z.string().nullable(),
+  updatedAtIso: z.string(),
+});
+export type NetsWorkflowStatusResponse = z.infer<typeof NetsWorkflowStatusResponseSchema>;
+
+export const NetsAuditSummaryResponseSchema = z.object({
+  totalEvaluations: z.number().int().nonnegative(),
+  allowCount: z.number().int().nonnegative(),
+  denyCount: z.number().int().nonnegative(),
+  plansCreated: z.number().int().nonnegative(),
+  plansCalledOff: z.number().int().nonnegative(),
+  workflowsCompleted: z.number().int().nonnegative(),
+  policyStoreId: z.string(),
+  policiesCount: z.number().int().positive(),
+  updatedAtIso: z.string(),
+});
+export type NetsAuditSummaryResponse = z.infer<typeof NetsAuditSummaryResponseSchema>;

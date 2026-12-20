@@ -18,7 +18,12 @@ import {
   type SwarmWorkflowNodeTelemetry,
 } from "@overcast-xi/shared";
 import { CEDAR_POLICY_IDS, evaluateSwarmPolicy } from "./cedarGuard.js";
-import { handleNetsEvent, refreshNetsForecast } from "./netsHandler.js";
+import {
+  handleNetsEvent,
+  handleNetsSfnTask,
+  refreshNetsForecast,
+  type NetsSfnTaskEvent,
+} from "./netsHandler.js";
 
 const REGION = process.env.AWS_REGION ?? "ap-southeast-2";
 const TABLE_NAME = process.env.SWARM_ACTIVITY_TABLE ?? "";
@@ -469,8 +474,17 @@ function respond(statusCode: number, body: unknown): APIGatewayProxyResultV2 {
 }
 
 export async function handleSwarmEvent(
-  event: APIGatewayProxyEventV2 | { kind?: string; city?: string }
-): Promise<APIGatewayProxyResultV2 | { ok: boolean; kind: string; error?: string }> {
+  event: APIGatewayProxyEventV2 | { kind?: string; city?: string } | NetsSfnTaskEvent
+): Promise<APIGatewayProxyResultV2 | Record<string, unknown>> {
+  // Handle AWS Step Functions Standard waitForTaskToken tasks for Before You Leave
+  if (
+    "kind" in event &&
+    (event.kind === "SFN_EVALUATE_NETS_CEDAR" ||
+      event.kind === "SFN_REGISTER_TASK_TOKEN" ||
+      event.kind === "SFN_SEAL_AUDIT")
+  ) {
+    return handleNetsSfnTask(event as NetsSfnTaskEvent);
+  }
   // Handle EventBridge scheduled forecast refresh for Before You Leave
   if ("kind" in event && event.kind === "REFRESH_NETS_FORECAST") {
     const res = await refreshNetsForecast();

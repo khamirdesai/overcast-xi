@@ -13,14 +13,18 @@ import {
 } from "lucide-react";
 import type {
   CreateNetsPlanResponse,
+  NetsAuditSummaryResponse,
   NetsForecastResponse,
   NetsPlanViewResponse,
+  NetsWorkflowStatusResponse,
 } from "@overcast-xi/shared";
 import {
   cancelNetsPlan,
   createNetsPlan,
+  fetchNetsAudit,
   fetchNetsForecast,
   fetchNetsPlan,
+  fetchNetsWorkflow,
   synthesizeVoice,
 } from "../api.js";
 import type { WorkspaceTab } from "../App.js";
@@ -273,7 +277,14 @@ function CedarDetails({ plan }: { plan: NetsPlanViewResponse }) {
           <dt>Determining policies</dt>
           <dd>
             {plan.cedarDeterminingPolicies.length
-              ? plan.cedarDeterminingPolicies.map((id) => <code key={id}>{id} </code>)
+              ? plan.cedarDeterminingPolicies.map((id, i) => {
+                  const label = plan.cedarDeterminingPolicyNames?.[i];
+                  return (
+                    <code key={id}>
+                      {label && label !== id ? `${label} (${id})` : id}{" "}
+                    </code>
+                  );
+                })
               : "None (fail-closed default deny)"}
           </dd>
           <dt>DynamoDB revision</dt>
@@ -355,8 +366,71 @@ function VoiceButtons({ plan }: { plan: NetsPlanViewResponse }) {
   );
 }
 
+function WorkflowStepper({ wf }: { wf: NetsWorkflowStatusResponse | null }) {
+  if (!wf) return null;
+  return (
+    <div className="nets-sfn-box" aria-label="AWS Step Functions Standard waitForTaskToken lifecycle">
+      <div className="nets-sfn-head">
+        <span>AWS Step Functions · waitForTaskToken</span>
+        <span className={`nets-sfn-badge nets-sfn-badge--${wf.status.toLowerCase()}`}>
+          {wf.status.replace(/_/g, " ")}
+        </span>
+      </div>
+      <ol className="nets-sfn-list">
+        {wf.steps.map((s) => (
+          <li key={s.id} className={`nets-sfn-step nets-sfn-step--${s.status.toLowerCase()}`}>
+            <span className="nets-sfn-dot" aria-hidden="true" />
+            <div>
+              <strong>{s.label}</strong>
+              {s.detail && <small>{s.detail}</small>}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {wf.auditDigest && (
+        <div className="nets-sfn-digest">
+          KMS-sealed SHA-256: <code>{wf.auditDigest}</code>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CedarAuditBar({ audit }: { audit: NetsAuditSummaryResponse | null }) {
+  if (!audit) return null;
+  return (
+    <div className="nets-audit-bar" aria-label="Live AWS Cedar audit ledger counters">
+      <div>
+        <span>Cedar Policies</span>
+        <strong>{audit.policiesCount} static</strong>
+      </div>
+      <div>
+        <span>Live Evaluations</span>
+        <strong>{audit.totalEvaluations}</strong>
+      </div>
+      <div>
+        <span>ALLOW / DENY</span>
+        <strong>
+          <span className="nets-allow-txt">{audit.allowCount}</span>
+          {" / "}
+          <span className="nets-deny-txt">{audit.denyCount}</span>
+        </strong>
+      </div>
+      <div>
+        <span>SFN Completed</span>
+        <strong>{audit.workflowsCompleted}</strong>
+      </div>
+      <div>
+        <span>Policy Store</span>
+        <strong><code>{audit.policyStoreId.slice(0, 10)}</code></strong>
+      </div>
+    </div>
+  );
+}
+
 const PlayerPracticeCard: React.FC<{ planId: string }> = ({ planId }) => {
   const [plan, setPlan] = useState<NetsPlanViewResponse | null>(null);
+  const [workflow, setWorkflow] = useState<NetsWorkflowStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const seqRef = useRef(0);
@@ -365,12 +439,16 @@ const PlayerPracticeCard: React.FC<{ planId: string }> = ({ planId }) => {
   const load = useCallback(async () => {
     const seq = ++seqRef.current;
     try {
-      const next = await fetchNetsPlan(planId);
+      const [next, wf] = await Promise.all([
+        fetchNetsPlan(planId),
+        fetchNetsWorkflow(planId).catch(() => null),
+      ]);
       // Discard out-of-order responses or stale revisions after CALLED_OFF
       if (seq !== seqRef.current) return;
       if (next.revision < latestRevRef.current) return;
       latestRevRef.current = next.revision;
       setPlan(next);
+      if (wf) setWorkflow(wf);
       setErrorMsg(null);
     } catch (err) {
       if (seq !== seqRef.current) return;
@@ -473,6 +551,8 @@ const PlayerPracticeCard: React.FC<{ planId: string }> = ({ planId }) => {
 
             <VoiceButtons plan={plan} />
 
+            <WorkflowStepper wf={workflow} />
+
             <div className="nets-player-meta">
               <span>Verified {formatIstTime(plan.verifiedAtIso)} · auto-checks every 5s while open</span>
               <button type="button" className="nets-link-btn" onClick={() => void load()}>
@@ -499,6 +579,8 @@ const CaptainPracticeCard: React.FC<{
 }> = ({ onOpenJudgeTour, onNavigateTab }) => {
 
   const [forecast, setForecast] = useState<NetsForecastResponse | null>(null);
+  const [audit, setAudit] = useState<NetsAuditSummaryResponse | null>(null);
+  const [workflow, setWorkflow] = useState<NetsWorkflowStatusResponse | null>(null);
   const [forecastLoading, setForecastLoading] = useState(true);
   const [forecastErr, setForecastErr] = useState<string | null>(null);
   const [selectedSlotKey, setSelectedSlotKey] = useState<string>("");
@@ -509,6 +591,14 @@ const CaptainPracticeCard: React.FC<{
   const [actionErr, setActionErr] = useState<string | null>(null);
   const [activePlan, setActivePlan] = useState<NetsPlanViewResponse | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const refreshAudit = useCallback(async () => {
+    try {
+      setAudit(await fetchNetsAudit());
+    } catch {
+      // Non-fatal telemetry strip
+    }
+  }, []);
 
   const loadForecast = useCallback(async () => {
     setForecastLoading(true);
@@ -528,7 +618,32 @@ const CaptainPracticeCard: React.FC<{
 
   useEffect(() => {
     void loadForecast();
-  }, [loadForecast]);
+    void refreshAudit();
+  }, [loadForecast, refreshAudit]);
+
+  useEffect(() => {
+    if (!activePlan) {
+      setWorkflow(null);
+      return;
+    }
+    let cancelled = false;
+    const pollWf = async () => {
+      try {
+        const wf = await fetchNetsWorkflow(activePlan.planId);
+        if (!cancelled) setWorkflow(wf);
+      } catch {
+        // Non-fatal
+      }
+    };
+    void pollWf();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void pollWf();
+    }, 3500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activePlan]);
 
   const selectedSlot = forecast?.slots.find((s) => s.slotKey === selectedSlotKey) ?? null;
 
@@ -571,6 +686,7 @@ const CaptainPracticeCard: React.FC<{
       const { cancelToken: _omitted, ...publicView } = created;
       void _omitted;
       setActivePlan(publicView);
+      void refreshAudit();
     } catch (err) {
       setActionErr(err instanceof Error ? err.message : "Could not create practice link");
     } finally {
@@ -597,6 +713,7 @@ const CaptainPracticeCard: React.FC<{
         revision: updated.revision,
       });
       setActivePlan(updated);
+      void refreshAudit();
     } catch (err) {
       setActionErr(err instanceof Error ? err.message : "Cancellation failed");
     } finally {
@@ -669,6 +786,8 @@ const CaptainPracticeCard: React.FC<{
           </div>
         </div>
       </section>
+
+      <CedarAuditBar audit={audit} />
 
       <div className="nets-grid">
         {/* Captain Setup Card */}
@@ -817,6 +936,7 @@ const CaptainPracticeCard: React.FC<{
               )}
 
               <VoiceButtons plan={activePlan} />
+              <WorkflowStepper wf={workflow} />
               <CedarDetails plan={activePlan} />
             </div>
           )}

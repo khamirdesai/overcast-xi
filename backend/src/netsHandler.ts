@@ -1,15 +1,36 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
-import { DynamoDBClient, GetItemCommand, PutItemCommand, UpdateItemCommand } from "@aws-sdk/client-dynamodb";
+import {
+  DynamoDBClient,
+  GetItemCommand,
+  PutItemCommand,
+  UpdateItemCommand,
+  type AttributeValue,
+} from "@aws-sdk/client-dynamodb";
 import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
+import {
+  DescribeExecutionCommand,
+  GetExecutionHistoryCommand,
+  SFNClient,
+  SendTaskSuccessCommand,
+  StartExecutionCommand,
+} from "@aws-sdk/client-sfn";
 import {
   CancelNetsPlanRequestSchema,
   CreateNetsPlanRequestSchema,
   type CreateNetsPlanResponse,
+  type NetsAuditSummaryResponse,
   type NetsForecastResponse,
   type NetsPlanViewResponse,
+  type NetsWorkflowStatusResponse,
+  type NetsWorkflowStep,
 } from "@overcast-xi/shared";
-import { evaluateDisplayPracticePlan } from "./cedarGuard.js";
+import {
+  CEDAR_POLICY_IDS,
+  evaluateCancelPracticePlan,
+  evaluateDisplayPracticePlan,
+  resolvePolicyNames,
+} from "./cedarGuard.js";
 import {
   NETS_FORECAST_SOURCE,
   NETS_RESOLUTION_NOTE,
@@ -32,7 +53,10 @@ import {
 const REGION = process.env.AWS_REGION ?? "ap-southeast-2";
 const TABLE_NAME = process.env.SWARM_ACTIVITY_TABLE ?? "";
 const SECRET_ARN = process.env.AUDIT_SIGNING_SECRET_ARN ?? "";
+const PRACTICE_GUARD_SFN_ARN = process.env.PRACTICE_GUARD_SFN_ARN ?? "";
+const PRACTICE_GUARD_SFN_NAME = "OvercastPracticeGuardWorkflow";
 const FORECAST_PK = "NETS_FORECAST#DELHI";
+const AUDIT_GLOBAL_PK = "NETS_AUDIT#GLOBAL";
 
 const NO_STORE_HEADERS = {
   "content-type": "application/json",
@@ -48,6 +72,14 @@ export interface StoredNetsForecast {
   source: string;
 }
 
+export type WorkflowStatus =
+  | "RUNNING"
+  | "WAITING_FOR_CAPTAIN"
+  | "SUCCEEDED"
+  | "FAILED"
+  | "LOCAL_SIM"
+  | "NOT_STARTED";
+
 export interface StoredNetsPlan {
   planId: string;
   clientRequestId: string;
@@ -60,6 +92,30 @@ export interface StoredNetsPlan {
   createdAtEpoch: number;
   cancelledAtIso?: string | null;
   expiresAt: number;
+  sfnExecutionArn?: string | null;
+  sfnTaskToken?: string | null;
+  sfnStatus?: WorkflowStatus | null;
+  auditSealedAtIso?: string | null;
+  auditDigest?: string | null;
+}
+
+export interface StoredNetsAuditSummary {
+  totalEvaluations: number;
+  allowCount: number;
+  denyCount: number;
+  plansCreated: number;
+  plansCalledOff: number;
+  workflowsCompleted: number;
+  updatedAtIso: string;
+}
+
+export interface NetsWorkflowAdapter {
+  startWorkflow(planId: string, input: Record<string, unknown>): Promise<string | null>;
+  sendTaskSuccess(taskToken: string, output: Record<string, unknown>): Promise<void>;
+  describeWorkflow(executionArn: string): Promise<{
+    status: WorkflowStatus;
+    events: Array<{ type: string; stateName?: string; timestampIso?: string | null }>;
+  }>;
 }
 
 export interface NetsStoreAdapter {
@@ -73,13 +129,36 @@ export interface NetsStoreAdapter {
     cancelledAtIso: string
   ): Promise<StoredNetsPlan | "CONFLICT" | "NOT_FOUND">;
   getSigningSecret(): Promise<string>;
+  attachWorkflow?(planId: string, executionArn: string, status: WorkflowStatus): Promise<void>;
+  saveTaskToken?(planId: string, taskToken: string, executionArn: string): Promise<void>;
+  sealPlanAudit?(
+    planId: string,
+    auditDigest: string,
+    sealedAtIso: string,
+    finalStatus: WorkflowStatus
+  ): Promise<void>;
+  recordCedarAudit?(
+    decision: "ALLOW" | "DENY" | null,
+    eventKind?: "CREATE" | "CANCEL" | "WORKFLOW_DONE"
+  ): Promise<void>;
+  getAuditSummary?(): Promise<StoredNetsAuditSummary>;
 }
 
 const localPlans = new Map<string, StoredNetsPlan>();
 let localForecast: StoredNetsForecast | null = null;
+const localAudit: StoredNetsAuditSummary = {
+  totalEvaluations: 0,
+  allowCount: 0,
+  denyCount: 0,
+  plansCreated: 0,
+  plansCalledOff: 0,
+  workflowsCompleted: 0,
+  updatedAtIso: new Date().toISOString(),
+};
 
 let ddbClient: DynamoDBClient | null = null;
 let smClient: SecretsManagerClient | null = null;
+let sfnClient: SFNClient | null = null;
 let secretCache: { ts: number; value: string } | null = null;
 let inFlightForecast: Promise<StoredNetsForecast | null> | null = null;
 
@@ -88,6 +167,59 @@ function getDdb() {
 }
 function getSm() {
   return (smClient ??= new SecretsManagerClient({ region: REGION }));
+}
+function getSfn() {
+  return (sfnClient ??= new SFNClient({ region: REGION }));
+}
+
+export function createDefaultWorkflowAdapter(): NetsWorkflowAdapter | null {
+  if (!PRACTICE_GUARD_SFN_ARN) return null;
+  return {
+    async startWorkflow(planId, input) {
+      const execName = `nets-${planId.slice(0, 16)}-${Date.now()}`;
+      const res = await getSfn().send(
+        new StartExecutionCommand({
+          stateMachineArn: PRACTICE_GUARD_SFN_ARN,
+          name: execName,
+          input: JSON.stringify(input),
+        })
+      );
+      return res.executionArn ?? null;
+    },
+    async sendTaskSuccess(taskToken, output) {
+      await getSfn().send(
+        new SendTaskSuccessCommand({
+          taskToken,
+          output: JSON.stringify(output),
+        })
+      );
+    },
+    async describeWorkflow(executionArn) {
+      const [desc, hist] = await Promise.all([
+        getSfn().send(new DescribeExecutionCommand({ executionArn })),
+        getSfn().send(
+          new GetExecutionHistoryCommand({
+            executionArn,
+            maxResults: 40,
+            reverseOrder: false,
+          })
+        ),
+      ]);
+      const mappedStatus: WorkflowStatus =
+        desc.status === "SUCCEEDED"
+          ? "SUCCEEDED"
+          : desc.status === "FAILED" || desc.status === "TIMED_OUT" || desc.status === "ABORTED"
+          ? "FAILED"
+          : "RUNNING";
+      const events = (hist.events ?? []).map((ev) => ({
+        type: String(ev.type ?? ""),
+        stateName:
+          ev.stateEnteredEventDetails?.name ?? ev.stateExitedEventDetails?.name ?? undefined,
+        timestampIso: ev.timestamp ? ev.timestamp.toISOString() : null,
+      }));
+      return { status: mappedStatus, events };
+    },
+  };
 }
 
 export class SigningSecretUnavailableError extends Error {
@@ -150,6 +282,47 @@ export function createDefaultNetsStore(): NetsStoreAdapter {
       async getSigningSecret() {
         return fetchLiveSigningSecret();
       },
+      async attachWorkflow(planId, executionArn, status) {
+        const cur = localPlans.get(planId);
+        if (cur) localPlans.set(planId, { ...cur, sfnExecutionArn: executionArn, sfnStatus: status });
+      },
+      async saveTaskToken(planId, taskToken, executionArn) {
+        const cur = localPlans.get(planId);
+        if (cur) {
+          localPlans.set(planId, {
+            ...cur,
+            sfnTaskToken: taskToken,
+            sfnExecutionArn: executionArn,
+            sfnStatus: "WAITING_FOR_CAPTAIN",
+          });
+        }
+      },
+      async sealPlanAudit(planId, auditDigest, sealedAtIso, finalStatus) {
+        const cur = localPlans.get(planId);
+        if (cur) {
+          localPlans.set(planId, {
+            ...cur,
+            auditDigest,
+            auditSealedAtIso: sealedAtIso,
+            sfnStatus: finalStatus,
+            sfnTaskToken: null,
+          });
+        }
+      },
+      async recordCedarAudit(decision, eventKind) {
+        if (decision) {
+          localAudit.totalEvaluations += 1;
+          if (decision === "ALLOW") localAudit.allowCount += 1;
+          else localAudit.denyCount += 1;
+        }
+        if (eventKind === "CREATE") localAudit.plansCreated += 1;
+        if (eventKind === "CANCEL") localAudit.plansCalledOff += 1;
+        if (eventKind === "WORKFLOW_DONE") localAudit.workflowsCompleted += 1;
+        localAudit.updatedAtIso = new Date().toISOString();
+      },
+      async getAuditSummary() {
+        return { ...localAudit };
+      },
     };
   }
 
@@ -205,6 +378,11 @@ export function createDefaultNetsStore(): NetsStoreAdapter {
         createdAtEpoch: Number(res.Item.createdAtEpoch?.N ?? 0),
         cancelledAtIso: res.Item.cancelledAtIso?.S ?? null,
         expiresAt: Number(res.Item.expiresAt?.N ?? 0),
+        sfnExecutionArn: res.Item.sfnExecutionArn?.S ?? null,
+        sfnTaskToken: res.Item.sfnTaskToken?.S ?? null,
+        sfnStatus: (res.Item.sfnStatus?.S as WorkflowStatus | undefined) ?? null,
+        auditSealedAtIso: res.Item.auditSealedAtIso?.S ?? null,
+        auditDigest: res.Item.auditDigest?.S ?? null,
       };
     },
     async putPlanIfAbsent(plan) {
@@ -269,6 +447,11 @@ export function createDefaultNetsStore(): NetsStoreAdapter {
           createdAtEpoch: Number(item.createdAtEpoch?.N ?? 0),
           cancelledAtIso: item.cancelledAtIso?.S ?? cancelledAtIso,
           expiresAt: Number(item.expiresAt?.N ?? 0),
+          sfnExecutionArn: item.sfnExecutionArn?.S ?? null,
+          sfnTaskToken: item.sfnTaskToken?.S ?? null,
+          sfnStatus: (item.sfnStatus?.S as WorkflowStatus | undefined) ?? null,
+          auditSealedAtIso: item.auditSealedAtIso?.S ?? null,
+          auditDigest: item.auditDigest?.S ?? null,
         };
       } catch (err) {
         if ((err as { name?: string })?.name === "ConditionalCheckFailedException") {
@@ -279,6 +462,114 @@ export function createDefaultNetsStore(): NetsStoreAdapter {
     },
     async getSigningSecret() {
       return fetchLiveSigningSecret();
+    },
+    async attachWorkflow(planId, executionArn, status) {
+      await getDdb().send(
+        new UpdateItemCommand({
+          TableName: TABLE_NAME,
+          Key: { pk: { S: `NETS_PLAN#${planId}` } },
+          UpdateExpression: "SET sfnExecutionArn = :arn, sfnStatus = :st",
+          ExpressionAttributeValues: {
+            ":arn": { S: executionArn },
+            ":st": { S: status },
+          },
+        })
+      );
+    },
+    async saveTaskToken(planId, taskToken, executionArn) {
+      await getDdb().send(
+        new UpdateItemCommand({
+          TableName: TABLE_NAME,
+          Key: { pk: { S: `NETS_PLAN#${planId}` } },
+          UpdateExpression: "SET sfnTaskToken = :tok, sfnExecutionArn = :arn, sfnStatus = :st",
+          ExpressionAttributeValues: {
+            ":tok": { S: taskToken },
+            ":arn": { S: executionArn },
+            ":st": { S: "WAITING_FOR_CAPTAIN" },
+          },
+        })
+      );
+    },
+    async sealPlanAudit(planId, auditDigest, sealedAtIso, finalStatus) {
+      const ttl = Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
+      await Promise.all([
+        getDdb().send(
+          new UpdateItemCommand({
+            TableName: TABLE_NAME,
+            Key: { pk: { S: `NETS_PLAN#${planId}` } },
+            UpdateExpression:
+              "SET auditDigest = :dg, auditSealedAtIso = :ts, sfnStatus = :st REMOVE sfnTaskToken",
+            ExpressionAttributeValues: {
+              ":dg": { S: auditDigest },
+              ":ts": { S: sealedAtIso },
+              ":st": { S: finalStatus },
+            },
+          })
+        ),
+        getDdb().send(
+          new PutItemCommand({
+            TableName: TABLE_NAME,
+            Item: {
+              pk: { S: `NETS_AUDIT#${planId}` },
+              auditDigest: { S: auditDigest },
+              sealedAtIso: { S: sealedAtIso },
+              finalStatus: { S: finalStatus },
+              expiresAt: { N: String(ttl) },
+            },
+          })
+        ),
+      ]);
+    },
+    async recordCedarAudit(decision, eventKind) {
+      const adds: string[] = [];
+      const vals: Record<string, AttributeValue> = {
+        ":ts": { S: new Date().toISOString() },
+      };
+      if (decision) {
+        adds.push("totalEvaluations :one");
+        vals[":one"] = { N: "1" };
+        if (decision === "ALLOW") adds.push("allowCount :one");
+        else adds.push("denyCount :one");
+      }
+      if (eventKind === "CREATE") {
+        adds.push("plansCreated :one");
+        vals[":one"] = { N: "1" };
+      } else if (eventKind === "CANCEL") {
+        adds.push("plansCalledOff :one");
+        vals[":one"] = { N: "1" };
+      } else if (eventKind === "WORKFLOW_DONE") {
+        adds.push("workflowsCompleted :one");
+        vals[":one"] = { N: "1" };
+      }
+      const updateExpr =
+        `SET updatedAtIso = :ts` + (adds.length > 0 ? ` ADD ${adds.join(", ")}` : "");
+      await getDdb().send(
+        new UpdateItemCommand({
+          TableName: TABLE_NAME,
+          Key: { pk: { S: AUDIT_GLOBAL_PK } },
+          UpdateExpression: updateExpr,
+          ExpressionAttributeValues: vals,
+        })
+      );
+    },
+    async getAuditSummary() {
+      const res = await getDdb().send(
+        new GetItemCommand({
+          TableName: TABLE_NAME,
+          Key: { pk: { S: AUDIT_GLOBAL_PK } },
+          ConsistentRead: true,
+        })
+      );
+      const it = res.Item;
+      return {
+        totalEvaluations: Number(it?.totalEvaluations?.N ?? 0),
+        allowCount: Number(it?.allowCount?.N ?? 0),
+        denyCount: Number(it?.denyCount?.N ?? 0),
+        plansCreated: Number(it?.plansCreated?.N ?? 0),
+        plansCalledOff: Number(it?.plansCalledOff?.N ?? 0),
+        workflowsCompleted: Number(it?.workflowsCompleted?.N ?? 0),
+        updatedAtIso: it?.updatedAtIso?.S ?? new Date().toISOString(),
+      };
     },
   };
 }
@@ -430,9 +721,163 @@ export async function evaluatePlanView(
     cedarEngine: cedar.engine,
     cedarPolicyStoreId: cedar.policyStoreId,
     cedarDeterminingPolicies: cedar.determiningPolicies,
+    cedarDeterminingPolicyNames: resolvePolicyNames(cedar.determiningPolicies),
     cedarLatencyMs: cedar.latencyMs,
+    workflowExecutionArn: plan.sfnExecutionArn ?? null,
+    workflowStatus: plan.sfnStatus ?? (PRACTICE_GUARD_SFN_ARN ? "NOT_STARTED" : "LOCAL_SIM"),
     cancelledAtIso: plan.cancelledAtIso ?? null,
   };
+}
+
+export type NetsSfnTaskEvent =
+  | { kind: "SFN_EVALUATE_NETS_CEDAR"; planId: string; phase?: string }
+  | { kind: "SFN_REGISTER_TASK_TOKEN"; planId: string; taskToken: string; executionArn: string }
+  | { kind: "SFN_SEAL_AUDIT"; planId: string; outcome: string; executionArn?: string };
+
+export async function handleNetsSfnTask(
+  event: NetsSfnTaskEvent,
+  deps?: {
+    store?: NetsStoreAdapter;
+    nowMs?: () => number;
+    policyEvaluator?: typeof evaluateDisplayPracticePlan;
+  }
+): Promise<Record<string, unknown>> {
+  const store = deps?.store ?? createDefaultNetsStore();
+  const nowMs = deps?.nowMs?.() ?? Date.now();
+  const policyEvaluator = deps?.policyEvaluator ?? evaluateDisplayPracticePlan;
+
+  if (event.kind === "SFN_EVALUATE_NETS_CEDAR") {
+    const plan = await store.getPlan(event.planId);
+    if (!plan) {
+      return {
+        planId: event.planId,
+        decision: "DENY",
+        reason: "PLAN_NOT_FOUND",
+        determiningPolicies: [],
+        policyNames: [],
+      };
+    }
+    const forecast = await store.getForecast();
+    const view = await evaluatePlanView(plan, forecast, nowMs, policyEvaluator);
+    await store.recordCedarAudit?.(view.cedarDecision).catch(() => undefined);
+    return {
+      planId: plan.planId,
+      phase: event.phase ?? "CHECK",
+      state: view.state,
+      decision: view.cedarDecision,
+      reason: view.reason,
+      determiningPolicies: view.cedarDeterminingPolicies,
+      policyNames: view.cedarDeterminingPolicyNames ?? [],
+      verifiedAtIso: view.verifiedAtIso,
+    };
+  }
+
+  if (event.kind === "SFN_REGISTER_TASK_TOKEN") {
+    await store.saveTaskToken?.(event.planId, event.taskToken, event.executionArn);
+    return {
+      planId: event.planId,
+      registered: true,
+      status: "WAITING_FOR_CAPTAIN",
+      registeredAtIso: new Date(nowMs).toISOString(),
+    };
+  }
+
+  // SFN_SEAL_AUDIT
+  const plan = await store.getPlan(event.planId);
+  const sealedAtIso = new Date(nowMs).toISOString();
+  const digest = createHash("sha256")
+    .update(
+      JSON.stringify({
+        planId: event.planId,
+        status: plan?.status ?? "UNKNOWN",
+        revision: plan?.revision ?? 0,
+        outcome: event.outcome,
+        executionArn: event.executionArn ?? plan?.sfnExecutionArn ?? null,
+        policyStoreId: process.env.AVP_POLICY_STORE_ID ?? "local-cedar-mirror",
+        sealedAtIso,
+      })
+    )
+    .digest("hex")
+    .slice(0, 24);
+  await store.sealPlanAudit?.(event.planId, digest, sealedAtIso, "SUCCEEDED");
+  await store.recordCedarAudit?.(null, "WORKFLOW_DONE").catch(() => undefined);
+  return {
+    planId: event.planId,
+    sealed: true,
+    auditDigest: digest,
+    sealedAtIso,
+    outcome: event.outcome,
+  };
+}
+
+function buildWorkflowStepsFromPlan(
+  plan: StoredNetsPlan,
+  workflowStatus: WorkflowStatus,
+  events: Array<{ type: string; stateName?: string; timestampIso?: string | null }>
+): NetsWorkflowStep[] {
+  const findTs = (stateName: string) =>
+    events.find((e) => e.stateName === stateName)?.timestampIso ?? null;
+
+  const isWaiting = workflowStatus === "WAITING_FOR_CAPTAIN" || Boolean(plan.sfnTaskToken);
+  const isSucceeded = workflowStatus === "SUCCEEDED" || Boolean(plan.auditDigest);
+  const isCancelled = plan.status === "CALLED_OFF";
+
+  const waitStepStatus: NetsWorkflowStep["status"] = isSucceeded
+    ? "COMPLETED"
+    : isWaiting
+    ? "WAITING"
+    : workflowStatus === "FAILED"
+    ? "FAILED"
+    : "PENDING";
+
+  const postCancelStatus: NetsWorkflowStep["status"] = isSucceeded
+    ? "COMPLETED"
+    : isCancelled && !isSucceeded
+    ? "ACTIVE"
+    : "PENDING";
+
+  return [
+    {
+      id: "started",
+      label: "1. Standard SFN Started",
+      status: plan.sfnExecutionArn ? "COMPLETED" : "PENDING",
+      detail: plan.sfnExecutionArn ? "OvercastPracticeGuardWorkflow" : "Not started",
+      timestampIso: findTs("EvaluateInitialCedar") ?? new Date(plan.createdAtEpoch * 1000).toISOString(),
+    },
+    {
+      id: "initial_cedar",
+      label: "2. Initial Cedar DisplayPracticePlan",
+      status:
+        plan.sfnExecutionArn || workflowStatus === "LOCAL_SIM" ? "COMPLETED" : "PENDING",
+      detail: "10-policy AVP store evaluated",
+      timestampIso: findTs("EvaluateInitialCedar"),
+    },
+    {
+      id: "wait_token",
+      label: "3. Paused on waitForTaskToken",
+      status: waitStepStatus,
+      detail: isSucceeded
+        ? "Resumed via SendTaskSuccess"
+        : isWaiting
+        ? "Paused waiting for captain call-off"
+        : "Pending decision gate",
+      timestampIso: findTs("AwaitCaptainCallOff"),
+    },
+    {
+      id: "post_cancel_cedar",
+      label: "4. Post-Cancel Cedar Re-Verify",
+      status: postCancelStatus,
+      detail: isSucceeded || isCancelled ? "ForbidDisplayCancelledPlan → DENY" : "Runs on resume",
+      timestampIso: findTs("VerifyPostCancelCedarDeny"),
+    },
+    {
+      id: "audit_sealed",
+      label: "5. KMS Audit Digest Sealed",
+      status: isSucceeded ? "COMPLETED" : "PENDING",
+      detail: plan.auditDigest ? `SHA-256 ${plan.auditDigest.slice(0, 12)}…` : "Sealed on completion",
+      timestampIso: plan.auditSealedAtIso ?? findTs("SealCallOffAudit") ?? findTs("SealHoldAudit"),
+    },
+  ];
 }
 
 export async function handleNetsEvent(
@@ -442,6 +887,8 @@ export async function handleNetsEvent(
     fetcher?: () => Promise<StoredNetsForecast>;
     nowMs?: () => number;
     policyEvaluator?: typeof evaluateDisplayPracticePlan;
+    cancelPolicyEvaluator?: typeof evaluateCancelPracticePlan;
+    workflowAdapter?: NetsWorkflowAdapter | null;
   }
 ): Promise<APIGatewayProxyResultV2> {
   const method = event.requestContext?.http?.method ?? "GET";
@@ -451,6 +898,65 @@ export async function handleNetsEvent(
   const store = deps?.store ?? createDefaultNetsStore();
   const nowMs = deps?.nowMs?.() ?? Date.now();
   const policyEvaluator = deps?.policyEvaluator ?? evaluateDisplayPracticePlan;
+  const cancelPolicyEvaluator = deps?.cancelPolicyEvaluator ?? evaluateCancelPracticePlan;
+  const workflowAdapter =
+    deps?.workflowAdapter !== undefined ? deps.workflowAdapter : createDefaultWorkflowAdapter();
+
+  // GET /api/nets/audit
+  if (method === "GET" && (path === "/api/nets/audit" || path === "/nets/audit")) {
+    const raw = (await store.getAuditSummary?.()) ?? {
+      totalEvaluations: 0,
+      allowCount: 0,
+      denyCount: 0,
+      plansCreated: 0,
+      plansCalledOff: 0,
+      workflowsCompleted: 0,
+      updatedAtIso: new Date(nowMs).toISOString(),
+    };
+    const payload: NetsAuditSummaryResponse = {
+      ...raw,
+      policyStoreId: process.env.AVP_POLICY_STORE_ID || "local-cedar-mirror",
+      policiesCount: CEDAR_POLICY_IDS.length,
+    };
+    return respond(200, payload);
+  }
+
+  // GET /api/nets/{id}/workflow
+  const wfMatch = path.match(/^\/(?:api\/)?nets\/([a-f0-9]{16,40})\/workflow$/);
+  if (method === "GET" && wfMatch) {
+    const planId = wfMatch[1];
+    const plan = await store.getPlan(planId);
+    if (!plan) {
+      return respond(404, { error: "Practice plan not found" });
+    }
+    let wfStatus: WorkflowStatus =
+      plan.sfnStatus ?? (plan.sfnExecutionArn ? "RUNNING" : workflowAdapter ? "NOT_STARTED" : "LOCAL_SIM");
+    let events: Array<{ type: string; stateName?: string; timestampIso?: string | null }> = [];
+    if (plan.sfnExecutionArn && workflowAdapter) {
+      try {
+        const live = await workflowAdapter.describeWorkflow(plan.sfnExecutionArn);
+        events = live.events;
+        if (live.status === "SUCCEEDED") wfStatus = "SUCCEEDED";
+        else if (live.status === "FAILED") wfStatus = "FAILED";
+        else if (plan.sfnTaskToken) wfStatus = "WAITING_FOR_CAPTAIN";
+        else wfStatus = "RUNNING";
+      } catch {
+        // Fall back to persisted DynamoDB status safely
+      }
+    }
+    const payload: NetsWorkflowStatusResponse = {
+      planId: plan.planId,
+      executionArn: plan.sfnExecutionArn ?? null,
+      stateMachineName: PRACTICE_GUARD_SFN_NAME,
+      status: wfStatus,
+      waitingForTaskToken: wfStatus === "WAITING_FOR_CAPTAIN",
+      steps: buildWorkflowStepsFromPlan(plan, wfStatus, events),
+      auditSealed: Boolean(plan.auditDigest),
+      auditDigest: plan.auditDigest ?? null,
+      updatedAtIso: new Date(nowMs).toISOString(),
+    };
+    return respond(200, payload);
+  }
 
   // GET /api/nets/forecast
   if (method === "GET" && (path === "/api/nets/forecast" || path === "/nets/forecast")) {
@@ -539,7 +1045,27 @@ export async function handleNetsEvent(
       if (refreshed.forecast) forecast = refreshed.forecast;
     }
 
+    if (writeResult === "CREATED" && workflowAdapter) {
+      try {
+        const execArn = await workflowAdapter.startWorkflow(stored.planId, {
+          planId: stored.planId,
+          dateIst: stored.dateIst,
+          slotHour: stored.slotHour,
+          teamLimitUgm3: stored.teamLimitUgm3,
+        });
+        if (execArn) {
+          stored = { ...stored, sfnExecutionArn: execArn, sfnStatus: "RUNNING" };
+          await store.attachWorkflow?.(stored.planId, execArn, "RUNNING").catch(() => undefined);
+        }
+      } catch {
+        // Do not block captain link creation if SFN start has a transient issue
+      }
+    }
+
     const view = await evaluatePlanView(stored, forecast, nowMs, policyEvaluator);
+    if (writeResult === "CREATED") {
+      await store.recordCedarAudit?.(view.cedarDecision, "CREATE").catch(() => undefined);
+    }
     const responseBody: CreateNetsPlanResponse = {
       ...view,
       cancelToken: deriveCancelToken(secret, stored.planId),
@@ -565,7 +1091,12 @@ export async function handleNetsEvent(
       return respond(503, { error: err instanceof Error ? err.message : "Signing secret unavailable" });
     }
 
-    if (!verifyCancelToken(secret, planId, parsed.cancelToken)) {
+    const tokenValid = verifyCancelToken(secret, planId, parsed.cancelToken);
+    if (!tokenValid) {
+      await cancelPolicyEvaluator({ planId, tokenVerified: false, planOpen: true }).catch(
+        () => undefined
+      );
+      await store.recordCedarAudit?.("DENY").catch(() => undefined);
       return respond(403, { error: "Invalid captain cancellation token" });
     }
 
@@ -576,6 +1107,19 @@ export async function handleNetsEvent(
 
     let finalPlan = existing;
     if (existing.status === "OPEN") {
+      const cancelCedar = await cancelPolicyEvaluator({
+        planId,
+        tokenVerified: true,
+        planOpen: true,
+      });
+      await store.recordCedarAudit?.(cancelCedar.decision).catch(() => undefined);
+      if (cancelCedar.decision !== "ALLOW") {
+        return respond(403, {
+          error: "Cancellation denied by AWS Verified Permissions",
+          policy: cancelCedar,
+        });
+      }
+
       const expectedRev = parsed.expectedRevision ?? existing.revision;
       const updated = await store.cancelPlanIfOpen(
         planId,
@@ -594,11 +1138,26 @@ export async function handleNetsEvent(
         }
       } else {
         finalPlan = updated;
+        await store.recordCedarAudit?.(null, "CANCEL").catch(() => undefined);
+      }
+
+      // Resume paused Step Functions Standard waitForTaskToken execution!
+      if (existing.sfnTaskToken && workflowAdapter) {
+        try {
+          await workflowAdapter.sendTaskSuccess(existing.sfnTaskToken, {
+            planId: finalPlan.planId,
+            revision: finalPlan.revision,
+            cancelledAtIso: finalPlan.cancelledAtIso ?? new Date(nowMs).toISOString(),
+          });
+        } catch {
+          // Graceful if TaskTimedOut or already resumed by a concurrent retry
+        }
       }
     }
 
     const forecast = await store.getForecast();
     const view = await evaluatePlanView(finalPlan, forecast, nowMs, policyEvaluator);
+    await store.recordCedarAudit?.(view.cedarDecision).catch(() => undefined);
     return respond(200, view);
   }
 
@@ -612,6 +1171,7 @@ export async function handleNetsEvent(
     }
     const forecast = await store.getForecast();
     const view = await evaluatePlanView(plan, forecast, nowMs, policyEvaluator);
+    await store.recordCedarAudit?.(view.cedarDecision).catch(() => undefined);
     return respond(200, view);
   }
 

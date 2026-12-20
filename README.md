@@ -2,13 +2,15 @@
 
 [![CI](https://github.com/khamirdesai/overcast-xi/actions/workflows/ci.yml/badge.svg)](https://github.com/khamirdesai/overcast-xi/actions/workflows/ci.yml)
 
-> **Should the team leave for winter cricket practice in Delhi?** Overcast XI gives captains one shareable live link (`/nets/{id}`) re-verified on every player open by **Amazon Verified Permissions (5 AWS Cedar policies in `GYFcYUWDui9diiBGP2696R`)**, **16 live AWS services in `ap-southeast-2`**, hourly **EventBridge** forecast refreshes, **DynamoDB** conditional revisions + TTL, **Secrets Manager** HMAC cancellation tokens, and bilingual **Amazon Polly (`en-IN`/`hi-IN`)** — backed by leak-free December 2024 Wazirpur outcome evidence.
+> **Should the team leave for winter cricket practice in Delhi?** Overcast XI gives captains one shareable live link (`/nets/{id}`) re-verified on every player open by **Amazon Verified Permissions (10 AWS Cedar policies — 5 permit + 5 explicit forbid — in `GYFcYUWDui9diiBGP2696R`)**, a real **AWS Step Functions Standard `waitForTaskToken` workflow (`OvercastPracticeGuardWorkflow`)**, **16 live AWS services in `ap-southeast-2`**, hourly **EventBridge** forecast refreshes, **DynamoDB** conditional revisions + TTL + live Cedar audit ledger, **Secrets Manager** HMAC cancellation tokens, and bilingual **Amazon Polly (`en-IN`/`hi-IN`)** — backed by leak-free December 2024 Wazirpur outcome evidence.
 
 - **Try `"Before You Leave"` Live (Zero-Login `/judge`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com/judge
 - **Live Deployed App (`ap-southeast-2`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com
-- **Live AWS Cedar Policy Store (Verified Permissions):** `GYFcYUWDui9diiBGP2696R` (5 policies · [policies/overcast-xi.cedar](policies/overcast-xi.cedar))
+- **Live AWS Cedar Policy Store (Verified Permissions):** `GYFcYUWDui9diiBGP2696R` (10 policies: 5 permit + 5 forbid · [policies/overcast-xi.cedar](policies/overcast-xi.cedar))
+- **Live Step Functions Standard Workflow (`waitForTaskToken`):** `OvercastPracticeGuardWorkflow` (`tracingEnabled: true`)
 - **Live CloudWatch Ops Dashboard (`ap-southeast-2`):** [OvercastXiOpsDashboard](https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#dashboards:name=OvercastXiOpsDashboard)
 - **Live Composite SLO Alarm (`ap-southeast-2`):** `OvercastXiSloCompositeAlarm`
+- **Engineering Decisions (`ADR-01`–`ADR-15`):** [docs/DECISIONS.md](docs/DECISIONS.md) · **Live Smoke Script (`10/10`):** [scripts/live_smoke.mjs](scripts/live_smoke.mjs)
 - **Built for:** WeMakeDevs × AWS Winter Hacks (Bharat Builds Tour Event 03)
 - **AWS Open Source Stack:** **AWS Cedar** (`policies/overcast-xi.cedar`) · **AWS CDK v2** (`infra/lib/overcast-xi-stack.ts`) · **AWS SDK for JavaScript v3** (`@aws-sdk/*`) · **CloudWatch Embedded Metric Format (EMF)** · **Agent Toolkit for AWS**
 
@@ -20,7 +22,7 @@
 |---|---|---|
 | **1. Set rule & create link** | Captain at `/judge` | Picks an eligible future `11:00` or `13:00 IST` Pitampura slot and chooses a team PM2.5 cutoff (**unset by default; team rule only — not medical clearance**). `POST /api/nets` writes a conditional DynamoDB item (`revision: 1`, `expiresAt` TTL) and returns an HMAC `cancelToken` stored **only in `sessionStorage`**. |
 | **2. Re-verify on every open** | Player at `/nets/{id}` | Mobile-first standalone card (`0px` overflow at `360×800`) polls every 5s while visible with `Cache-Control: no-store`. `GET /api/nets/{id}` runs **AWS Verified Permissions `IsAuthorized` (`DisplayPracticePlan`)** using tenths-of-µg/m³ Long math (`forecastDeciUgM3 < teamLimitDeciUgM3`), never leaking `cancelToken`. |
-| **3. Call off live** | Captain clicks **Call off practice** | `POST /api/nets/{id}/cancel` verifies `cancelToken` with `timingSafeEqual` and executes a conditional DynamoDB `UpdateItem` (`OPEN` → `CALLED_OFF`, `rev 1 → 2`). Players immediately see **falling bails**, live Cedar **`DENY`**, and can play the **Hindi (`hi-IN`) / English (`en-IN`) Amazon Polly** brief. |
+| **3. Call off live** | Captain clicks **Call off practice** | `POST /api/nets/{id}/cancel` verifies `cancelToken` with `timingSafeEqual`, checks live **AWS Cedar `CancelPracticePlan`**, runs a conditional DynamoDB `UpdateItem` (`OPEN` → `CALLED_OFF`, `rev 1 → 2`), and resumes **`OvercastPracticeGuardWorkflow`** via **`SendTaskSuccess`** (re-verifying Cedar `ForbidDisplayCancelledPlan → DENY` and sealing a KMS SHA-256 audit digest). Players see **falling bails** and can play the **Hindi (`hi-IN`) / English (`en-IN`) Amazon Polly** brief. |
 
 ### Honest December 2024 Wazirpur Evidence & Model Limitations
 - **19 Dec 2024 (11 AM → 1 PM IST):** PM2.5 dropped **`552 → 298 µg/m³`** (`254` lower two hours later).
@@ -42,9 +44,9 @@
 
 ## Visual Product Tour (Captured Live from AWS Deployment)
 
-| Captain Hero (`/judge` · Before You Leave) | Player Mobile View (`PROVISIONAL` · 360px) | Player Called Off (`CALLED_OFF` · Cedar `DENY`) |
+| Captain Hero (`/judge` · 10-Policy Audit Bar + `WAITING FOR CAPTAIN`) | SFN `SUCCEEDED` + KMS Seal + `ForbidDisplayCancelledPlan` | Player Mobile View (`CALLED OFF` · 360px) |
 |---|---|---|
-| ![Captain Before You Leave View](docs/screenshots/nets-captain.png) | ![Player Provisional Mobile View](docs/screenshots/nets-player-provisional.png) | ![Player Called Off Falling Bails](docs/screenshots/nets-player-called-off.png) |
+| ![Captain Before You Leave View](docs/screenshots/nets-captain.png) | ![Step Functions waitForTaskToken SUCCEEDED](docs/screenshots/nets-workflow-sfn.png) | ![Player Called Off Falling Bails](docs/screenshots/nets-player-called-off.png) |
 
 ---
 
@@ -131,8 +133,8 @@ flowchart LR
 
 | Metric / Test | Measured Result | Reference File |
 |---|---|---|
-| **Live AWS Deployment** | **16 AWS services** in `ap-southeast-2` (incl. **Amazon Verified Permissions / 5 AWS Cedar policies** `GYFcYUWDui9diiBGP2696R`, `X-Ray Sampled=1`, `AWS_SSM_LIVE`, `AWS_SECRETS_MANAGER_LIVE`, `KMS CMK` rotation, DynamoDB TTL) | [overcast-xi-stack.ts](infra/lib/overcast-xi-stack.ts) |
-| **Backend Automated Tests** | **80 passed / 80 (13 test files)** covering `"Before You Leave"` decision/IST/freshness boundaries, HMAC cancellation security, 5 Cedar fail-closed policies, ensemble invariants, Judge Tour flow, IAM isolation, live proxy, CAS ingest, voice/agents, captain auth, gated chaos/resilience & swarm hub | [backend/tests/](backend/tests/) |
+| **Live AWS Deployment** | **16 AWS services** in `ap-southeast-2` (incl. **Amazon Verified Permissions / 10 AWS Cedar policies** `GYFcYUWDui9diiBGP2696R`, **Standard Step Functions `waitForTaskToken`** `OvercastPracticeGuardWorkflow`, `X-Ray Sampled=1`, `AWS_SSM_LIVE`, `AWS_SECRETS_MANAGER_LIVE`, `KMS CMK` rotation, DynamoDB TTL + live Cedar audit ledger) | [overcast-xi-stack.ts](infra/lib/overcast-xi-stack.ts) |
+| **CI Automated Tests (3 Suites)** | **117 passed / 117 in GitHub Actions CI** (**`105/105`** backend + CDK security assertions across `15` files + **`12/12`** Python QA invariants) | [backend/tests/](backend/tests/) · [tests/](tests/) |
 | **2024 XKDR CPCB Data Audit** | `68,210` clean rows across 8 NW Delhi stations (`34,266 / 35,136` core cells; `5,756 / 5,856` Nov–Dec) | [audit_report.json](data/processed/audit_report.json) |
 | **Shared Monitor Finding** | Pitampura (`1.60 km`) and Major Dhyan Chand, Ashok Vihar (`1.78 km`) both map to `site_1434` (Wazirpur), with `site_1420` (Ashok Vihar) as runner-up (`1.93 km`) | [station_mapping.json](data/processed/station_mapping.json) |
 | **Sealed December Holdout (`28/31`)** | `unchanged`: `66.3 µg/m³`; `D_raw`: `30.3 µg/m³` (`25` switches, `5` harmful); `D` calibrated: `66.3 µg/m³` (`0` switches, `0` harmful, `27` conservative misses); post-hoc `B`: `2.6 µg/m³` (`28` switches, `1` harmful) | [december_holdout_first_run.json](data/eval/december_holdout_first_run.json) |

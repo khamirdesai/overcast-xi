@@ -1,7 +1,12 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { describe, expect, it } from "vitest";
 import { CedarPolicyDecisionSchema, SwarmDashboardResponseSchema } from "@overcast-xi/shared";
-import { CEDAR_POLICY_IDS, evaluateLocalCedar } from "../src/cedarGuard.js";
+import {
+  CEDAR_POLICY_IDS,
+  evaluateLocalCancelPracticePlanCedar,
+  evaluateLocalCedar,
+  evaluateLocalPracticePlanCedar,
+} from "../src/cedarGuard.js";
 import { handleSwarmEvent } from "../src/swarmHandler.js";
 
 function makeEvent(
@@ -41,14 +46,85 @@ function makeEvent(
 }
 
 describe("AWS Cedar Policy Guard (fail-closed)", () => {
-  it("exposes all 5 canonical Cedar policy identifiers", () => {
+  it("exposes all 10 canonical Cedar policy identifiers (5 permit + 5 forbid)", () => {
     expect(CEDAR_POLICY_IDS).toEqual([
       "PermitSwarmDispatch",
       "ForbidExcessiveFanout",
       "ForbidUnverifiedSnsEmergency",
       "PermitCohortCheckin",
       "PermitDisplayPracticePlan",
+      "ForbidDisplayCancelledPlan",
+      "ForbidDisplayStaleForecast",
+      "ForbidDisplayAboveTeamLimit",
+      "ForbidDisplayElapsedSlot",
+      "PermitCancelPracticePlan",
     ]);
+  });
+
+  it("enforces all 4 explicit ForbidDisplay* policies and PermitCancelPracticePlan", () => {
+    expect(
+      evaluateLocalPracticePlanCedar({
+        planId: "p1",
+        planOpen: false,
+        slotInFuture: true,
+        forecastPresent: true,
+        forecastFresh: true,
+        forecastDeciUgM3: 500,
+        teamLimitDeciUgM3: 1500,
+      }).determiningPolicies
+    ).toContain("ForbidDisplayCancelledPlan");
+
+    expect(
+      evaluateLocalPracticePlanCedar({
+        planId: "p1",
+        planOpen: true,
+        slotInFuture: true,
+        forecastPresent: true,
+        forecastFresh: false,
+        forecastDeciUgM3: 500,
+        teamLimitDeciUgM3: 1500,
+      }).determiningPolicies
+    ).toContain("ForbidDisplayStaleForecast");
+
+    expect(
+      evaluateLocalPracticePlanCedar({
+        planId: "p1",
+        planOpen: true,
+        slotInFuture: true,
+        forecastPresent: true,
+        forecastFresh: true,
+        forecastDeciUgM3: 1500,
+        teamLimitDeciUgM3: 1500,
+      }).determiningPolicies
+    ).toContain("ForbidDisplayAboveTeamLimit");
+
+    expect(
+      evaluateLocalPracticePlanCedar({
+        planId: "p1",
+        planOpen: true,
+        slotInFuture: false,
+        forecastPresent: true,
+        forecastFresh: true,
+        forecastDeciUgM3: 500,
+        teamLimitDeciUgM3: 1500,
+      }).determiningPolicies
+    ).toContain("ForbidDisplayElapsedSlot");
+
+    expect(
+      evaluateLocalCancelPracticePlanCedar({
+        planId: "p1",
+        tokenVerified: true,
+        planOpen: true,
+      }).decision
+    ).toBe("ALLOW");
+
+    expect(
+      evaluateLocalCancelPracticePlanCedar({
+        planId: "p1",
+        tokenVerified: false,
+        planOpen: true,
+      }).decision
+    ).toBe("DENY");
   });
 
   it("ALLOWs valid bounded swarm dispatch within SSM fanout limit", () => {
@@ -210,7 +286,7 @@ describe("AWS Cedar Policy Guard (fail-closed)", () => {
     expect(parsed.awsServicesActive).toHaveLength(16);
     expect(parsed.awsServicesActive).toContain("Amazon Verified Permissions (Cedar)");
     expect(parsed.cedarPolicy?.mode).toBe("FAIL_CLOSED");
-    expect(parsed.cedarPolicy?.policiesLoaded).toHaveLength(5);
+    expect(parsed.cedarPolicy?.policiesLoaded).toHaveLength(10);
   });
 
   it("rounds floating-point PM2.5 inputs safely to integer Cedar Long values", () => {

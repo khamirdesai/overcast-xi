@@ -298,12 +298,20 @@ import type {
   CancelNetsPlanRequest,
   CreateNetsPlanRequest,
   CreateNetsPlanResponse,
+  NetsAuditSummaryResponse,
   NetsForecastResponse,
   NetsPlanViewResponse,
+  NetsWorkflowStatusResponse,
 } from "@overcast-xi/shared";
 
 export const fetchNetsForecast = (): Promise<NetsForecastResponse> =>
   fetchJson<NetsForecastResponse>(`${API_BASE}/nets/forecast`);
+
+export const fetchNetsAudit = (): Promise<NetsAuditSummaryResponse> =>
+  fetchJson<NetsAuditSummaryResponse>(`${API_BASE}/nets/audit`);
+
+export const fetchNetsWorkflow = (planId: string): Promise<NetsWorkflowStatusResponse> =>
+  fetchJson<NetsWorkflowStatusResponse>(`${API_BASE}/nets/${encodeURIComponent(planId)}/workflow`);
 
 export const createNetsPlan = (body: CreateNetsPlanRequest): Promise<CreateNetsPlanResponse> =>
   request<CreateNetsPlanResponse>("/nets", "POST", undefined, body);
