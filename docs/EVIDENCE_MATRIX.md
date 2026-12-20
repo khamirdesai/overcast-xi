@@ -1,5 +1,7 @@
 # Overcast XI — Requirement-to-Evidence Matrix
 
+> **Legacy note:** The initial pre-deploy checklist below targeted `ap-south-1` before the project's assigned Region (`ap-southeast-2`) was configured. Live production runs in `ap-southeast-2` via `infra/lib/overcast-xi-stack.ts` (16 AWS services, Amazon Verified Permissions policy store `GYFcYUWDui9diiBGP2696R`, `80/80` backend Vitest tests across `13` files).
+
 ## Definition of Done Integrity Checks
 
 | # | Check | Expected | Observed & Verified Evidence | Status |

@@ -32,7 +32,13 @@ import {
 } from "../video/videoTypes.js";
 
 type StepId = "explore" | "cedar" | "swarm" | "voice" | "video";
-type StepStatus = "idle" | "running" | "pass" | "fail";
+type StepStatus = "idle" | "running" | "pass" | "degraded" | "fail";
+
+function isLiveRemoteHost(): boolean {
+  if (typeof window === "undefined") return false;
+  const h = window.location.hostname;
+  return h !== "localhost" && h !== "127.0.0.1";
+}
 
 interface StepResult {
   status: StepStatus;
@@ -137,11 +143,19 @@ export const JudgeTourOverlay: React.FC<JudgeTourOverlayProps> = ({
         }),
       ]);
       const latencyMs = Math.round(performance.now() - t0);
+      const bothLive =
+        allowRes.policy.engine === "AWS_VERIFIED_PERMISSIONS_LIVE" &&
+        denyRes.policy.engine === "AWS_VERIFIED_PERMISSIONS_LIVE";
       const ok = allowRes.policy.decision === "ALLOW" && denyRes.policy.decision === "DENY";
+      const status: StepStatus = !ok
+        ? "fail"
+        : isLiveRemoteHost() && !bothLive
+        ? "degraded"
+        : "pass";
       setStep("cedar", {
-        status: ok ? "pass" : "fail",
+        status,
         latencyMs,
-        summary: `${allowRes.policy.decision} (4 cohorts) · ${denyRes.policy.decision} (9 cohorts) · ${allowRes.policy.engine === "AWS_VERIFIED_PERMISSIONS_LIVE" ? "AVP LIVE" : "LOCAL"} · ${allowRes.policyStoreId.slice(0, 10)}`,
+        summary: `Probe ${allowRes.policy.decision} (4) · ${denyRes.policy.decision} (9) · ${bothLive ? "AVP LIVE" : "LOCAL MIRROR"} · ${allowRes.policyStoreId.slice(0, 10)}`,
         receipt: {
           engine: allowRes.policy.engine,
           policyStoreId: allowRes.policyStoreId,
@@ -155,7 +169,7 @@ export const JudgeTourOverlay: React.FC<JudgeTourOverlayProps> = ({
           },
         },
       });
-      return ok;
+      return ok && status === "pass";
     } catch (err) {
       setStep("cedar", {
         status: "fail",
@@ -171,23 +185,33 @@ export const JudgeTourOverlay: React.FC<JudgeTourOverlayProps> = ({
     const t0 = performance.now();
     try {
       const refData = liveData ?? exploreData;
-      const pmNow = refData?.current.pm25 != null ? Math.max(130, Math.round(refData.current.pm25)) : 240;
-      const pmWin = refData?.bestWindow.avgPm25 != null ? Math.round(refData.bestWindow.avgPm25) : Math.round(pmNow * 0.48);
+      if (refData?.current.pm25 == null) {
+        setStep("swarm", {
+          status: "fail",
+          summary: "Run Step 1 first to fetch real PM2.5 (no fabricated fallback values).",
+        });
+        return false;
+      }
+      const pmNow = Math.round(refData.current.pm25);
+      const pmWin = refData.bestWindow.avgPm25 != null ? Math.round(refData.bestWindow.avgPm25) : pmNow;
       const res = await postSwarmWave({
         city: place.name,
         cohortIds: ["runners", "schools", "squads", "clinic"],
         pm25Now: pmNow,
         pm25Window: pmWin,
-        windowLabel: refData?.bestWindow ? `${String(refData.bestWindow.startHour).padStart(2, "0")}:00–${String(refData.bestWindow.endHour).padStart(2, "0")}:00` : "14:00–16:00",
+        windowLabel: refData.bestWindow ? `${String(refData.bestWindow.startHour).padStart(2, "0")}:00–${String(refData.bestWindow.endHour).padStart(2, "0")}:00` : "14:00–16:00",
         publishSns: false,
       });
       const latencyMs = Math.round(performance.now() - t0);
       const wave = res.recentWaves[0];
       const trace = wave?.xrayTraceId ?? res.xrayTraceId ?? "no-trace";
+      const liveDepsOk =
+        res.ssmConfig.source === "AWS_SSM_LIVE" &&
+        res.kmsAuditSeal.secretSource === "AWS_SECRETS_MANAGER_LIVE";
       setStep("swarm", {
-        status: "pass",
+        status: isLiveRemoteHost() && !liveDepsOk ? "degraded" : "pass",
         latencyMs,
-        summary: `${res.awsServicesActive.length} AWS services · ${res.ssmConfig.source} · ${wave?.waveId ?? "ok"} · X-Ray ${trace.slice(0, 14)}…`,
+        summary: `${res.awsServicesActive.length} AWS services · ${res.ssmConfig.source} · ${res.kmsAuditSeal.secretSource} · ${wave?.waveId ?? "ok"}`,
         receipt: {
           awsServicesCount: res.awsServicesActive.length,
           liveMode: res.liveMode,
@@ -215,20 +239,23 @@ export const JudgeTourOverlay: React.FC<JudgeTourOverlayProps> = ({
     setStep("voice", { status: "running", summary: "Synthesizing live Hindi/English Amazon Polly voice…" });
     const t0 = performance.now();
     try {
-      const refData = liveData ?? exploreData;
-      const msg = refData
-        ? `${refData.place.name} clean air window is ${refData.bestWindow.startHour} to ${refData.bestWindow.endHour} hours. Overcast XI AWS Polly live check passed.`
-        : `${place.name} clean air briefing verified live via Amazon Polly.`;
+      const msg = "अभ्यास रोक दिया गया है। अभी घर से न निकलें। कप्तान के अगले संदेश का इंतज़ार करें।";
       const res = await synthesizeVoice({
         text: msg,
         voiceId: "Kajal",
-        language: "en-IN",
+        language: "hi-IN",
       });
       const latencyMs = Math.round(performance.now() - t0);
+      const hasAudio = res.audioBase64.length > 0;
+      const status: StepStatus = !hasAudio
+        ? "fail"
+        : isLiveRemoteHost() && res.source === "UNAVAILABLE"
+        ? "degraded"
+        : "pass";
       setStep("voice", {
-        status: res.audioBase64.length > 0 || res.source !== "UNAVAILABLE" ? "pass" : "fail",
+        status,
         latencyMs,
-        summary: `${res.source} (${res.engine}) · ${res.characters} chars · ${Math.round(res.audioBase64.length * 0.75 / 1024)} KB MP3`,
+        summary: `${res.source} (${res.engine}, hi-IN) · ${res.characters} chars · ${Math.round(res.audioBase64.length * 0.75 / 1024)} KB MP3`,
         receipt: {
           source: res.source,
           engine: res.engine,
@@ -271,7 +298,7 @@ export const JudgeTourOverlay: React.FC<JudgeTourOverlayProps> = ({
     setStep("video", {
       status: "pass",
       latencyMs: 12,
-      summary: `Opened 3D Satellite + OSM Drone Broadcast for ${refData.place.name}`,
+      summary: `Preview opened · 3D Satellite + OSM drone preview for ${refData.place.name}`,
       receipt: {
         city: refData.place.name,
         renderer: "Esri World Imagery + OpenFreeMap 3D + Three.js volumetric shaders",
@@ -327,8 +354,8 @@ export const JudgeTourOverlay: React.FC<JudgeTourOverlayProps> = ({
     {
       id: "cedar",
       icon: <ShieldAlert size={14} />,
-      title: "2. AWS Cedar Policy Proof",
-      subtitle: "POST /api/swarm/policy-check · ALLOW + DENY",
+      title: "2. AWS Cedar Policy Probe",
+      subtitle: "Authorization test probe · ALLOW (4) + DENY (9)",
       run: () => { void runCedar(); },
     },
     {
@@ -341,8 +368,8 @@ export const JudgeTourOverlay: React.FC<JudgeTourOverlayProps> = ({
     {
       id: "voice",
       icon: <Volume2 size={14} />,
-      title: "4. Amazon Polly Voice Agent",
-      subtitle: "POST /api/voice · Neural synthesis",
+      title: "4. Amazon Polly Hindi Voice",
+      subtitle: "POST /api/voice · hi-IN Kajal neural check",
       run: () => { void runVoice(); },
     },
     {
@@ -434,7 +461,9 @@ export const JudgeTourOverlay: React.FC<JudgeTourOverlayProps> = ({
                 <span className="judge-step-state">
                   {r.status === "running" && <Loader2 size={13} className="swarm-spin" />}
                   {r.status === "pass" && <CheckCircle2 size={13} />}
+                  {r.status === "degraded" && <ShieldAlert size={13} />}
                   {r.status === "fail" && <XCircle size={13} />}
+                  {r.status === "degraded" ? "DEGRADED " : ""}
                   {r.latencyMs != null ? `${r.latencyMs}ms` : r.status === "idle" ? "Run" : ""}
                 </span>
               </div>

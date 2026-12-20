@@ -44,7 +44,8 @@ describe("SwarmHubLambda (/api/swarm/*)", () => {
     expect(parsed.cohorts).toHaveLength(6);
     expect(parsed.workflowNodes).toHaveLength(6);
     expect(parsed.summary.totalActiveUsers).toBeGreaterThan(1000);
-    expect(parsed.kmsAuditSeal.verified).toBe(true);
+    expect(parsed.kmsAuditSeal.secretSource).toBe("LOCAL_FALLBACK");
+    expect(parsed.kmsAuditSeal.verified).toBe(false);
   });
 
   it("persists live cohort check-ins and increments user & SQS counters", async () => {

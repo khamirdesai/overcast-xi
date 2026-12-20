@@ -1,3 +1,4 @@
+# ARCHIVED SNAPSHOT: Superseded by live CDK stack infra/lib/overcast-xi-stack.ts (ap-southeast-2, 16 AWS services).
 Description: "Overcast XI Clear Air Window: CloudFront + OAC private S3 web, isolated Compare/Reveal HTTP API Lambdas"
 Parameters:
   AllowedOrigin:

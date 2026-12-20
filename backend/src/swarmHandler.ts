@@ -18,6 +18,7 @@ import {
   type SwarmWorkflowNodeTelemetry,
 } from "@overcast-xi/shared";
 import { CEDAR_POLICY_IDS, evaluateSwarmPolicy } from "./cedarGuard.js";
+import { handleNetsEvent, refreshNetsForecast } from "./netsHandler.js";
 
 const REGION = process.env.AWS_REGION ?? "ap-southeast-2";
 const TABLE_NAME = process.env.SWARM_ACTIVITY_TABLE ?? "";
@@ -215,18 +216,17 @@ async function readSigningSecret(): Promise<{ value: string; source: "AWS_SECRET
     return { value: secretCache.value, source: secretCache.source };
   }
   if (!SECRET_ARN) {
+    if (isAwsLive) {
+      throw new Error("AUDIT_SIGNING_SECRET_ARN is required in deployed AWS mode.");
+    }
     return { value: "overcast-xi-local-dev-hmac-key", source: "LOCAL_FALLBACK" };
   }
-  try {
-    const res = await getSm().send(new GetSecretValueCommand({ SecretId: SECRET_ARN }));
-    if (res.SecretString) {
-      secretCache = { ts: Date.now(), value: res.SecretString, source: "AWS_SECRETS_MANAGER_LIVE" };
-      return secretCache;
-    }
-  } catch {
-    // Graceful fallback if secret temporarily unreachable
+  const res = await getSm().send(new GetSecretValueCommand({ SecretId: SECRET_ARN }));
+  if (!res.SecretString) {
+    throw new Error("Secrets Manager returned an empty HMAC signing secret.");
   }
-  return { value: "overcast-xi-local-dev-hmac-key", source: "LOCAL_FALLBACK" };
+  secretCache = { ts: Date.now(), value: res.SecretString, source: "AWS_SECRETS_MANAGER_LIVE" };
+  return secretCache;
 }
 
 async function readSqsDepth(): Promise<number> {
@@ -434,7 +434,7 @@ function buildResponse(
     kmsAuditSeal: {
       keyAlias: KMS_KEY_ALIAS,
       secretSource,
-      verified: true,
+      verified: secretSource === "AWS_SECRETS_MANAGER_LIVE",
     },
     sqsTelemetry: {
       queueName,
@@ -443,9 +443,10 @@ function buildResponse(
     },
     cedarPolicy: {
       policyStoreId: process.env.AVP_POLICY_STORE_ID || "local-cedar-mirror",
-      engine: process.env.AVP_POLICY_STORE_ID
-        ? "AWS_VERIFIED_PERMISSIONS_LIVE"
-        : "LOCAL_CEDAR_FALLBACK",
+      engine: persisted.lastCedarDecision?.engine
+        ?? (process.env.AVP_POLICY_STORE_ID
+          ? "AWS_VERIFIED_PERMISSIONS_LIVE"
+          : "LOCAL_CEDAR_FALLBACK"),
       mode: "FAIL_CLOSED",
       policiesLoaded: [...CEDAR_POLICY_IDS],
       lastDecision: persisted.lastCedarDecision ?? latestWave?.cedarDecision ?? null,
@@ -467,12 +468,35 @@ function respond(statusCode: number, body: unknown): APIGatewayProxyResultV2 {
   return { statusCode, headers: CORS_HEADERS, body: JSON.stringify(body) };
 }
 
-export async function handleSwarmEvent(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> {
-  const method = event.requestContext?.http?.method ?? "GET";
-  const path = event.rawPath ?? "";
+export async function handleSwarmEvent(
+  event: APIGatewayProxyEventV2 | { kind?: string; city?: string }
+): Promise<APIGatewayProxyResultV2 | { ok: boolean; kind: string; error?: string }> {
+  // Handle EventBridge scheduled forecast refresh for Before You Leave
+  if ("kind" in event && event.kind === "REFRESH_NETS_FORECAST") {
+    const res = await refreshNetsForecast();
+    return {
+      ok: res.ok,
+      kind: "REFRESH_NETS_FORECAST",
+      ...(res.error ? { error: res.error } : {}),
+    };
+  }
+
+  const httpEvent = event as APIGatewayProxyEventV2;
+  const method = httpEvent.requestContext?.http?.method ?? "GET";
+  const path = httpEvent.rawPath ?? "";
   if (method === "OPTIONS") return respond(200, { ok: true });
 
-  const qs = event.queryStringParameters ?? {};
+  // Delegate /api/nets* routes to Before You Leave handler
+  if (
+    path === "/api/nets" ||
+    path.startsWith("/api/nets/") ||
+    path === "/nets" ||
+    path.startsWith("/nets/")
+  ) {
+    return handleNetsEvent(httpEvent);
+  }
+
+  const qs = httpEvent.queryStringParameters ?? {};
   const defaultPmNow = Number(qs.pm25 ?? 92);
   const defaultReduction = Number(qs.reductionPct ?? 58);
   const safeNow = Number.isFinite(defaultPmNow) && defaultPmNow > 0 ? defaultPmNow : 92;
@@ -495,7 +519,7 @@ export async function handleSwarmEvent(event: APIGatewayProxyEventV2): Promise<A
   if (method === "POST" && (path === "/api/swarm/policy-check" || path === "/swarm/policy-check")) {
     let parsed;
     try {
-      parsed = SwarmPolicyCheckRequestSchema.parse(JSON.parse(event.body ?? "{}"));
+      parsed = SwarmPolicyCheckRequestSchema.parse(JSON.parse(httpEvent.body ?? "{}"));
     } catch (err) {
       return respond(400, { error: "Invalid policy-check payload", detail: String(err) });
     }
@@ -512,14 +536,7 @@ export async function handleSwarmEvent(event: APIGatewayProxyEventV2): Promise<A
       overrideAuthorized: parsed.overrideAuthorized,
       principalId: parsed.principalId,
     });
-    // Persist latest policy decision for live dashboard visibility
-    try {
-      const persisted = await loadCityState(cityKey);
-      persisted.lastCedarDecision = policy;
-      await saveCityState(cityKey, persisted);
-    } catch {
-      // Non-fatal persistence failure on read-only policy probe
-    }
+    // Strictly side-effect-free probe (zero DynamoDB read-modify-write race)
     return respond(200, {
       policy,
       ssmConfig: ssm,
@@ -530,7 +547,7 @@ export async function handleSwarmEvent(event: APIGatewayProxyEventV2): Promise<A
   if (method === "POST" && (path === "/api/swarm/checkin" || path === "/swarm/checkin")) {
     let parsed;
     try {
-      parsed = SwarmCheckinRequestSchema.parse(JSON.parse(event.body ?? "{}"));
+      parsed = SwarmCheckinRequestSchema.parse(JSON.parse(httpEvent.body ?? "{}"));
     } catch (err) {
       return respond(400, { error: "Invalid checkin payload", detail: String(err) });
     }
@@ -540,6 +557,20 @@ export async function handleSwarmEvent(event: APIGatewayProxyEventV2): Promise<A
       readSsmConfig(),
       readSigningSecret(),
     ]);
+    const cedarDecision = await evaluateSwarmPolicy({
+      cityKey,
+      action: "RecordCheckin",
+      cohortCount: 1,
+      fanoutLimit: ssm.swarmFanoutLimit,
+      pm25Now: parsed.pm25Now ?? safeNow,
+      conformalGateUgM3: ssm.conformalThresholdUgM3,
+      publishSns: false,
+      principalId: parsed.displayName?.slice(0, 40) || "cohort-member",
+    });
+    if (cedarDecision.decision === "DENY") {
+      return respond(403, { error: "Denied by AWS Verified Permissions RecordCheckin policy", policy: cedarDecision });
+    }
+    persisted.lastCedarDecision = cedarDecision;
     const nowIso = new Date().toISOString();
     const cohort = persisted.cohorts[parsed.cohortId];
     if (cohort) {
@@ -592,7 +623,7 @@ export async function handleSwarmEvent(event: APIGatewayProxyEventV2): Promise<A
     const startMs = Date.now();
     let parsed;
     try {
-      parsed = SwarmWaveRequestSchema.parse(JSON.parse(event.body ?? "{}"));
+      parsed = SwarmWaveRequestSchema.parse(JSON.parse(httpEvent.body ?? "{}"));
     } catch (err) {
       return respond(400, { error: "Invalid swarm wave payload", detail: String(err) });
     }
@@ -676,27 +707,29 @@ export async function handleSwarmEvent(event: APIGatewayProxyEventV2): Promise<A
     }
     persisted.totalSqsDispatched += sqsMessagesSent;
 
-    let stepFunctionExecutionId = `sim-sfn-${waveId}`;
+    let stepFunctionExecutionId = "local-sfn-disabled";
     if (SFN_ARN) {
-      try {
-        const sfnRes = await getSfn().send(
-          new StartSyncExecutionCommand({
-            stateMachineArn: SFN_ARN,
-            name: `swarm-${waveId}`,
-            input: JSON.stringify({
-              waveId,
-              city: parsed.city,
-              cohorts: targets.length,
-              usersReached: totalUsersReached,
-              windowLabel,
-              ssmThresholdUgM3: ssm.conformalThresholdUgM3,
-            }),
-          })
-        );
-        stepFunctionExecutionId = sfnRes.executionArn?.split(":").pop() ?? stepFunctionExecutionId;
-      } catch {
-        // Keep simulated execution id if SFN call fails transiently
+      const sfnRes = await getSfn().send(
+        new StartSyncExecutionCommand({
+          stateMachineArn: SFN_ARN,
+          name: `swarm-${waveId}`,
+          input: JSON.stringify({
+            waveId,
+            city: parsed.city,
+            cohorts: targets.length,
+            usersReached: totalUsersReached,
+            windowLabel,
+            ssmThresholdUgM3: ssm.conformalThresholdUgM3,
+          }),
+        })
+      );
+      if (sfnRes.status !== "SUCCEEDED") {
+        return respond(502, {
+          error: `Step Functions execution did not succeed (status=${sfnRes.status ?? "UNKNOWN"})`,
+          cause: sfnRes.cause ?? null,
+        });
       }
+      stepFunctionExecutionId = sfnRes.executionArn?.split(":").pop() ?? waveId;
     }
 
     let snsPublished = false;

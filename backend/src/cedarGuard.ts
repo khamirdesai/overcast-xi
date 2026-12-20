@@ -12,6 +12,7 @@ export const CEDAR_POLICY_IDS = [
   "ForbidExcessiveFanout",
   "ForbidUnverifiedSnsEmergency",
   "PermitCohortCheckin",
+  "PermitDisplayPracticePlan",
 ] as const;
 
 export interface CedarEvalInput {
@@ -24,6 +25,16 @@ export interface CedarEvalInput {
   publishSns: boolean;
   overrideAuthorized?: boolean;
   principalId?: string;
+}
+
+export interface PracticePlanCedarInput {
+  planId: string;
+  planOpen: boolean;
+  slotInFuture: boolean;
+  forecastPresent: boolean;
+  forecastFresh: boolean;
+  forecastDeciUgM3: number;
+  teamLimitDeciUgM3: number;
 }
 
 let avpClient: VerifiedPermissionsClient | null = null;
@@ -84,7 +95,7 @@ export function evaluateLocalCedar(input: CedarEvalInput): CedarPolicyDecision {
   if (forbids.length > 0) {
     const reason = forbids.includes("ForbidExcessiveFanout")
       ? `Denied: requested ${cohortCount} cohorts exceeds SSM fanoutLimit (${fanoutLimit}).`
-      : `Denied: emergency SNS broadcast blocked while PM2.5 (${pm25Now} µg/m³) < conformal gate (${conformalGateUgM3} µg/m³) without override.`;
+      : `Denied: emergency SNS broadcast blocked while PM2.5 (${pm25Now} µg/m³) < demo threshold (${conformalGateUgM3} µg/m³) without override.`;
     return {
       decision: "DENY",
       engine: "LOCAL_CEDAR_FALLBACK",
@@ -106,7 +117,7 @@ export function evaluateLocalCedar(input: CedarEvalInput): CedarPolicyDecision {
       policyStoreId: "local-cedar-mirror",
       action: input.action,
       determiningPolicies: ["PermitSwarmDispatch"],
-      reason: `Allowed: ${cohortCount}/${fanoutLimit} cohorts within SSM fanoutLimit & conformal gate (${conformalGateUgM3} µg/m³).`,
+      reason: `Allowed: ${cohortCount}/${fanoutLimit} cohorts within SSM fanoutLimit & demo threshold (${conformalGateUgM3} µg/m³).`,
       latencyMs: Math.max(1, Date.now() - start),
       evaluatedAtUtc,
       context,
@@ -127,9 +138,50 @@ export function evaluateLocalCedar(input: CedarEvalInput): CedarPolicyDecision {
 }
 
 /**
+ * Local deterministic mirror for DisplayPracticePlan (tenths-of-ug/m3 Long comparison).
+ */
+export function evaluateLocalPracticePlanCedar(
+  input: PracticePlanCedarInput
+): CedarPolicyDecision {
+  const start = Date.now();
+  const forecastDeciUgM3 = toSafeLong(input.forecastDeciUgM3);
+  const teamLimitDeciUgM3 = toSafeLong(input.teamLimitDeciUgM3);
+  const context: Record<string, number | boolean> = {
+    planOpen: Boolean(input.planOpen),
+    slotInFuture: Boolean(input.slotInFuture),
+    forecastPresent: Boolean(input.forecastPresent),
+    forecastFresh: Boolean(input.forecastFresh),
+    forecastDeciUgM3,
+    teamLimitDeciUgM3,
+  };
+
+  const allowed =
+    Boolean(input.planOpen) &&
+    Boolean(input.slotInFuture) &&
+    Boolean(input.forecastPresent) &&
+    Boolean(input.forecastFresh) &&
+    teamLimitDeciUgM3 > 0 &&
+    forecastDeciUgM3 >= 0 &&
+    forecastDeciUgM3 < teamLimitDeciUgM3;
+
+  return {
+    decision: allowed ? "ALLOW" : "DENY",
+    engine: "LOCAL_CEDAR_FALLBACK",
+    policyStoreId: "local-cedar-mirror",
+    action: "DisplayPracticePlan",
+    determiningPolicies: allowed ? ["PermitDisplayPracticePlan"] : [],
+    reason: allowed
+      ? `Allowed: plan open, forecast fresh & ${(forecastDeciUgM3 / 10).toFixed(1)} < ${(teamLimitDeciUgM3 / 10).toFixed(1)} µg/m³ team limit.`
+      : "Fail-closed deny: DisplayPracticePlan preconditions not met.",
+    latencyMs: Math.max(1, Date.now() - start),
+    evaluatedAtUtc: new Date().toISOString(),
+    context,
+  };
+}
+
+/**
  * Evaluates swarm authorization against live Amazon Verified Permissions (AWS Cedar).
- * CRITICAL: Passes strictly integer 64-bit Cedar Long values ({ long: Math.round(n) }).
- * If AVP_POLICY_STORE_ID is configured and the AWS call fails, FAILS CLOSED (DENY).
+ * Distinguishes AVP service exceptions (AWS_VERIFIED_PERMISSIONS_ERROR) from deliberate DENY.
  */
 export async function evaluateSwarmPolicy(
   input: CedarEvalInput
@@ -187,30 +239,15 @@ export async function evaluateSwarmPolicy(
     );
 
     const decision: "ALLOW" | "DENY" = res.decision === "ALLOW" ? "ALLOW" : "DENY";
-    const determiningPolicies = (res.determiningPolicies ?? [])
-      .map((p) => p.policyId ?? "unknown-policy")
+    const avpPolicyIds = (res.determiningPolicies ?? [])
+      .map((p) => p.policyId ?? "")
       .filter(Boolean);
-
-    // Annotate human-readable rule name when policy IDs are AVP-generated UUIDs
-    const matchedLabels =
-      decision === "ALLOW"
-        ? input.action === "RecordCheckin"
-          ? ["PermitCohortCheckin"]
-          : ["PermitSwarmDispatch"]
-        : [
-            ...(cohortCount > fanoutLimit ? ["ForbidExcessiveFanout"] : []),
-            ...(publishSns && pm25Now < conformalGateUgM3 && !overrideAuthorized
-              ? ["ForbidUnverifiedSnsEmergency"]
-              : []),
-          ];
 
     const reason =
       decision === "ALLOW"
-        ? `AVP Cedar ALLOW (${policyStoreId}): ${cohortCount}/${fanoutLimit} cohorts authorized under conformal gate ${conformalGateUgM3} µg/m³.`
-        : matchedLabels.includes("ForbidExcessiveFanout")
-        ? `AVP Cedar DENY (${policyStoreId}): ForbidExcessiveFanout — ${cohortCount} cohorts exceeds SSM fanoutLimit (${fanoutLimit}).`
-        : matchedLabels.includes("ForbidUnverifiedSnsEmergency")
-        ? `AVP Cedar DENY (${policyStoreId}): ForbidUnverifiedSnsEmergency — PM2.5 (${pm25Now} µg/m³) < gate (${conformalGateUgM3} µg/m³) with publishSns=true.`
+        ? `AVP Cedar ALLOW (${policyStoreId}): ${avpPolicyIds.join(", ") || "permitted"}.`
+        : avpPolicyIds.length > 0
+        ? `AVP Cedar DENY (${policyStoreId}): denied by policy ${avpPolicyIds.join(", ")}.`
         : `AVP Cedar DENY (${policyStoreId}): fail-closed default deny (no permit policy matched).`;
 
     return {
@@ -218,21 +255,113 @@ export async function evaluateSwarmPolicy(
       engine: "AWS_VERIFIED_PERMISSIONS_LIVE",
       policyStoreId,
       action: input.action,
-      determiningPolicies: matchedLabels.length > 0 ? [...matchedLabels, ...determiningPolicies] : determiningPolicies,
+      determiningPolicies: avpPolicyIds,
       reason,
       latencyMs: Math.max(1, Date.now() - start),
       evaluatedAtUtc,
       context,
     };
   } catch (err) {
-    // Strictly fail closed when live AVP policy store is configured
+    const errName = err instanceof Error ? err.name : "AvpError";
     return {
       decision: "DENY",
-      engine: "AWS_VERIFIED_PERMISSIONS_LIVE",
+      engine: "AWS_VERIFIED_PERMISSIONS_ERROR",
       policyStoreId,
       action: input.action,
-      determiningPolicies: ["FailClosedErrorGuard"],
-      reason: `Fail-closed AVP error: ${err instanceof Error ? err.message : String(err)}`,
+      determiningPolicies: [],
+      errorCode: errName,
+      reason: `Fail-closed AVP error (${errName}): ${err instanceof Error ? err.message : String(err)}`,
+      latencyMs: Math.max(1, Date.now() - start),
+      evaluatedAtUtc,
+      context,
+    };
+  }
+}
+
+/**
+ * Evaluates whether a public player card may display a tentative practice instruction.
+ * Uses exact tenths-of-ug/m3 integers (Cedar Long) and returns real AVP policy IDs.
+ */
+export async function evaluateDisplayPracticePlan(
+  input: PracticePlanCedarInput
+): Promise<CedarPolicyDecision> {
+  const policyStoreId = process.env.AVP_POLICY_STORE_ID ?? "";
+  if (!policyStoreId) {
+    return evaluateLocalPracticePlanCedar(input);
+  }
+
+  const start = Date.now();
+  const forecastDeciUgM3 = toSafeLong(input.forecastDeciUgM3);
+  const teamLimitDeciUgM3 = toSafeLong(input.teamLimitDeciUgM3);
+  const evaluatedAtUtc = new Date().toISOString();
+
+  const context: Record<string, number | boolean> = {
+    planOpen: Boolean(input.planOpen),
+    slotInFuture: Boolean(input.slotInFuture),
+    forecastPresent: Boolean(input.forecastPresent),
+    forecastFresh: Boolean(input.forecastFresh),
+    forecastDeciUgM3,
+    teamLimitDeciUgM3,
+  };
+
+  const contextMap: Record<string, AttributeValue> = {
+    planOpen: { boolean: Boolean(input.planOpen) },
+    slotInFuture: { boolean: Boolean(input.slotInFuture) },
+    forecastPresent: { boolean: Boolean(input.forecastPresent) },
+    forecastFresh: { boolean: Boolean(input.forecastFresh) },
+    forecastDeciUgM3: { long: forecastDeciUgM3 },
+    teamLimitDeciUgM3: { long: teamLimitDeciUgM3 },
+  };
+
+  try {
+    const res = await getAvp().send(
+      new IsAuthorizedCommand({
+        policyStoreId,
+        principal: {
+          entityType: "OvercastXI::User",
+          entityId: "public-player",
+        },
+        action: {
+          actionType: "OvercastXI::Action",
+          actionId: "DisplayPracticePlan",
+        },
+        resource: {
+          entityType: "OvercastXI::PracticePlan",
+          entityId: input.planId,
+        },
+        context: { contextMap },
+      })
+    );
+
+    const decision: "ALLOW" | "DENY" = res.decision === "ALLOW" ? "ALLOW" : "DENY";
+    const avpPolicyIds = (res.determiningPolicies ?? [])
+      .map((p) => p.policyId ?? "")
+      .filter(Boolean);
+
+    return {
+      decision,
+      engine: "AWS_VERIFIED_PERMISSIONS_LIVE",
+      policyStoreId,
+      action: "DisplayPracticePlan",
+      determiningPolicies: avpPolicyIds,
+      reason:
+        decision === "ALLOW"
+          ? `AVP Cedar ALLOW (${policyStoreId}): ${avpPolicyIds.join(", ") || "DisplayPracticePlan permitted"}.`
+          : `AVP Cedar DENY (${policyStoreId}): ${avpPolicyIds.join(", ") || "default fail-closed deny"}.`,
+      latencyMs: Math.max(1, Date.now() - start),
+      evaluatedAtUtc,
+      context,
+    };
+  } catch (err) {
+    const errName = err instanceof Error ? err.name : "AvpError";
+    return {
+      decision: "DENY",
+      engine: "AWS_VERIFIED_PERMISSIONS_ERROR",
+      policyStoreId,
+      action: "DisplayPracticePlan",
+      determiningPolicies: [],
+      errorCode: errName,
+      reason: `Fail-closed AVP error (${errName}): ${err instanceof Error ? err.message : String(err)}`,
       latencyMs: Math.max(1, Date.now() - start),
       evaluatedAtUtc,
       context,

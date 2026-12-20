@@ -3,8 +3,9 @@ set -euo pipefail
 
 # Negative IAM verification script for Overcast XI deployed stack.
 # Proves CompareLambdaRole CANNOT read outcomes/* and RevealLambdaRole CANNOT read snapshots/*.
+# Live production Region is ap-southeast-2 (override with AWS_REGION if needed).
 STACK_NAME="${1:-OvercastXiStack}"
-REGION="${AWS_REGION:-ap-south-1}"
+REGION="${AWS_REGION:-ap-southeast-2}"
 
 COMPARE_ROLE_ARN=$(aws cloudformation describe-stacks --stack-name "$STACK_NAME" --region "$REGION" \
   --query "Stacks[0].Outputs[?OutputKey=='CompareRoleArn'].OutputValue" --output text)

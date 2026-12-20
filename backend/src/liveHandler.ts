@@ -1083,6 +1083,16 @@ export async function handleLiveEvent(
   }
 
   if (method === "POST" && (path === "/api/engineering/chaos" || path === "/engineering/chaos")) {
+    if (process.env.ENABLE_PUBLIC_CHAOS !== "true") {
+      return jsonResponse(
+        403,
+        {
+          error: "Public chaos injection is disabled in production judging mode. Read-only engineering telemetry remains active at GET /api/engineering/status.",
+          requestId,
+        },
+        origin
+      );
+    }
     let parsedBody: unknown = {};
     try {
       parsedBody = event.body ? JSON.parse(event.body) : {};

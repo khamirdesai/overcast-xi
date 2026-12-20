@@ -43,3 +43,22 @@ permit (
     action == OvercastXI::Action::"RecordCheckin",
     resource
 );
+
+// 5. Permit displaying a tentative Delhi winter practice instruction ONLY when
+//    the plan is open, the scheduled hour is in the future, city-scale forecast
+//    evidence is present & fresh, and forecast PM2.5 (deci-ug/m3) is strictly
+//    below the team's chosen threshold (deci-ug/m3).
+permit (
+    principal == OvercastXI::User::"public-player",
+    action == OvercastXI::Action::"DisplayPracticePlan",
+    resource
+)
+when {
+    context.planOpen == true &&
+    context.slotInFuture == true &&
+    context.forecastPresent == true &&
+    context.forecastFresh == true &&
+    context.teamLimitDeciUgM3 > 0 &&
+    context.forecastDeciUgM3 >= 0 &&
+    context.forecastDeciUgM3 < context.teamLimitDeciUgM3
+};

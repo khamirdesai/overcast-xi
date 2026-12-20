@@ -46,7 +46,7 @@ function Metrics({ data }: { data: Dashboard }) {
   return (
     <section className="swarm-metrics" aria-label="Swarm overview">
       <article className="swarm-card swarm-metric">
-        <h2><Users size={16} /> Live people active</h2>
+        <h2><Users size={16} /> Simulated participants</h2>
         <div className="swarm-row">
           <strong>{number(totalActiveUsers)}</strong>
           <svg className="swarm-ring" viewBox="0 0 60 60" role="img" aria-label={coverage.toFixed(1) + "% protected"}>
@@ -58,7 +58,7 @@ function Metrics({ data }: { data: Dashboard }) {
         <span>{number(totalProtectedToday)} protected today</span>
       </article>
       <article className="swarm-card swarm-metric">
-        <h2><Wind size={17} /> Community lung dose prevented</h2>
+        <h2><Wind size={17} /> Estimated exposure difference</h2>
         <div><strong>{number(summary.totalCommunityDoseSavedMg)}</strong> mg PM2.5</div>
         <span className="swarm-pill"><Clock3 size={12} /> Clean window {data.cohorts[0]?.targetWindowLabel}</span>
       </article>
@@ -74,7 +74,7 @@ function Metrics({ data }: { data: Dashboard }) {
         <b>{data.awsServicesActive.length} Services · ap-southeast-2</b>
         <div className="swarm-inline">
           <span className="swarm-pill" data-warn={ssmConfig.source === "DEFAULT_FALLBACK"}>SSM: {ssmConfig.source}</span>
-          <span className="swarm-pill">SQS: {number(sqsTelemetry.totalDispatched)} queued</span>
+          <span className="swarm-pill">SQS: {number(sqsTelemetry.totalDispatched)} accepted</span>
           <span className="swarm-pill" data-warn={kmsAuditSeal.secretSource === "LOCAL_FALLBACK"}>KMS+Secrets: {kmsAuditSeal.secretSource}</span>
           {data.cedarPolicy && (
             <span
@@ -457,6 +457,9 @@ export function SwarmDashboardView({ place, exploreData, reducedMotion, onGoExpl
       {!data && !error && <p className="swarm-card swarm-empty" role="status">Loading swarm telemetry for {city}…</p>}
       {data && <>
         {(pm25Now == null || pm25Window == null) && <p className="swarm-error">Some forecast readings are unavailable. Dose estimates and dispatches use swarm defaults for missing readings.</p>}
+        <p className="swarm-disclosure-banner" role="note">
+          <strong>Disclosure:</strong> 6 simulated community cohorts · Live AWS execution (Step Functions, SQS, KMS, SSM, Secrets Manager, Verified Permissions) · Estimated exposure scenarios.
+        </p>
         <Metrics data={data} />
         <CommandStage data={data} busy={busy} reducedMotion={reducedMotion}
           notice={feedback?.action === "wave" ? feedback.message : ""} launch={() => void dispatch("wave")} />

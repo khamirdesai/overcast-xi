@@ -1,5 +1,7 @@
 # Overcast XI — Cost & Scale Report
 
+> **Region alignment note:** Illustrative estimates below originally referenced `ap-south-1`. Live deployment runs in `ap-southeast-2` (`OvercastXiStack` via CDK v2) with identical serverless pay-per-request posture.
+
 **Target Sprint Budget:** `< USD 10.00` (local-first verified; cloud deploy gated on owner AWS sandbox authentication).
 
 ---

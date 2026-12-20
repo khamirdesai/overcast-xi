@@ -1,5 +1,7 @@
 # Overcast XI — AWS Deployment, Rollback & Teardown Guide
 
+> **Region alignment note:** Commands below originally referenced `ap-south-1`. Live deployment uses the project's selected Region `ap-southeast-2` via `infra/lib/overcast-xi-stack.ts` (set `CDK_DEFAULT_REGION=ap-southeast-2` and `--region ap-southeast-2`).
+
 ## Prerequisites
 - Authenticated temporary AWS sandbox profile (`aws sts get-caller-identity`) targeting `ap-south-1` (Mumbai).
 - Built backend Lambda bundle (`npm run build:lambda --workspace=backend`).

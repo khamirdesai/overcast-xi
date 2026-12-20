@@ -87,7 +87,13 @@ export function createLocalServer(customStore = store): http.Server {
     const isCoach = rawPath === "/api/coach" || rawPath === "/coach";
     const isVoice = rawPath === "/api/voice" || rawPath === "/voice";
     const isAgent = rawPath.startsWith("/api/agent/") || rawPath.startsWith("/agent/");
-    const isSwarm = rawPath.startsWith("/api/swarm/") || rawPath.startsWith("/swarm/");
+    const isSwarm =
+      rawPath.startsWith("/api/swarm/") ||
+      rawPath.startsWith("/swarm/") ||
+      rawPath === "/api/nets" ||
+      rawPath.startsWith("/api/nets/") ||
+      rawPath === "/nets" ||
+      rawPath.startsWith("/nets/");
     const result = (await (isReveal
       ? handleRevealEvent(event, customStore)
       : isLive

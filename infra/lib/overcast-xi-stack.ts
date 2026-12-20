@@ -257,7 +257,7 @@ export class OvercastXiStack extends cdk.Stack {
     ingestRole.addToPolicy(
       new iam.PolicyStatement({
         effect: iam.Effect.ALLOW,
-        actions: ["dynamodb:GetItem", "dynamodb:PutItem"],
+        actions: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"],
         resources: [cityPointerTable.tableArn],
       })
     );
@@ -339,7 +339,7 @@ export class OvercastXiStack extends cdk.Stack {
       },
     });
 
-    new events.Rule(this, "HourlyIngestSchedule", {
+    const hourlySchedule = new events.Rule(this, "HourlyIngestSchedule", {
       schedule: events.Schedule.rate(cdk.Duration.hours(1)),
       enabled: true, // Live Open-Meteo CAMS batched snapshot collector
       targets: [new targets.LambdaFunction(ingestFn)],
@@ -847,6 +847,7 @@ export class OvercastXiStack extends cdk.Stack {
 
     const swarmActivityTable = new dynamodb.Table(this, "SwarmActivityTable", {
       partitionKey: { name: "pk", type: dynamodb.AttributeType.STRING },
+      timeToLiveAttribute: "expiresAt",
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
       encryption: dynamodb.TableEncryption.CUSTOMER_MANAGED,
       encryptionKey: ledgerKmsKey,
@@ -859,7 +860,7 @@ export class OvercastXiStack extends cdk.Stack {
       encryptionMasterKey: ledgerKmsKey,
     });
 
-    // 8h. Amazon Verified Permissions (AWS Cedar) — Fail-closed policy store & 4 static policies
+    // 8h. Amazon Verified Permissions (AWS Cedar) — Fail-closed policy store & 5 static policies
     const cedarPolicyStore = new verifiedpermissions.CfnPolicyStore(this, "OvercastCedarPolicyStore", {
       description: "Fail-closed Cedar authorization store for Overcast XI swarm dispatch & cohort guardrails",
       validationSettings: { mode: "OFF" },
@@ -905,6 +906,17 @@ export class OvercastXiStack extends cdk.Stack {
       },
     });
 
+    new verifiedpermissions.CfnPolicy(this, "CedarPermitDisplayPracticePlan", {
+      policyStoreId: cedarPolicyStore.attrPolicyStoreId,
+      definition: {
+        static: {
+          description:
+            "PermitDisplayPracticePlan: allow player card when open, future, fresh, and forecastDeciUgM3 < teamLimitDeciUgM3",
+          statement: `permit (principal == OvercastXI::User::"public-player", action == OvercastXI::Action::"DisplayPracticePlan", resource) when { context.planOpen == true && context.slotInFuture == true && context.forecastPresent == true && context.forecastFresh == true && context.teamLimitDeciUgM3 > 0 && context.forecastDeciUgM3 >= 0 && context.forecastDeciUgM3 < context.teamLimitDeciUgM3 };`,
+        },
+      },
+    });
+
     const swarmLogGroup = new logs.LogGroup(this, "SwarmHubLogGroup", {
       retention: logs.RetentionDays.ONE_WEEK,
       removalPolicy: cdk.RemovalPolicy.DESTROY,
@@ -924,7 +936,7 @@ export class OvercastXiStack extends cdk.Stack {
     swarmRole.addToPolicy(
       new iam.PolicyStatement({
         effect: iam.Effect.ALLOW,
-        actions: ["dynamodb:GetItem", "dynamodb:PutItem"],
+        actions: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"],
         resources: [swarmActivityTable.tableArn],
       })
     );
@@ -1004,6 +1016,34 @@ export class OvercastXiStack extends cdk.Stack {
     });
 
     const swarmIntegration = new integrations.HttpLambdaIntegration("SwarmIntegration", swarmFn);
+    hourlySchedule.addTarget(
+      new targets.LambdaFunction(swarmFn, {
+        event: events.RuleTargetInput.fromObject({
+          kind: "REFRESH_NETS_FORECAST",
+          city: "delhi-nw",
+        }),
+      })
+    );
+    httpApi.addRoutes({
+      path: "/api/nets/forecast",
+      methods: [apigwv2.HttpMethod.GET],
+      integration: swarmIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/nets",
+      methods: [apigwv2.HttpMethod.POST],
+      integration: swarmIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/nets/{id}",
+      methods: [apigwv2.HttpMethod.GET],
+      integration: swarmIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/nets/{id}/cancel",
+      methods: [apigwv2.HttpMethod.POST],
+      integration: swarmIntegration,
+    });
     httpApi.addRoutes({
       path: "/api/swarm/state",
       methods: [apigwv2.HttpMethod.GET],

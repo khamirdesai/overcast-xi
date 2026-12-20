@@ -588,11 +588,13 @@ export async function handleAgentEvent(
         },
         sfnOverride
       ),
-      maybePublishSnsBrief(
-        `Overcast XI: ${finalHeadline}`,
-        whatsappDraft,
-        snsOverride
-      ),
+      req.autoDispatch
+        ? maybePublishSnsBrief(
+            `Overcast XI: ${finalHeadline}`,
+            whatsappDraft,
+            snsOverride
+          )
+        : Promise.resolve(null),
     ]);
 
     steps.push({

@@ -320,13 +320,13 @@ export const ExploreView: React.FC<Props> = ({
       {/* User-First Hero */}
       <section className="explore-hero">
         <span className="tag">
-          <i /> GLOBAL CLEAN AIR WINDOW · 48H MULTI-POLLUTANT + 6-MODEL ML/DL PLANNER
+          <i /> GLOBAL CLEAN AIR WINDOW · 48H MULTI-POLLUTANT · ~45 KM GLOBAL CAMS GRID
         </span>
         <h1>
           Know the cleanest hours to go outside — <em>anywhere on Earth</em>.
         </h1>
         <p>
-          Search any city worldwide. Overcast scores 48-hour PM2.5, NO₂, O₃, UV, and atmospheric boundary-layer physics with a live 6-model ML + Deep Learning ensemble.
+          Search any city worldwide. Overcast scores 48-hour PM2.5, NO₂, O₃, UV, and boundary-layer inputs (~45 km global CAMS grid) with six experimental forecast estimators.
         </p>
 
         {/* Global Search + GPS */}
@@ -809,21 +809,21 @@ export const ExploreView: React.FC<Props> = ({
           <div className="explore-chart-hdr">
             <div>
               <span className="mono-tag">
-                LIVE ON-THE-FLY INFERENCE · GBDT + BiLSTM-CNN + TFT TRANSFORMER + PINN ODE
+                SIX EXPERIMENTAL FORECAST ESTIMATORS · 72H HISTORICAL COMPARISON
               </span>
               <h2>
                 <Cpu size={18} style={{ verticalAlign: "middle", marginRight: 6 }} />
-                6-Model ML &amp; Deep Learning Forecast Arena
+                Six Experimental Forecast Estimators
               </h2>
               <p>
-                Every city runs all 6 estimators over its 48-hour forecast + 72-hour causal rolling backtest.
+                Compares 6 lightweight estimators over the 48-hour ~45 km global CAMS forecast and 72-hour historical comparison.
               </p>
             </div>
             <div className="explore-hover-pill mono">
               <strong>Consensus {ensemble.consensusPm25} µg/m³</strong>
               <span>{ensemble.consensusPct}% agreement</span>
               <b style={{ color: ensemble.conformalSafe ? "#146C43" : "#C2591A" }}>
-                {ensemble.conformalSafe ? "CONFORMAL SAFE" : "ELEVATED PLUME"}
+                {ensemble.conformalSafe ? "BELOW DAILY GATE" : "ELEVATED PLUME"}
               </b>
             </div>
           </div>

@@ -293,3 +293,26 @@ export const postSwarmPolicyCheck = (
   body: SwarmPolicyCheckRequest
 ): Promise<SwarmPolicyCheckResponse> =>
   request<SwarmPolicyCheckResponse>("/swarm/policy-check", "POST", undefined, body);
+
+import type {
+  CancelNetsPlanRequest,
+  CreateNetsPlanRequest,
+  CreateNetsPlanResponse,
+  NetsForecastResponse,
+  NetsPlanViewResponse,
+} from "@overcast-xi/shared";
+
+export const fetchNetsForecast = (): Promise<NetsForecastResponse> =>
+  fetchJson<NetsForecastResponse>(`${API_BASE}/nets/forecast`);
+
+export const createNetsPlan = (body: CreateNetsPlanRequest): Promise<CreateNetsPlanResponse> =>
+  request<CreateNetsPlanResponse>("/nets", "POST", undefined, body);
+
+export const fetchNetsPlan = (planId: string): Promise<NetsPlanViewResponse> =>
+  fetchJson<NetsPlanViewResponse>(`${API_BASE}/nets/${encodeURIComponent(planId)}`);
+
+export const cancelNetsPlan = (
+  planId: string,
+  body: CancelNetsPlanRequest
+): Promise<NetsPlanViewResponse> =>
+  request<NetsPlanViewResponse>(`/nets/${encodeURIComponent(planId)}/cancel`, "POST", undefined, body);

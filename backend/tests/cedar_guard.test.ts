@@ -41,12 +41,13 @@ function makeEvent(
 }
 
 describe("AWS Cedar Policy Guard (fail-closed)", () => {
-  it("exposes all 4 canonical Cedar policy identifiers", () => {
+  it("exposes all 5 canonical Cedar policy identifiers", () => {
     expect(CEDAR_POLICY_IDS).toEqual([
       "PermitSwarmDispatch",
       "ForbidExcessiveFanout",
       "ForbidUnverifiedSnsEmergency",
       "PermitCohortCheckin",
+      "PermitDisplayPracticePlan",
     ]);
   });
 
@@ -209,7 +210,7 @@ describe("AWS Cedar Policy Guard (fail-closed)", () => {
     expect(parsed.awsServicesActive).toHaveLength(16);
     expect(parsed.awsServicesActive).toContain("Amazon Verified Permissions (Cedar)");
     expect(parsed.cedarPolicy?.mode).toBe("FAIL_CLOSED");
-    expect(parsed.cedarPolicy?.policiesLoaded).toHaveLength(4);
+    expect(parsed.cedarPolicy?.policiesLoaded).toHaveLength(5);
   });
 
   it("rounds floating-point PM2.5 inputs safely to integer Cedar Long values", () => {

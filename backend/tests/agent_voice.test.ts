@@ -140,6 +140,7 @@ describe("Overcast XI Voice Agent (Polly) & Multi-Agent Orchestrator", () => {
         mode: "REPLAY",
         language: "hi-IN",
         voiceId: "Arjun",
+        autoDispatch: true,
       }),
       store,
       agentStore,
@@ -182,6 +183,7 @@ describe("Overcast XI Voice Agent (Polly) & Multi-Agent Orchestrator", () => {
         mode: "REPLAY",
         language: "hi-IN",
         voiceId: "Kajal",
+        autoDispatch: true,
         globalContext: {
           cityName: "Mumbai",
           country: "India",

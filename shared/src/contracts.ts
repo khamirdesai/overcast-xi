@@ -1049,13 +1049,18 @@ export type SwarmWorkflowNodeTelemetry = z.infer<typeof SwarmWorkflowNodeTelemet
 
 export const CedarPolicyDecisionSchema = z.object({
   decision: z.enum(["ALLOW", "DENY"]),
-  engine: z.enum(["AWS_VERIFIED_PERMISSIONS_LIVE", "LOCAL_CEDAR_FALLBACK"]),
+  engine: z.enum([
+    "AWS_VERIFIED_PERMISSIONS_LIVE",
+    "AWS_VERIFIED_PERMISSIONS_ERROR",
+    "LOCAL_CEDAR_FALLBACK",
+  ]),
   policyStoreId: z.string(),
   action: z.string(),
   determiningPolicies: z.array(z.string()),
   reason: z.string(),
   latencyMs: z.number().nonnegative(),
   evaluatedAtUtc: z.string(),
+  errorCode: z.string().optional(),
   context: z.record(z.string(), z.union([z.number(), z.boolean()])),
 });
 export type CedarPolicyDecision = z.infer<typeof CedarPolicyDecisionSchema>;
@@ -1114,7 +1119,11 @@ export const SwarmDashboardResponseSchema = z.object({
   cedarPolicy: z
     .object({
       policyStoreId: z.string(),
-      engine: z.enum(["AWS_VERIFIED_PERMISSIONS_LIVE", "LOCAL_CEDAR_FALLBACK"]),
+      engine: z.enum([
+        "AWS_VERIFIED_PERMISSIONS_LIVE",
+        "AWS_VERIFIED_PERMISSIONS_ERROR",
+        "LOCAL_CEDAR_FALLBACK",
+      ]),
       mode: z.literal("FAIL_CLOSED"),
       policiesLoaded: z.array(z.string()),
       lastDecision: CedarPolicyDecisionSchema.nullable(),
@@ -1153,3 +1162,102 @@ export const SwarmCheckinRequestSchema = z.object({
   windowLabel: z.string().min(3).max(40).optional(),
 });
 export type SwarmCheckinRequest = z.infer<typeof SwarmCheckinRequestSchema>;
+
+// ─── Before You Leave — Shareable Delhi Winter Practice Card Contracts ──────
+
+export const NetsPlanStateSchema = z.enum([
+  "PROVISIONAL",
+  "HOLD",
+  "CALLED_OFF",
+  "EXPIRED",
+]);
+export type NetsPlanState = z.infer<typeof NetsPlanStateSchema>;
+
+export const NetsReasonCodeSchema = z.enum([
+  "BELOW_TEAM_LIMIT",
+  "TEAM_LIMIT_REACHED",
+  "FORECAST_MISSING",
+  "FORECAST_STALE",
+  "FORECAST_FUTURE_SKEW",
+  "CAPTAIN_CANCELLED",
+  "SLOT_ELAPSED",
+  "POLICY_DENIED",
+  "POLICY_UNAVAILABLE",
+]);
+export type NetsReasonCode = z.infer<typeof NetsReasonCodeSchema>;
+
+export const NetsForecastSlotSchema = z.object({
+  dateIst: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  slotHour: z.union([z.literal(11), z.literal(13)]),
+  slotKey: z.string(),
+  scheduledAtIst: z.string(),
+  labelIst: z.string(),
+  forecastPm25: z.number().nonnegative().nullable(),
+});
+export type NetsForecastSlot = z.infer<typeof NetsForecastSlotSchema>;
+
+export const NetsForecastResponseSchema = z.object({
+  venueId: z.literal("pitampura"),
+  venueName: z.string(),
+  source: z.string(),
+  resolutionNote: z.string(),
+  fetchedAtIso: z.string().nullable(),
+  fresh: z.boolean(),
+  ageMinutes: z.number().nullable(),
+  staleThresholdMinutes: z.number().int().positive(),
+  slots: z.array(NetsForecastSlotSchema),
+});
+export type NetsForecastResponse = z.infer<typeof NetsForecastResponseSchema>;
+
+export const CreateNetsPlanRequestSchema = z.object({
+  venueId: z.literal("pitampura").default("pitampura"),
+  dateIst: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  slotHour: z.union([z.literal(11), z.literal(13)]),
+  teamLimitUgm3: z.number().finite().min(10).max(600),
+  clientRequestId: z.string().uuid(),
+});
+export type CreateNetsPlanRequest = z.infer<typeof CreateNetsPlanRequestSchema>;
+
+export const NetsPlanViewResponseSchema = z.object({
+  planId: z.string(),
+  sharePath: z.string(),
+  venueId: z.literal("pitampura"),
+  venueName: z.string(),
+  dateIst: z.string(),
+  slotHour: z.union([z.literal(11), z.literal(13)]),
+  scheduledAtIst: z.string(),
+  labelIst: z.string(),
+  teamLimitUgm3: z.number(),
+  forecastPm25: z.number().nullable(),
+  source: z.string(),
+  resolutionNote: z.string(),
+  forecastFetchedAtIso: z.string().nullable(),
+  forecastFresh: z.boolean(),
+  verifiedAtIso: z.string(),
+  state: NetsPlanStateSchema,
+  reason: NetsReasonCodeSchema,
+  reasonText: z.string(),
+  revision: z.number().int().positive(),
+  cedarDecision: z.enum(["ALLOW", "DENY"]),
+  cedarEngine: z.enum([
+    "AWS_VERIFIED_PERMISSIONS_LIVE",
+    "AWS_VERIFIED_PERMISSIONS_ERROR",
+    "LOCAL_CEDAR_FALLBACK",
+  ]),
+  cedarPolicyStoreId: z.string(),
+  cedarDeterminingPolicies: z.array(z.string()),
+  cedarLatencyMs: z.number().nonnegative(),
+  cancelledAtIso: z.string().nullable().optional(),
+});
+export type NetsPlanViewResponse = z.infer<typeof NetsPlanViewResponseSchema>;
+
+export const CreateNetsPlanResponseSchema = NetsPlanViewResponseSchema.extend({
+  cancelToken: z.string(),
+});
+export type CreateNetsPlanResponse = z.infer<typeof CreateNetsPlanResponseSchema>;
+
+export const CancelNetsPlanRequestSchema = z.object({
+  cancelToken: z.string().min(10).max(200),
+  expectedRevision: z.number().int().positive().optional(),
+});
+export type CancelNetsPlanRequest = z.infer<typeof CancelNetsPlanRequestSchema>;

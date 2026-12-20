@@ -40,12 +40,22 @@ import { SystemView } from "./components/SystemView.js";
 import { SwarmDashboardView } from "./components/SwarmDashboardView.js";
 import { BroadcastVideoModal } from "./components/BroadcastVideoModal.js";
 import { JudgeTourOverlay } from "./components/JudgeTourOverlay.js";
+import { WinterPracticeCard } from "./components/WinterPracticeCard.js";
 import type { BroadcastVideoSpec } from "./video/videoTypes.js";
 
 const DEFAULT_SNAPSHOT_ID = "delhi-2024-12-05-0900ist";
 const ALL_SLOTS = [11, 12, 13] as const;
 
-export type WorkspaceTab = "explore" | "swarm" | "agents" | "planner" | "holdout" | "system";
+export type WorkspaceTab = "nets" | "explore" | "swarm" | "agents" | "planner" | "holdout" | "system";
+
+function isJudgeEntryUrl(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    window.location.pathname === "/judge" ||
+    window.location.pathname.startsWith("/judge/") ||
+    window.location.search.includes("judge=1")
+  );
+}
 
 const DEFAULT_PLACE: GeoPlace = {
   name: "New Delhi",
@@ -58,7 +68,9 @@ const DEFAULT_PLACE: GeoPlace = {
 export const App: React.FC = () => {
   const planner=usePlanner()
   const live=planner.dataMode==="live"
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("explore");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(() =>
+    isJudgeEntryUrl() ? "nets" : "explore"
+  );
   const [teamSubTab, setTeamSubTab] = useState<"swarm" | "desk">("swarm");
   const [selectedPlace, setSelectedPlace] = useState<GeoPlace>(DEFAULT_PLACE);
   const [selectedActivity, setSelectedActivity] = useState<ActivityProfileId>("running");
@@ -101,14 +113,7 @@ export const App: React.FC = () => {
   const [mobileMapOpen, setMobileMapOpen] = useState<boolean>(true);
   const [focusLandmark, setFocusLandmark] = useState<{ name: string; lat: number; lon: number } | null>(null);
   const [videoModalSpec, setVideoModalSpec] = useState<BroadcastVideoSpec | null>(null);
-  const [judgeTourOpen, setJudgeTourOpen] = useState<boolean>(() => {
-    if (typeof window === "undefined") return false;
-    return (
-      window.location.pathname === "/judge" ||
-      window.location.pathname.startsWith("/judge/") ||
-      window.location.search.includes("judge=1")
-    );
-  });
+  const [judgeTourOpen, setJudgeTourOpen] = useState<boolean>(false);
   const [reducedMotion] = useState<boolean>(() =>
     typeof window !== "undefined" &&
     window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -332,6 +337,7 @@ export const App: React.FC = () => {
     window.scrollTo(0,0)
   }
   const pages: Record<WorkspaceTab, string> = {
+    nets: 'Before You Leave',
     explore: 'Explore',
     swarm: 'Swarm & Users',
     agents: 'Team & Voice',
@@ -342,7 +348,7 @@ export const App: React.FC = () => {
   return (
     <div className={`app-root ${reducedMotion ? "reduced-motion" : ""}`}>
       <header className="mast swarm-mast">
-        <button className="wordmark" onClick={()=>navigate('explore')}><CloudSun/> Overcast</button>
+        <button className="wordmark" onClick={()=>navigate('nets')}><CloudSun/> Overcast XI</button>
         <nav aria-label="Primary workspaces">
           {(Object.keys(pages) as WorkspaceTab[]).map(tab=><button key={tab} aria-current={activeTab===tab?'page':undefined} onClick={()=>navigate(tab)}>{pages[tab]}</button>)}
         </nav>
@@ -380,6 +386,13 @@ export const App: React.FC = () => {
           }
         </div>
       </header>
+      {activeTab === "nets" && (
+        <WinterPracticeCard
+          mode="captain"
+          onOpenJudgeTour={() => setJudgeTourOpen(true)}
+          onNavigateTab={navigate}
+        />
+      )}
       {activeTab==='explore'&&(
         <ExploreView
           place={selectedPlace}

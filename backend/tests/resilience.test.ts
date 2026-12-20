@@ -237,18 +237,33 @@ describe("Core Distributed Systems Primitives & Engineering Endpoints", () => {
     expect(stampBody.coalescedCalls).toBe(31);
     expect(stampBody.offloadPct).toBeCloseTo(96.9, 1);
 
-    const tripRes = (await handleLiveEvent(
+    const blockedRes = (await handleLiveEvent(
       makeEvent("POST", "/api/engineering/chaos", JSON.stringify({ action: "TRIP", target: "nasa-eonet" }))
     )) as APIGatewayProxyStructuredResultV2;
-    expect(tripRes.statusCode).toBe(200);
-    const tripBody = JSON.parse(tripRes.body ?? "{}");
-    expect(tripBody.breakers.find((b: { name: string }) => b.name === "nasa-eonet")?.state).toBe("OPEN");
+    expect(blockedRes.statusCode).toBe(403);
 
-    const recRes = (await handleLiveEvent(
-      makeEvent("POST", "/api/engineering/chaos", JSON.stringify({ action: "RESET_ALL" }))
-    )) as APIGatewayProxyStructuredResultV2;
-    expect(recRes.statusCode).toBe(200);
-    const recBody = JSON.parse(recRes.body ?? "{}");
-    expect(recBody.breakers.every((b: { state: string }) => b.state === "CLOSED")).toBe(true);
+    const prevChaos = process.env.ENABLE_PUBLIC_CHAOS;
+    process.env.ENABLE_PUBLIC_CHAOS = "true";
+    try {
+      const tripRes = (await handleLiveEvent(
+        makeEvent("POST", "/api/engineering/chaos", JSON.stringify({ action: "TRIP", target: "nasa-eonet" }))
+      )) as APIGatewayProxyStructuredResultV2;
+      expect(tripRes.statusCode).toBe(200);
+      const tripBody = JSON.parse(tripRes.body ?? "{}");
+      expect(tripBody.breakers.find((b: { name: string }) => b.name === "nasa-eonet")?.state).toBe("OPEN");
+
+      const recRes = (await handleLiveEvent(
+        makeEvent("POST", "/api/engineering/chaos", JSON.stringify({ action: "RESET_ALL" }))
+      )) as APIGatewayProxyStructuredResultV2;
+      expect(recRes.statusCode).toBe(200);
+      const recBody = JSON.parse(recRes.body ?? "{}");
+      expect(recBody.breakers.every((b: { state: string }) => b.state === "CLOSED")).toBe(true);
+    } finally {
+      if (prevChaos === undefined) {
+        delete process.env.ENABLE_PUBLIC_CHAOS;
+      } else {
+        process.env.ENABLE_PUBLIC_CHAOS = prevChaos;
+      }
+    }
   });
 });
