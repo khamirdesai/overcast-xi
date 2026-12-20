@@ -359,18 +359,29 @@ const PlayerPracticeCard: React.FC<{ planId: string }> = ({ planId }) => {
   const [plan, setPlan] = useState<NetsPlanViewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const seqRef = useRef(0);
+  const latestRevRef = useRef(0);
 
   const load = useCallback(async () => {
+    const seq = ++seqRef.current;
     try {
       const next = await fetchNetsPlan(planId);
+      // Discard out-of-order responses or stale revisions after CALLED_OFF
+      if (seq !== seqRef.current) return;
+      if (next.revision < latestRevRef.current) return;
+      latestRevRef.current = next.revision;
       setPlan(next);
       setErrorMsg(null);
     } catch (err) {
+      if (seq !== seqRef.current) return;
       // Clear stale verdict state on fetch failure so players never trust an old PROVISIONAL badge
       setPlan(null);
+      latestRevRef.current = 0;
       setErrorMsg(err instanceof Error ? err.message : "Unable to verify practice card");
     } finally {
-      setLoading(false);
+      if (seq === seqRef.current) {
+        setLoading(false);
+      }
     }
   }, [planId]);
 

@@ -291,13 +291,14 @@ export const JudgeTourOverlay: React.FC<JudgeTourOverlayProps> = ({
       exploreData: refData,
       weatherMood: "AUTO",
     };
+    const t0 = performance.now();
     onOpenVideo({
       ...baseSpec,
       narrationScript: buildNarrationScript(baseSpec),
     });
     setStep("video", {
       status: "pass",
-      latencyMs: 12,
+      latencyMs: Math.max(0, Math.round(performance.now() - t0)),
       summary: `Preview opened · 3D Satellite + OSM drone preview for ${refData.place.name}`,
       receipt: {
         city: refData.place.name,
@@ -347,8 +348,8 @@ export const JudgeTourOverlay: React.FC<JudgeTourOverlayProps> = ({
     {
       id: "explore",
       icon: <Radio size={14} />,
-      title: "1. Live Conformal Forecast",
-      subtitle: "GET /api/explore · 6-model ML/DL",
+      title: "1. Live Global Forecast",
+      subtitle: "GET /api/explore · 6 experimental estimators",
       run: () => { void runExplore(); },
     },
     {

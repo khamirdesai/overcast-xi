@@ -588,7 +588,8 @@ export async function handleAgentEvent(
         },
         sfnOverride
       ),
-      req.autoDispatch
+      req.autoDispatch &&
+      (Boolean(snsOverride) || process.env.ALLOW_PUBLIC_SNS_DISPATCH === "true")
         ? maybePublishSnsBrief(
             `Overcast XI: ${finalHeadline}`,
             whatsappDraft,
