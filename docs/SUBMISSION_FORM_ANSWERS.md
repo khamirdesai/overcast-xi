@@ -1,6 +1,6 @@
 # Overcast XI — WeMakeDevs × AWS Winter Hacks Submission Pack
 
-> Copy-pasteable answers for every field of the official submission form (`https://www.wemakedevs.org/aws/winter`). Every claim below matches the live deployed stack in `ap-southeast-2`, `117/117` CI-gated tests (Node 22 + CDK assertions + Python 3.12), and `10/10` live AWS smoke verification (`scripts/live_smoke.mjs`).
+> Copy-pasteable answers for every field of the official submission form (`https://www.wemakedevs.org/aws/winter`). Every claim below matches the live deployed stack in the project's selected Region (`ap-southeast-2`), `117/117` CI-gated tests (Node 22 + CDK assertions + Python 3.12), and `10/10` live AWS smoke verification (`scripts/live_smoke.mjs`).
 
 ---
 
@@ -32,68 +32,125 @@ https://github.com/khamirdesai/overcast-xi
 https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com/judge
 ```
 
-*(Bonus live player card example — shows `CALLED OFF` with fallen bails & live AWS Cedar `DENY`: `https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com/nets/12ed2a37d5cc9387587e1149`)*
+*(Bonus live player card example — shows `CALLED OFF` with fallen bails, live AWS Cedar `DENY`, and completed 5-step Standard Step Functions `waitForTaskToken` `SUCCEEDED` receipt: `https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com/nets/941af3689cd4d75f01a2951f`)*
 
 ### YouTube video demo link *(required)*
-Upload **`demo-video/overcast-xi-full-demo.mp4`** (`174.90s` / `2m 54.9s`, `1920×1080`, `30fps`, H.264/AAC) with **`demo-video/poster.jpg`** as the custom thumbnail, set to **Public** or **Unlisted**, and paste the YouTube URL here.
+Upload **`demo-video/overcast-xi-full-demo.mp4`** (`174.90s` / `2m 54.9s`, `1920×1080`, `30fps`, H.264/AAC) with **`demo-video/thumbnail-1280x720.jpg`** (`1280×720` YouTube-native; full-resolution master at **`demo-video/poster.jpg`**, `1920×1080`) as the custom thumbnail, set to **Public** or **Unlisted**, and paste the YouTube URL here.
 
 ### What does your project do? *(required)*
 ```text
-Problem: On winter mornings in Delhi, PM2.5 can swing wildly in just two hours — on 19 Dec 2024 at Wazirpur, PM2.5 fell from 552 to 298 µg/m³ (254 lower from 11 AM to 1 PM IST), while on 31 Dec 2024 it jumped from 202.25 to 247.75 µg/m³ (45.5 higher). Yet cricket captains, school coaches, runners, and families still rely on static WhatsApp screenshots of a single morning AQI number — sending entire squads into hazardous air when conditions worsen or cancelling needlessly when air clears.
+Overcast XI turns a fast-changing winter air forecast into one shareable go/no-go link for a sports team. AWS Cedar re-checks that link every time a player opens it.
 
-Who it is for: Amateur sports captains, players, parents, runners, and outdoor coordinators — starting with Pitampura Sports Complex (NW Delhi) and extending to any city globally.
+THE PROBLEM
+Delhi PM2.5 can change sharply within two hours. Readings from the Wazirpur CPCB monitor, 11 AM → 1 PM IST:
+- 19 Dec 2024: 552 → 298 µg/m³ (254 lower)
+- 31 Dec 2024: 202.25 → 247.75 µg/m³ (45.5 higher)
+Captains still forward a screenshot of one morning AQI number. Squads either travel into worse air or cancel after the air has already cleared.
 
-What Overcast XI does ("Before You Leave"):
-1. One shareable, re-verified practice link (/judge → /nets/{id}): The captain picks an eligible future 11:00 AM or 1:00 PM IST Pitampura slot and sets their own team PM2.5 cutoff (unset by default; explicitly labeled "Team rule only — not medical clearance"). Creating a card writes a conditional DynamoDB record (revision 1 + expiresAt TTL) and returns an HMAC-signed cancelToken stored strictly in sessionStorage (never in URLs or GET responses).
-2. Live fail-closed AWS Cedar check on every open: Every time a player opens /nets/{id} on mobile (360×800 verified, 0px overflow), the standalone page polls every 5s while visible with Cache-Control: no-store. GET /api/nets/{id} calls Amazon Verified Permissions (AWS Cedar, policy store GYFcYUWDui9diiBGP2696R, DisplayPracticePlan) using exact tenths-of-µg/m³ Long math (forecastDeciUgM3 < teamLimitDeciUgM3), verifying the plan is OPEN, unexpired, forecast is fresh (<75 min), and below the team rule.
-3. One-tap live call-off with durable Step Functions waitForTaskToken & Hindi/English voice: When the captain clicks "Call off practice (live)", POST /api/nets/{id}/cancel verifies the HMAC capability token with timingSafeEqual, checks live AWS Cedar CancelPracticePlan, runs a conditional DynamoDB UpdateItem (OPEN → CALLED_OFF, rev 1 → 2), and resumes OvercastPracticeGuardWorkflow (Standard SFN) via SendTaskSuccess — which re-verifies Cedar ForbidDisplayCancelledPlan → DENY and seals a KMS SHA-256 audit digest. Players see an animated SVG cricket oval with fallen bails, the live 5-step workflow stepper, and can tap to hear Amazon Polly Neural briefings in Hindi (hi-IN, Kajal) or English (en-IN).
+WHO IT IS FOR
+Amateur cricket captains, players, parents, coaches and runners. The pilot is Pitampura Sports Complex (NW Delhi), and the app has city-scale forecasts for anywhere in the world.
 
-One captain. Eleven players. One live decision before anyone leaves home.
-4. Broader platform & honest science: Includes global 48h Explore (city-scale ~45 km global CAMS grid + lung dose & source attribution + 6 lightweight experimental estimators with 72h historical comparison), a 3D MapLibre city air twin, a real-world Esri Satellite + 3D OSM broadcast studio with client-side WebCodecs MP4 export, a Swarm & Users dashboard (6 simulated community cohorts executed on real AWS Step Functions/SQS/KMS/SSM/Secrets Manager/X-Ray), and a sealed December 2024 holdout lab (68,210 clean CPCB rows).
-5. Honest limitations reported up front: Our calibrated Model D on the 28-day December holdout made 0 switches (0 harmful, 27 missed useful changes) matching unchanged-plan mean regret (66.29); uncalibrated raw Model D had 25 switches and 5 harmful calls. Live global forecasts are city-scale (~45 km CAMS grid, not street-level). Public chaos toggling and unauthenticated SNS dispatch are gated off (HTTP 403 / opt-in env flag) in production.
+HOW IT WORKS: "BEFORE YOU LEAVE"
+1. The captain creates one link (/judge → /nets/{id}). They pick a future 11:00 AM or 1:00 PM IST slot and set the team's own PM2.5 cutoff, labelled "Team rule only — not medical clearance". The plan is saved with a DynamoDB conditional write (revision 1, expiresAt TTL). An HMAC-signed cancel capability is kept only in sessionStorage. It never appears in URLs or GET responses.
+2. Every open is authorized again, live. GET /api/nets/{id} calls Amazon Verified Permissions (policy store GYFcYUWDui9diiBGP2696R). Cedar allows the card to display only when the plan is OPEN, the slot hasn't passed, the forecast is less than 75 min old, and the forecast is below the team limit. The limit check uses fixed-point deci-µg/m³ Long values. If any check fails, the card isn't shown. Responses are Cache-Control: no-store, and the page polls every 5 s while visible.
+3. Call-off takes one tap and leaves a durable audit trail:
+   HMAC token check (timingSafeEqual) → Cedar CancelPracticePlan → conditional UpdateItem OPEN → CALLED_OFF (rev 1 → 2) → SendTaskSuccess resumes OvercastPracticeGuardWorkflow (Standard Step Functions, waitForTaskToken) → Cedar re-check returns DENY via ForbidDisplayCancelledPlan → KMS SHA-256 audit seal.
+   Players see fallen bails and the live 5-step workflow stepper. They can tap to hear an Amazon Polly Neural briefing in Hindi (hi-IN, Kajal) or English (en-IN).
 
-Key live links:
-- Zero-login Judge Hero (/judge): https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com/judge
-- Live CloudWatch Ops Dashboard: https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#dashboards:name=OvercastXiOpsDashboard
-- Automated verification: 117/117 CI-gated tests across 3 suites (105 backend + CDK security assertions + 12 Python QA invariants) + 10/10 live AWS smoke script (scripts/live_smoke.mjs) + ADRs (docs/DECISIONS.md).
+One captain. Eleven players. One verified decision before anyone leaves home.
+
+SEE IT LIVE (NO LOGIN)
+- Judge Hero: https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com/judge
+- CALLED OFF player card with a completed 5-step Standard Step Functions waitForTaskToken SUCCEEDED receipt: https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com/nets/941af3689cd4d75f01a2951f
+- Cedar decision audit ledger (DynamoDB): GET /api/nets/audit
+
+BEYOND THE CARD
+- Global 48h Explore view (~45 km CAMS grid)
+- 3D MapLibre city air twin
+- Satellite broadcast studio with in-browser MP4 export
+- Swarm & Users: 6 simulated community cohorts running on live AWS (Step Functions, SQS, KMS, SSM, Secrets Manager, X-Ray). The simulation is disclosed in the UI.
+
+HONEST SCIENCE
+- Data: 68,210 clean NW Delhi CPCB rows (XKDR, DOI 10.5281/zenodo.24869180), with a sealed December 2024 holdout.
+- Calibrated Model D, 28/31 evaluable days: 0 switches (0 harmful, 27 missed useful changes), mean regret 66.29. It is safe, but it is not yet better than keeping the original plan.
+- Raw uncalibrated Model D: 25 switches, 5 of them harmful. Reported as measured.
+- Resolution: the global CAMS grid is about 45 km, so forecasts are city-scale, not street-level.
+
+ENGINEERING EVIDENCE
+- 117/117 CI-gated tests in dual-job GitHub Actions: 105 Node 22 tests (including 14 CDK CloudFormation template security assertions) and 12 Python 3.12 physics/QA invariants
+- 10/10 live AWS smoke checks (scripts/live_smoke.mjs)
+- 15 ADRs (docs/DECISIONS.md, ADR-01 to ADR-15)
+- 16 AWS services deployed with CDK v2 in the selected Region (ap-southeast-2, Sydney)
 ```
 
 ### How did you use AWS in your project? *(required)*
 ```text
-AWS Open Source Stack:
-- AWS Cedar (policies/overcast-xi.cedar): 10 static fail-closed authorization policies (5 permit + 5 explicit forbid: PermitSwarmDispatch, ForbidExcessiveFanout, ForbidUnverifiedSnsEmergency, PermitCohortCheckin, PermitDisplayPracticePlan, ForbidDisplayCancelledPlan, ForbidDisplayStaleForecast, ForbidDisplayAboveTeamLimit, ForbidDisplayElapsedSlot, PermitCancelPracticePlan) with CDK-injected AVP_POLICY_ID_MAP human-readable names and fixed-point deci-µg/m³ integer context math.
-- AWS CDK v2 (TypeScript, infra/lib/overcast-xi-stack.ts): Full Infrastructure-as-Code provisioning 16 AWS services in ap-southeast-2 with least-privilege IAM roles, explicit S3 Deny boundaries, TTL updates verified in-place via cdk diff, and repeatable deployment.
-- AWS SDK for JavaScript v3 (@aws-sdk/*): Modular typed clients for Verified Permissions, DynamoDB, S3, Secrets Manager, SSM, KMS, SQS, SNS, Step Functions, Polly, and Cognito.
-- CloudWatch Embedded Metric Format (EMF): Structured zero-agent custom latency/cache/decision telemetry emitted directly from Lambda handlers.
-- Agent Toolkit for AWS: Guided region-aware setup and live service verification in the project's selected Region (ap-southeast-2).
+Overcast XI runs 16 live AWS services, all deployed with AWS CDK v2 in the project's selected Region (ap-southeast-2, Sydney).
 
-16 Live AWS Services Deployed in ap-southeast-2 (Sydney):
-1. Amazon Verified Permissions (AWS Cedar) — Live policy store GYFcYUWDui9diiBGP2696R hosting 10 static policies (5 permit + 5 explicit forbid) with human-readable receipts (e.g., ForbidDisplayCancelledPlan (ShAA8hNvizgKGLZmzmMMTC)) and live DynamoDB audit counters (GET /api/nets/audit).
-2. Amazon API Gateway (HTTP API v2) — Single HTTPS ingress serving SPA shell and all /api/* routes with stage throttling.
-3. AWS Lambda (Node.js 22, 10 functions) — Least-privilege isolated handlers: WebShell, LiveProxy, Compare, Reveal, Captain, Coach, VoiceAgent, AgentOrchestrator, SwarmHub (also handles /api/nets/*), and Ingest.
-4. Amazon S3 (Dual private buckets + explicit IAM DENY) — WebAssetsBucket + DataArtifactsBucket isolating snapshots/* and eval/* from outcomes/* (live HTTP 403 AccessDenied probe at /api/system/probe-iam-deny).
-5. Amazon DynamoDB (4 PAY_PER_REQUEST tables) — SwarmActivityTable (KMS CMK-encrypted, conditional PutItem/UpdateItem revisions + native expiresAt TTL for practice plans & forecasts), CityPointerTable (CAS pointer), ExploreCacheTable (L2 TTL SWR cache), and CaptainStateTable.
-6. AWS EventBridge — Hourly rule invoking both IngestLambda and SwarmHubLambda (REFRESH_NETS_FORECAST) so player cards stay fresh automatically.
-7. AWS Secrets Manager — KMS-encrypted OvercastAuditSigningSecret deriving HMAC-SHA256 planId and cancelToken capabilities (verified via timingSafeEqual) plus swarm audit digests.
-8. AWS KMS (Customer-Managed Key) — Rotating CMK (alias/overcast-xi-ledger) encrypting SwarmActivityTable, SwarmDispatchQueue, and Secrets Manager signing secret.
-9. Amazon Polly — Live Neural synthesis in Hindi (hi-IN, Kajal) and English (en-IN) for one-tap player call-off voice briefings (zero autoplay).
-10. AWS Step Functions (2 Workflows) — OvercastPracticeGuardWorkflow (STANDARD, tracingEnabled: true) implements a real human-in-the-loop waitForTaskToken gate that pauses on every OPEN card, resumes via SendTaskSuccess on captain call-off, re-verifies Cedar DENY, and seals a SHA-256 audit digest; OvercastAgentWorkflow (EXPRESS) records a 4-stage Pass-state audit trace.
-11. Amazon SQS (2 queues) — IngestDeadLetterQueue + KMS-encrypted SwarmDispatchQueue for cohort fan-out.
-12. Amazon SNS — SquadAlertsTopic (server-side gated behind ALLOW_PUBLIC_SNS_DISPATCH=true + autoDispatch in public judging mode).
-13. AWS SSM Parameter Store — Live runtime thresholds (/overcast-xi/config/conformal-threshold-ugm3, /overcast-xi/config/swarm-fanout-limit).
-14. Amazon Cognito — Captain UserPool authentication for saved profiles and team decisions.
-15. AWS X-Ray — Active tracing (Sampled=1) across API Lambdas (9 of 10 functions; WebShell static server intentionally omitted) and Step Functions Express.
-16. Amazon CloudWatch — OvercastXiOpsDashboard, EMF metrics, Lambda/DLQ alarms, and OvercastXiSloCompositeAlarm.
+AWS OPEN SOURCE STACK
+- AWS Cedar (policies/overcast-xi.cedar): 10 static policies that deny by default (4 permit + 6 explicit forbid). Pollution values are passed as fixed-point deci-µg/m³ integers.
+- AWS CDK v2 (TypeScript, infra/lib/overcast-xi-stack.ts): the whole stack as code, with least-privilege IAM, explicit S3 Deny boundaries, and every change reviewed with cdk diff before deploy. CDK also injects AVP_POLICY_ID_MAP so the app can show policy names instead of generated IDs.
+- AWS SDK for JavaScript v3: modular clients for Verified Permissions, DynamoDB, S3, Secrets Manager, SSM, KMS, SQS, SNS, Step Functions, Polly and Cognito.
+- CloudWatch Embedded Metric Format: latency, cache and decision metrics emitted directly from Lambda, with no agent.
+- Agent Toolkit for AWS: Region-aware setup and live service checks in the selected Region (ap-southeast-2).
+
+CEDAR POLICIES (Amazon Verified Permissions, policy store GYFcYUWDui9diiBGP2696R)
+Permit (4): PermitDisplayPracticePlan, PermitCancelPracticePlan, PermitSwarmDispatch, PermitCohortCheckin
+Forbid (6): ForbidDisplayCancelledPlan, ForbidDisplayStaleForecast, ForbidDisplayAboveTeamLimit, ForbidDisplayElapsedSlot, ForbidExcessiveFanout, ForbidUnverifiedSnsEmergency
+Decisions come back as readable receipts, for example ForbidDisplayCancelledPlan (ShAA8hNvizgKGLZmzmMMTC), which returned DENY in 15 ms in an observed browser check. Every decision is written to a live DynamoDB audit ledger (GET /api/nets/audit).
+
+STEP FUNCTIONS (2 workflows)
+- OvercastPracticeGuardWorkflow (STANDARD, tracingEnabled: true): pauses on a real waitForTaskToken for every OPEN card → the captain's call-off resumes it with SendTaskSuccess → Cedar is re-checked after cancellation (must return DENY) → a SHA-256 audit digest is sealed with KMS.
+- OvercastAgentWorkflow (EXPRESS): records a 4-stage Pass-state audit trace.
+
+16 LIVE SERVICES
+1. Amazon Verified Permissions: Cedar authorization on every card open and every call-off.
+2. Amazon API Gateway (HTTP API v2): the single HTTPS entry point for the SPA shell and all /api/* routes, with stage throttling.
+3. AWS Lambda (Node.js 22, 10 functions): isolated least-privilege handlers (WebShell, LiveProxy, Compare, Reveal, Captain, Coach, VoiceAgent, AgentOrchestrator, SwarmHub, Ingest).
+4. Amazon S3: two private buckets. The IAM DENY on prefixes is proven live (HTTP 403 at /api/system/probe-iam-deny).
+5. Amazon DynamoDB (4 on-demand tables): conditional PutItem/UpdateItem revisions, native expiresAt TTL, a compare-and-swap pointer table, a stale-while-revalidate cache table, and a KMS-encrypted activity ledger.
+6. Amazon EventBridge: an hourly rule refreshes ingest and the forecasts on live player cards.
+7. AWS Secrets Manager: the signing secret behind HMAC-SHA256 planIds, cancel tokens and audit digests.
+8. AWS KMS: a rotating customer-managed key (alias/overcast-xi-ledger) encrypts the ledger table, the dispatch queue and the signing secret.
+9. Amazon Polly: Neural voice briefings in hi-IN (Kajal) and en-IN. Playback is tap-to-play only, never autoplay.
+10. AWS Step Functions: the 2 workflows above.
+11. Amazon SQS: a KMS-encrypted dispatch queue and an ingest dead-letter queue.
+12. Amazon SNS: SquadAlertsTopic. Public dispatch is blocked on the server unless explicitly turned on.
+13. AWS Systems Manager Parameter Store: runtime thresholds (conformal threshold, fan-out limit).
+14. Amazon Cognito: captain user pool for saved profiles.
+15. AWS X-Ray: active tracing on 9 of 10 Lambdas (the static WebShell is left out on purpose) and on Step Functions.
+16. Amazon CloudWatch: OvercastXiOpsDashboard, EMF metrics, Lambda and DLQ alarms, and the OvercastXiSloCompositeAlarm.
 ```
 
 ### Team leader's contributions *(required)*
 ```text
-Solo builder (Eartherai / khamirdesai) — end-to-end architecture, implementation, testing, deployment, and verification:
-- Problem framing & CPCB data engineering: Audited 68,210 clean NW Delhi CPCB rows (XKDR DOI 10.5281/zenodo.24869180), quantified the shared-monitor mapping (Pitampura + Ashok Vihar → site_1434 Wazirpur), built the causal sealed December holdout (28/31 evaluable days, honest reporting of 0 switches / 27 missed changes).
-- "Before You Leave" (/judge → /nets/{id}) full-stack feature: Built deterministic IST scheduler & 75m freshness/future-skew validator, conditional DynamoDB plan creation/idempotency/revision cancellation, Secrets Manager HMAC capability tokens, no-store polling with race guards, animated SVG cricket oval & falling bails, mobile 360×800 player view, and Hindi/English Polly voice playback.
-- AWS Cedar & 16-service CDK v2 infrastructure: Authored all 10 fail-closed Cedar policies (5 permit + 5 forbid) with AVP_POLICY_ID_MAP, built OvercastPracticeGuardWorkflow (Standard SFN with real waitForTaskToken + SendTaskSuccess + KMS-sealed SHA-256 audit), provisioned the complete ap-southeast-2 serverless stack via CDK v2, enforced IAM S3 prefix isolation (live HTTP 403 AccessDenied), gated public chaos & SNS endpoints, and authored docs/DECISIONS.md (ADR-01 to ADR-15).
-- Resilience & multi-view frontend: Implemented SingleflightGroup (32→1, 96.9% offload), BulkheadSemaphore, 3-state CircuitBreaker, L1+L2 DynamoDB SWR cache, SHA-256 hash-chained audit ledger, live Cedar Audit Bar, 5-step SFN Lifecycle Stepper, MapLibre 3D air twin, Esri Satellite + 3D OSM broadcast video studio, and Swarm & Users dashboard (with explicit simulated-cohort disclosures).
-- Automated testing, live verification & demo: Wrote/verified 117/117 CI-gated tests (105 backend + CDK template security assertions + 12 Python QA invariants), wrote scripts/live_smoke.mjs (10/10 live AWS checks), verified desktop/mobile browser flows (0 console errors, 0 HTTP >= 400), and produced the 2m 54.9s 1080p demo video with live AWS Polly narration.
+Solo build (Eartherai / khamirdesai). I designed, built, tested, deployed and verified everything myself.
+
+DATA & SCIENCE
+- Audited 68,210 clean NW Delhi CPCB rows (XKDR, DOI 10.5281/zenodo.24869180) and documented that Pitampura and Ashok Vihar both map to one shared monitor (site_1434, Wazirpur).
+- Built the sealed December 2024 causal holdout and published the results as measured: calibrated Model D made 0 switches with 27 missed useful changes and mean regret 66.29; raw Model D made 25 switches, 5 of them harmful.
+
+"BEFORE YOU LEAVE" (/judge → /nets/{id})
+- IST slot scheduler, 75-minute forecast freshness check, and future-skew validation.
+- Conditional DynamoDB plan creation (idempotent, HTTP 409 on parameter conflict) and revision-checked cancellation.
+- HMAC capability tokens signed via Secrets Manager and compared with timingSafeEqual.
+- no-store polling with race guards, an animated SVG cricket oval with falling bails, a mobile player view, and Hindi/English Polly playback.
+
+AWS ARCHITECTURE (CDK v2, 16 services, ap-southeast-2)
+- Wrote all 10 static Cedar policies (4 permit + 6 explicit forbid) and the CDK-injected AVP_POLICY_ID_MAP.
+- Built OvercastPracticeGuardWorkflow: a Standard workflow with a real waitForTaskToken pause → SendTaskSuccess → Cedar re-check after cancellation → KMS SHA-256 audit seal. Avoided a Lambda/state-machine circular dependency by setting an explicit stateMachineName and building the ARN deterministically.
+- Enforced S3 prefix isolation with IAM (proven by a live HTTP 403) and blocked the public chaos and SNS endpoints in production.
+- Wrote 15 ADRs (docs/DECISIONS.md, ADR-01 to ADR-15).
+
+RESILIENCE & FRONTEND
+- Singleflight request collapsing, a bulkhead semaphore, a 3-state circuit breaker, and an L1 + L2 DynamoDB stale-while-revalidate cache.
+- A SHA-256 hash-chained audit ledger, a live Cedar audit bar, and a 5-step Step Functions lifecycle stepper.
+- MapLibre 3D air twin, satellite broadcast studio, and the Swarm & Users dashboard, with the simulated cohorts disclosed.
+
+VERIFICATION & DEMO
+- 117/117 CI-gated tests in dual-job GitHub Actions: 105 Node 22 tests (including 14 CDK CloudFormation template security assertions) and 12 Python 3.12 physics/QA invariants.
+- scripts/live_smoke.mjs: 10/10 checks against live AWS.
+- Produced the 2m 54.9s 1080p demo video (demo-video/overcast-xi-full-demo.mp4) and custom YouTube thumbnail (demo-video/thumbnail-1280x720.jpg).
 ```
 
 ---
@@ -102,41 +159,59 @@ Solo builder (Eartherai / khamirdesai) — end-to-end architecture, implementati
 
 ### Help us evaluate you: your feedback on the AWS services you used *(required)*
 ```text
-Specific friction points we hit while building and deploying Overcast XI in ap-southeast-2:
+Specific problems we hit building Overcast XI in the selected Region (ap-southeast-2), each with a suggested fix:
 
-1. Amazon Verified Permissions (AWS Cedar) + CloudFormation validation:
-   - CfnPolicy static descriptions are capped at 150 characters (caught by CloudFormation-Validate::F3018 at 186 chars during cdk diff). Putting that limit clearly in the CDK construct JSDoc/types would save trial-and-error.
-   - IsAuthorized contextMap numeric values are 64-bit signed Long integers only (no Decimal/Double). For PM2.5 thresholds like 149.9 vs 150.0 µg/m³, we had to manually scale values into fixed-point deci-µg/m³ (Math.round(val * 10)) across shared contracts, Cedar policies, and Lambda code.
-   - Determining policies returned by IsAuthorized contain opaque generated IDs (e.g., MhpVsFi64HbFcSyXx7YTD7) rather than the static policy description or logical alias, making live UI audit receipts harder for humans to read without an extra GetPolicy lookup or local mapping table.
-   - Running with validationSettings: { mode: "OFF" } helped iterate quickly, whereas schema-backed validation lacked an ergonomic local CLI dry-run integrated directly with CDK synth.
+1. Verified Permissions: CfnPolicy description limit
+   Static policy descriptions are capped at 150 characters. cdk diff only caught it as CloudFormation-Validate::F3018 when a description reached 186 chars.
+   Suggestion: put the limit in the CDK construct types/JSDoc and check it at synth time.
 
-2. New AWS Experience Free-Tier SCPs & onboarding diagnostics:
-   - Managed SCP p-x2fpjjqp silently blocked Bedrock Runtime (Converse), Amazon Translate, and Amazon Comprehend. We only discovered these constraints at runtime rather than via a single preflight command listing enabled services/actions for the project's Free Tier plan and selected Region (ap-southeast-2).
-   - Amazon CloudFront OAC distribution creation required an extra support verification step in a new project, so we served the private S3 web bundle cleanly over API Gateway HTTP API v2 + WebShellLambda instead. A clearer upfront indicator in AWS Settings or CDK synth would save significant hackathon debugging time.
+2. Cedar: IsAuthorized contextMap only accepts integer numbers
+   Numeric context values must be 64-bit signed Long; there is no decimal type. Comparing 149.9 vs 150.0 µg/m³ meant scaling every value to fixed-point deci-µg/m³ (Math.round(v * 10)) in shared contracts, policies and Lambda code.
+   Suggestion: first-class decimal support in context, or a documented fixed-point pattern.
 
-3. AWS CDK v2 + API Gateway HTTP API v2:
-   - Adding new routes sharing an existing HttpLambdaIntegration caused CloudFormation to recreate/rename the integration logical ID and update all existing routes on that integration. Stable explicit integration IDs by default would reduce unnecessary route churn in diffs.
+3. Verified Permissions: determining-policy IDs are opaque
+   IsAuthorized returns generated IDs (e.g., ShAA8hNvizgKGLZmzmMMTC), not the policy description or a logical name, so audit receipts aren't readable by people without extra work. We solved it with a CDK-injected AVP_POLICY_ID_MAP.
+   Suggestion: an optional policy alias or name field returned in determiningPolicies.
 
-4. Amazon Polly voice discovery:
-   - Discovering which voice/engine combinations (e.g., Kajal neural hi-IN/en-IN vs generative voices) are supported in ap-southeast-2 took manual probing; surfacing a concise region×engine matrix inside the SDK docs or CLI errors would make bilingual India apps faster to build.
+4. Step Functions waitForTaskToken + Lambda: circular dependency
+   The Lambda needs the state machine ARN to call SendTaskSuccess, and the state machine needs the Lambda. In CDK this creates a circular reference. We broke it with an explicit stateMachineName and a deterministic ARN.
+   Suggestion: document this pattern in the CDK Step Functions callback examples.
+
+5. New AWS experience: Free Tier SCP visibility and CloudFront
+   The managed SCP p-x2fpjjqp silently blocked Bedrock Runtime, Amazon Translate and Amazon Comprehend. We only found out at runtime.
+   CloudFront with OAC also needed an extra verification step in a new project, so we served the private web bundle through API Gateway HTTP API v2 + Lambda instead.
+   Suggestion: one preflight command, or a page in AWS Settings, that lists the allowed services and actions for the project's plan and selected Region.
+
+6. CDK + API Gateway HTTP API v2: integration logical ID churn
+   Adding a route to an existing HttpLambdaIntegration changed the integration's logical ID, which touched every route on it in the diff.
+   Suggestion: stable, explicit integration IDs by default.
+
+7. Amazon Polly: voice/engine availability per Region
+   Finding which voice + engine combinations work in ap-southeast-2 (e.g., Kajal Neural for hi-IN / en-IN) took manual probing.
+   Suggestion: a Region × engine × voice matrix in the SDK docs, or listed in the error message for unsupported combinations.
 ```
 
 ### What did you like about the AWS services you used? *(required)*
 ```text
-What worked remarkably well and helped us ship a resilient, auditable hackathon build fast:
+1. Amazon Verified Permissions (AWS Cedar)
+   We got a real authorization layer that denies by default (policy store GYFcYUWDui9diiBGP2696R, 10 static policies, 4 permit + 6 explicit forbid) running on the Free Tier in ap-southeast-2. Explicit forbid policies let us state the safety rules ("never show a cancelled plan") separately from the permit rules. ForbidDisplayCancelledPlan returned DENY in 15 ms in an observed browser check, fast enough to call on every page open.
 
-1. Amazon Verified Permissions (AWS Cedar):
-   - Huge win. Deploying a real, fail-closed policy store (GYFcYUWDui9diiBGP2696R) with 10 static Cedar policies (5 permit + 5 forbid) worked seamlessly inside the Free Tier in ap-southeast-2, delivering sub-50 ms live ALLOW/DENY evaluations in our observed browser checks (15–40 ms on /nets/{id}). Adding a CDK-generated AVP_POLICY_ID_MAP turned opaque policy IDs into readable receipts like ForbidDisplayCancelledPlan (ShAA8hNvizgKGLZmzmMMTC).
+2. AWS Step Functions (Standard + waitForTaskToken)
+   We got a durable human-in-the-loop pause without running any servers. Each OPEN card waits on a real task token, the captain's tap resumes it with SendTaskSuccess, and the execution history doubles as an audit receipt judges can open. Express mode covered our cheap 4-stage agent trace.
 
-2. AWS CDK v2 + cdk diff:
-   - cdk diff caught our 150-character CfnPolicy description violation BEFORE deploy and confirmed our SwarmActivityTable expiresAt TTL update was an in-place update with no planned table replacement. Synthesizing and deploying 16 services in ~81 seconds made rapid safe iteration possible.
+3. AWS CDK v2 + cdk diff
+   We deployed 16 services from one TypeScript stack. cdk diff caught the 186-character CfnPolicy description before deploy and confirmed that adding expiresAt TTL was an in-place update, not a table replacement. CDK also let us inject AVP_POLICY_ID_MAP so the UI shows readable receipts.
 
-3. Amazon DynamoDB (PAY_PER_REQUEST + conditional writes + TTL):
-   - Conditional PutItem (attribute_not_exists(pk)) backed our idempotent plan creation and application-level HTTP 409 parameter-conflict check. Conditional UpdateItem on (status = OPEN AND revision = :expected) made captain cancellation race-safe, and native expiresAt TTL keeps temporary winter practice cards self-cleaning at near-zero cost.
+4. Amazon DynamoDB (on-demand, conditional writes, TTL)
+   attribute_not_exists(pk) gave us idempotent plan creation. A conditional update on (status = OPEN AND revision = :expected) made cancellation safe against races. Native TTL clears out expired practice cards at near-zero cost.
 
-4. Amazon Polly (hi-IN + en-IN Neural):
-   - Having crisp, natural Indian Hindi (hi-IN, Kajal Neural) and Indian English synthesis right in ap-southeast-2 meant players who prefer listening instead of reading a haze warning get instant spoken call-off alerts with zero extra ML infra or third-party API keys.
+5. Amazon Polly (hi-IN + en-IN Neural)
+   Natural Hindi (Kajal) and Indian English voices are available directly in ap-southeast-2. Players who would rather listen than read a haze warning get a spoken briefing, with no extra ML infrastructure and no third-party API keys.
 
-5. AWS Secrets Manager + KMS CMK + X-Ray + CloudWatch EMF:
-   - Encrypting SwarmActivityTable, SwarmDispatchQueue, and OvercastAuditSigningSecret with one auto-rotating customer-managed KMS key required just a few lines of CDK. Secrets Manager let us derive tamper-proof HMAC capability tokens cleanly, X-Ray active tracing (Sampled=1) lit up end-to-end latency immediately, and CloudWatch EMF + Composite SLO alarms kept observability completely serverless and low-cost.
+6. KMS, Secrets Manager, X-Ray, CloudWatch EMF
+   A few lines of CDK gave us:
+   - one rotating customer-managed key encrypting the ledger table, the dispatch queue and the signing secret
+   - HMAC capability tokens signed with a key from Secrets Manager
+   - end-to-end X-Ray traces
+   - EMF metrics feeding a composite SLO alarm, with no agents to run
 ```
