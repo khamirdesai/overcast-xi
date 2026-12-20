@@ -1,5 +1,7 @@
 # Overcast XI — Before the team leaves home
 
+[![CI](https://github.com/khamirdesai/overcast-xi/actions/workflows/ci.yml/badge.svg)](https://github.com/khamirdesai/overcast-xi/actions/workflows/ci.yml)
+
 > **Should the team leave for winter cricket practice in Delhi?** Overcast XI gives captains one shareable live link (`/nets/{id}`) re-verified on every player open by **Amazon Verified Permissions (5 AWS Cedar policies in `GYFcYUWDui9diiBGP2696R`)**, **16 live AWS services in `ap-southeast-2`**, hourly **EventBridge** forecast refreshes, **DynamoDB** conditional revisions + TTL, **Secrets Manager** HMAC cancellation tokens, and bilingual **Amazon Polly (`en-IN`/`hi-IN`)** — backed by leak-free December 2024 Wazirpur outcome evidence.
 
 - **Try `"Before You Leave"` Live (Zero-Login `/judge`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com/judge
@@ -8,6 +10,7 @@
 - **Live CloudWatch Ops Dashboard (`ap-southeast-2`):** [OvercastXiOpsDashboard](https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#dashboards:name=OvercastXiOpsDashboard)
 - **Live Composite SLO Alarm (`ap-southeast-2`):** `OvercastXiSloCompositeAlarm`
 - **Built for:** WeMakeDevs × AWS Winter Hacks (Bharat Builds Tour Event 03)
+- **AWS Open Source Stack:** **AWS Cedar** (`policies/overcast-xi.cedar`) · **AWS CDK v2** (`infra/lib/overcast-xi-stack.ts`) · **AWS SDK for JavaScript v3** (`@aws-sdk/*`) · **CloudWatch Embedded Metric Format (EMF)** · **Agent Toolkit for AWS**
 
 ---
 

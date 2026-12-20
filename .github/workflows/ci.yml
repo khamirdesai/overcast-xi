@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install workspace dependencies
+        run: npm ci
+
+      - name: Build shared contracts
+        run: npm run build --workspace=shared
+
+      - name: Run backend test suite (80 tests / 13 files)
+        run: npm test --workspace=backend
+
+      - name: Bundle AWS Lambda handlers
+        run: npm run bundle:lambda --workspace=backend
+
+      - name: Build web frontend
+        run: npm run build --workspace=web
+
+      - name: Build AWS CDK infrastructure
+        run: npm run build --workspace=infra
