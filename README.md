@@ -1,18 +1,31 @@
 # Overcast XI — Before the team leaves home
 
 [![CI](https://github.com/khamirdesai/overcast-xi/actions/workflows/ci.yml/badge.svg)](https://github.com/khamirdesai/overcast-xi/actions/workflows/ci.yml)
+![AWS Services](https://img.shields.io/badge/AWS-19%20Live%20Services-FF9900?logo=amazonwebservices&logoColor=white)
+![AWS Cedar](https://img.shields.io/badge/AWS%20Cedar-10%20Policies%20(4P%20%2B%206F)-45E6AA)
+![Tests](https://img.shields.io/badge/CI%20Tests-131%2F131%20Green-22C55E)
+![Live Smoke](https://img.shields.io/badge/Live%20AWS%20Smoke-13%2F13%20Pass-0EA5E9)
 
-> **Should the team leave for winter cricket practice in Delhi?** Overcast XI gives captains one shareable live link (`/nets/{id}`) re-verified on every player open by **Amazon Verified Permissions (10 AWS Cedar policies — 4 permit + 6 explicit forbid — in `GYFcYUWDui9diiBGP2696R`)**, a real **AWS Step Functions Standard `waitForTaskToken` workflow (`OvercastPracticeGuardWorkflow`)**, **16 live AWS services in `ap-southeast-2`**, hourly **EventBridge** forecast refreshes, **DynamoDB** conditional revisions + TTL + live Cedar audit ledger, **Secrets Manager** HMAC cancellation tokens, and bilingual **Amazon Polly (`en-IN`/`hi-IN`)** — backed by leak-free December 2024 Wazirpur outcome evidence.
+> **Should the team leave for winter cricket practice in Delhi?** Overcast XI gives captains one shareable live link (`/nets/{id}`) re-verified on every player open by **Amazon Verified Permissions (10 AWS Cedar policies — 4 permit + 6 explicit forbid — in `GYFcYUWDui9diiBGP2696R`)**, a real **AWS Step Functions Standard `waitForTaskToken` workflow (`OvercastPracticeGuardWorkflow` + `States.Timeout` catch)**, **Amazon Bedrock Mantle** bilingual WhatsApp briefs with deterministic numeric fact-grounding, **Amazon Location Service (`Places v2 + Routes v2`)** commute PM2.5 dose, **Amazon EventBridge Scheduler** per-card auto-guard, and **19 live AWS services in `ap-southeast-2`**.
 
 - **Try `"Before You Leave"` Live (Zero-Login `/judge`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com/judge
+- **Live Called-Off Card (`waitForTaskToken` `SUCCEEDED`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com/nets/941af3689cd4d75f01a2951f
 - **Live Deployed App (`ap-southeast-2`):** https://2lt03c11k6.execute-api.ap-southeast-2.amazonaws.com
 - **Live AWS Cedar Policy Store (Verified Permissions):** `GYFcYUWDui9diiBGP2696R` (10 policies: 4 permit + 6 forbid · [policies/overcast-xi.cedar](policies/overcast-xi.cedar))
-- **Live Step Functions Standard Workflow (`waitForTaskToken`):** `OvercastPracticeGuardWorkflow` (`tracingEnabled: true`)
+- **Live Step Functions Standard Workflow (`waitForTaskToken`):** `OvercastPracticeGuardWorkflow` (`tracingEnabled: true` + `States.Timeout` → `SealTimeoutAudit`)
 - **Live CloudWatch Ops Dashboard (`ap-southeast-2`):** [OvercastXiOpsDashboard](https://ap-southeast-2.console.aws.amazon.com/cloudwatch/home?region=ap-southeast-2#dashboards:name=OvercastXiOpsDashboard)
 - **Live Composite SLO Alarm (`ap-southeast-2`):** `OvercastXiSloCompositeAlarm`
-- **Engineering Decisions (`ADR-01`–`ADR-15`):** [docs/DECISIONS.md](docs/DECISIONS.md) · **Live Smoke Script (`10/10`):** [scripts/live_smoke.mjs](scripts/live_smoke.mjs)
+- **Engineering Decisions (`ADR-01`–`ADR-18`):** [docs/DECISIONS.md](docs/DECISIONS.md) · **Live Smoke Script (`13/13`):** [scripts/live_smoke.mjs](scripts/live_smoke.mjs)
 - **Built for:** WeMakeDevs × AWS Winter Hacks (Bharat Builds Tour Event 03)
-- **AWS Open Source Stack:** **AWS Cedar** (`policies/overcast-xi.cedar`) · **AWS CDK v2** (`infra/lib/overcast-xi-stack.ts`) · **AWS SDK for JavaScript v3** (`@aws-sdk/*`) · **CloudWatch Embedded Metric Format (EMF)** · **Agent Toolkit for AWS**
+- **AWS Open Source Stack:** **AWS Cedar** (`policies/overcast-xi.cedar`) · **AWS CDK v2** (`infra/lib/overcast-xi-stack.ts`) · **AWS SDK for JavaScript v3** (`@aws-sdk/*`) · **CloudWatch Embedded Metric Format (EMF)** · **Agent Toolkit for AWS** · **Pure-Node SigV4 (`backend/src/awsSigV4.ts`)**
+
+---
+
+## Architecture — 19 Live AWS Services (`ap-southeast-2`)
+
+![Overcast XI 19 Live AWS Services Architecture](docs/screenshots/architecture-19-aws.png)
+
+*(Vector source: [docs/architecture-19-aws.svg](docs/architecture-19-aws.svg))*
 
 ---
 
@@ -36,7 +49,7 @@
 
 | Judge Lens | Where to Click in the Live App | Verified Proof Points |
 |---|---|---|
-| **Distributed Systems, Cloud & SRE** *(Netflix, Uber, Amazon, Mastercard SRE, DevOps/AIOps, Cloud)* | **`/judge`**, **`Platform`** & **`Swarm & Users`** tabs | **16 live AWS services** via CDK (`ap-southeast-2`): **Amazon Verified Permissions (10 AWS Cedar policies — 4 permit + 6 explicit forbid)** in `GYFcYUWDui9diiBGP2696R` (`DisplayPracticePlan`, `CancelPracticePlan`, `DispatchSwarmWave` live `ALLOW`/`DENY` with `AVP_POLICY_ID_MAP`), **`OvercastPracticeGuardWorkflow` (Standard Step Functions `waitForTaskToken`)**, DynamoDB conditional `PutItem`/`UpdateItem` + TTL (`expiresAt`) + live Cedar audit ledger (`GET /api/nets/audit`), `Secrets Manager` HMAC capability tokens, `SingleflightGroup` (`32→1`, `96.9%` offload), `BulkheadSemaphore`, 3-state `CircuitBreaker` (public chaos endpoint gated `403` in prod), live **AWS S3 `HTTP 403 AccessDenied`** IAM proof, **AWS X-Ray Active Tracing**, **SSM Parameter Store**, **KMS CMK**, **SQS**, and **CloudWatch Composite SLO Alarm**. |
+| **Distributed Systems, Cloud & SRE** *(Netflix, Uber, Amazon, Mastercard SRE, DevOps/AIOps, Cloud)* | **`/judge`**, **`Platform`** & **`Swarm & Users`** tabs | **19 live AWS services** via CDK (`ap-southeast-2`): **Amazon Bedrock Mantle** (`mistral.ministral-3-14b-instruct` + numeric grounding verifier), **Amazon Location Service** (`Places v2 + Routes v2`), **Amazon EventBridge Scheduler** (`ARMED → DISARMED_ON_CANCEL`, confused-deputy-safe IAM), **Amazon Verified Permissions (10 AWS Cedar policies — 4 permit + 6 explicit forbid)** in `GYFcYUWDui9diiBGP2696R` (`DisplayPracticePlan`, `CancelPracticePlan`, `DispatchSwarmWave` live `ALLOW`/`DENY` with `AVP_POLICY_ID_MAP`), **`OvercastPracticeGuardWorkflow` (Standard Step Functions `waitForTaskToken` + `States.Timeout` catch)**, DynamoDB conditional `PutItem`/`UpdateItem` + TTL (`expiresAt`) + live Cedar audit ledger (`GET /api/nets/audit`), `Secrets Manager` HMAC capability tokens, `SingleflightGroup` (`32→1`, `96.9%` offload), `BulkheadSemaphore`, 3-state `CircuitBreaker` (public chaos endpoint gated `403` in prod), live **AWS S3 `HTTP 403 AccessDenied`** IAM proof, **AWS X-Ray Active Tracing**, **SSM Parameter Store**, **KMS CMK**, **SQS**, and **CloudWatch Composite SLO Alarm**. |
 | **Data Engineering, ML/DL & AI Agents** *(Meta, Unity SF, Qualcomm, Ex-Google, AI Founders/CTOs)* | **`Explore`**, **`Science`** & **`Swarm & Users`** tabs | `68,210` clean CPCB rows; honest December 2024 holdout (`0` switches / `0` harmful / `27` missed changes on calibrated Model `D`); **six lightweight experimental forecast estimators** with 72h historical comparison on `~45 km` global CAMS grid; Step Functions Express 4-stage Pass-state audit workflow + **JEV AI** co-pilot. |
 | **3D Graphics, Product UX & DevRel** *(Adobe PM/CS, Unity SF, Startup CEOs, Mobile Lead, DevRel)* | **`Before You Leave`**, **`Watch Custom Video Brief`**, **`3D Map`** & **`Swarm & Users`** tabs | Animated **SVG cricket oval & falling-bails** transition on `/nets/{id}` (`0px` overflow at `360×800`, `>=44px` buttons, `aria-live="polite"`), bilingual **English/Hindi Polly (`en-IN`/`hi-IN`)**, real-world **Esri World Imagery + OpenFreeMap 3D OSM** drone broadcasts with **WebCodecs H.264/AAC `.mp4`** export (`16:9` & `9:16`), and animated 6-stage Bezier Swarm DAG. |
 

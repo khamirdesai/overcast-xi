@@ -1,5 +1,5 @@
 // Overcast XI — Fail-Closed AWS Cedar Policy Set (Amazon Verified Permissions)
-// 10 static policies: 5 permit + 5 explicit forbid (forbid-overrides-permit semantics).
+// 10 static policies: 4 permit + 6 explicit forbid (forbid-overrides-permit semantics).
 // All numeric context fields are 64-bit Cedar Long integers (tenths of ug/m3 for /nets/{id}).
 
 // 1. Permit bounded swarm dispatch within live SSM fanout limit & positive conformal gate.

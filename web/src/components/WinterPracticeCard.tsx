@@ -2,18 +2,23 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
+  Clock,
   Copy,
   ExternalLink,
   Loader2,
+  MapPin,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Volume2,
   XCircle,
 } from "lucide-react";
 import type {
   CreateNetsPlanResponse,
   NetsAuditSummaryResponse,
+  NetsBriefResponse,
+  NetsCommuteResponse,
   NetsForecastResponse,
   NetsPlanViewResponse,
   NetsWorkflowStatusResponse,
@@ -22,9 +27,11 @@ import {
   cancelNetsPlan,
   createNetsPlan,
   fetchNetsAudit,
+  fetchNetsCommute,
   fetchNetsForecast,
   fetchNetsPlan,
   fetchNetsWorkflow,
+  generateNetsBrief,
   synthesizeVoice,
 } from "../api.js";
 import type { WorkspaceTab } from "../App.js";
@@ -366,7 +373,203 @@ function VoiceButtons({ plan }: { plan: NetsPlanViewResponse }) {
   );
 }
 
-function WorkflowStepper({ wf }: { wf: NetsWorkflowStatusResponse | null }) {
+function SchedulerChip({
+  schedulerName,
+  schedulerStatus,
+}: {
+  schedulerName?: string | null;
+  schedulerStatus?: NetsPlanViewResponse["schedulerStatus"];
+}) {
+  if (!schedulerStatus || schedulerStatus === "NONE") return null;
+  const armed = schedulerStatus === "ARMED";
+  return (
+    <div className={`nets-sched-chip nets-sched-chip--${schedulerStatus.toLowerCase()}`}>
+      <Clock size={12} aria-hidden="true" />
+      <span>
+        EventBridge Scheduler:{" "}
+        <strong>{armed ? "ARMED" : schedulerStatus.replace(/_/g, " ")}</strong>
+        {schedulerName ? <code> · {schedulerName}</code> : null}
+      </span>
+    </div>
+  );
+}
+
+function AiCaptainBriefBox({ planId }: { planId: string }) {
+  const [brief, setBrief] = useState<NetsBriefResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<"en" | "hi" | null>(null);
+
+  const runBrief = async () => {
+    setLoading(true);
+    setErr(null);
+    try {
+      setBrief(await generateNetsBrief(planId));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not generate AI brief");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const copyText = async (txt: string, key: "en" | "hi") => {
+    try {
+      await navigator.clipboard.writeText(txt);
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey(null), 1800);
+    } catch {
+      setCopiedKey(null);
+    }
+  };
+
+  return (
+    <div className="nets-enrich-box">
+      <button
+        type="button"
+        className="nets-btn nets-btn--secondary nets-btn--full"
+        disabled={loading}
+        onClick={() => void runBrief()}
+      >
+        {loading ? <Loader2 size={15} className="swarm-spin" /> : <Sparkles size={15} />}
+        <span>{loading ? "Calling Bedrock Mantle + checking numbers…" : "AI Captain Brief (Bedrock Mantle)"}</span>
+      </button>
+      {err && <p className="nets-error" role="alert">{err}</p>}
+      {brief && (
+        <div className="nets-brief-card" aria-live="polite">
+          <div className="nets-brief-meta">
+            <span className="nets-verify-badge">
+              {brief.groundingVerified ? "NUMERICALLY VERIFIED" : "FALLBACK"} · {brief.engine === "AWS_BEDROCK_MANTLE_LIVE" ? "BEDROCK MANTLE" : "GROUNDED TEMPLATE"}
+            </span>
+            <small>{brief.modelId} · {brief.latencyMs} ms</small>
+          </div>
+          <div className="nets-brief-msg">
+            <div className="nets-brief-label">
+              <span>WhatsApp (English)</span>
+              <button type="button" className="nets-link-btn" onClick={() => void copyText(brief.whatsappEn, "en")}>
+                <Copy size={12} /> {copiedKey === "en" ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <p>{brief.whatsappEn}</p>
+          </div>
+          <div className="nets-brief-msg">
+            <div className="nets-brief-label">
+              <span>WhatsApp (Hindi · हिन्दी)</span>
+              <button type="button" className="nets-link-btn" onClick={() => void copyText(brief.whatsappHi, "hi")}>
+                <Copy size={12} /> {copiedKey === "hi" ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <p>{brief.whatsappHi}</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const DELHI_ORIGINS = [
+  { label: "Rohini Sec 14", query: "Rohini Sector 14 Delhi" },
+  { label: "Ashok Vihar", query: "Ashok Vihar Delhi" },
+  { label: "Model Town", query: "Model Town Delhi" },
+  { label: "Shalimar Bagh", query: "Shalimar Bagh Delhi" },
+] as const;
+
+function CommuteExposureBox() {
+  const [origin, setOrigin] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<NetsCommuteResponse | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  const check = async (query: string) => {
+    const clean = query.trim();
+    if (clean.length < 2) return;
+    setOrigin(clean);
+    setLoading(true);
+    setErr(null);
+    try {
+      setResult(await fetchNetsCommute(clean));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not calculate commute exposure");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <details className="nets-details nets-commute-details">
+      <summary>
+        <MapPin size={13} style={{ verticalAlign: "-2px", marginRight: 5 }} />
+        Check Commute Exposure (Amazon Location)
+      </summary>
+      <div className="nets-details-body">
+        <div className="nets-chips nets-chips--compact">
+          {DELHI_ORIGINS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              className={`nets-chip ${origin === preset.query ? "is-active" : ""}`}
+              disabled={loading}
+              onClick={() => void check(preset.query)}
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        <form
+          className="nets-commute-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void check(origin);
+          }}
+        >
+          <input
+            type="text"
+            className="nets-input nets-input--full"
+            placeholder="Delhi neighborhood (e.g., Punjabi Bagh)"
+            value={origin}
+            onChange={(e) => setOrigin(e.target.value)}
+            maxLength={80}
+          />
+          <button type="submit" className="nets-btn nets-btn--secondary" disabled={loading || origin.trim().length < 2}>
+            {loading ? <Loader2 size={14} className="swarm-spin" /> : "Check"}
+          </button>
+        </form>
+        {err && <p className="nets-error" role="alert">{err}</p>}
+        {result && (
+          <div className="nets-commute-result" aria-live="polite">
+            <div className="nets-brief-meta">
+              <span className="nets-verify-badge">{result.engine}</span>
+              <small>{result.originTitle} · {result.latencyMs} ms</small>
+            </div>
+            <div className="nets-stat-strip nets-stat-strip--compact">
+              <div>
+                <span>Road / Time</span>
+                <strong>{result.distanceKm} km · {result.durationMin}m</strong>
+              </div>
+              <div>
+                <span>Round-trip PM2.5</span>
+                <strong>{result.roundTripCommuteDoseUg} µg</strong>
+              </div>
+              <div>
+                <span>With N95 (90%)</span>
+                <strong>{result.n95CommuteDoseUg} µg</strong>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function WorkflowStepper({
+  wf,
+  schedulerName,
+  schedulerStatus,
+}: {
+  wf: NetsWorkflowStatusResponse | null;
+  schedulerName?: string | null;
+  schedulerStatus?: NetsPlanViewResponse["schedulerStatus"];
+}) {
   if (!wf) return null;
   return (
     <div className="nets-sfn-box" aria-label="AWS Step Functions Standard waitForTaskToken lifecycle">
@@ -387,6 +590,7 @@ function WorkflowStepper({ wf }: { wf: NetsWorkflowStatusResponse | null }) {
           </li>
         ))}
       </ol>
+      <SchedulerChip schedulerName={schedulerName} schedulerStatus={schedulerStatus} />
       {wf.auditDigest && (
         <div className="nets-sfn-digest">
           KMS-sealed SHA-256: <code>{wf.auditDigest}</code>
@@ -551,7 +755,15 @@ const PlayerPracticeCard: React.FC<{ planId: string }> = ({ planId }) => {
 
             <VoiceButtons plan={plan} />
 
-            <WorkflowStepper wf={workflow} />
+            <AiCaptainBriefBox planId={plan.planId} />
+
+            <WorkflowStepper
+              wf={workflow}
+              schedulerName={plan.schedulerName}
+              schedulerStatus={plan.schedulerStatus}
+            />
+
+            <CommuteExposureBox />
 
             <div className="nets-player-meta">
               <span>Verified {formatIstTime(plan.verifiedAtIso)} · auto-checks every 5s while open</span>
@@ -936,7 +1148,13 @@ const CaptainPracticeCard: React.FC<{
               )}
 
               <VoiceButtons plan={activePlan} />
-              <WorkflowStepper wf={workflow} />
+              <AiCaptainBriefBox planId={activePlan.planId} />
+              <WorkflowStepper
+                wf={workflow}
+                schedulerName={activePlan.schedulerName}
+                schedulerStatus={activePlan.schedulerStatus}
+              />
+              <CommuteExposureBox />
               <CedarDetails plan={activePlan} />
             </div>
           )}

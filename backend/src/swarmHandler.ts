@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
+import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2, Context } from "aws-lambda";
 import { DynamoDBClient, GetItemCommand, PutItemCommand } from "@aws-sdk/client-dynamodb";
 import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { SFNClient, StartSyncExecutionCommand } from "@aws-sdk/client-sfn";
@@ -474,14 +474,16 @@ function respond(statusCode: number, body: unknown): APIGatewayProxyResultV2 {
 }
 
 export async function handleSwarmEvent(
-  event: APIGatewayProxyEventV2 | { kind?: string; city?: string } | NetsSfnTaskEvent
+  event: APIGatewayProxyEventV2 | { kind?: string; city?: string } | NetsSfnTaskEvent,
+  context?: Context
 ): Promise<APIGatewayProxyResultV2 | Record<string, unknown>> {
-  // Handle AWS Step Functions Standard waitForTaskToken tasks for Before You Leave
+  // Handle AWS Step Functions Standard waitForTaskToken tasks & EventBridge Scheduler rechecks
   if (
     "kind" in event &&
     (event.kind === "SFN_EVALUATE_NETS_CEDAR" ||
       event.kind === "SFN_REGISTER_TASK_TOKEN" ||
-      event.kind === "SFN_SEAL_AUDIT")
+      event.kind === "SFN_SEAL_AUDIT" ||
+      event.kind === "EVENT_NETS_SCHEDULED_RECHECK")
   ) {
     return handleNetsSfnTask(event as NetsSfnTaskEvent);
   }
@@ -507,7 +509,7 @@ export async function handleSwarmEvent(
     path === "/nets" ||
     path.startsWith("/nets/")
   ) {
-    return handleNetsEvent(httpEvent);
+    return handleNetsEvent(httpEvent, { lambdaContext: context });
   }
 
   const qs = httpEvent.queryStringParameters ?? {};

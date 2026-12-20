@@ -23,7 +23,7 @@ async function main() {
   const check = async (name, fn) => {
     await fn();
     passed += 1;
-    console.log(`PASS [${passed}/10] ${name}`);
+    console.log(`PASS [${passed}/13] ${name}`);
   };
 
   let forecast;
@@ -64,6 +64,7 @@ async function main() {
     assert.equal(r.json.cedarDecision, "ALLOW");
     assert.equal(r.json.cedarEngine, "AWS_VERIFIED_PERMISSIONS_LIVE");
     assert.ok(r.json.workflowExecutionArn, "Expected real Step Functions execution ARN");
+    assert.equal(r.json.schedulerStatus, "ARMED", `Expected EventBridge Scheduler ARMED, got ${r.json.schedulerStatus}`);
     planId = r.json.planId;
     cancelToken = r.json.cancelToken;
   });
@@ -110,6 +111,7 @@ async function main() {
     assert.equal(r.json.revision, 2);
     assert.equal(r.json.cedarDecision, "DENY");
     assert.ok(r.json.cedarDeterminingPolicyNames?.includes("ForbidDisplayCancelledPlan"));
+    assert.equal(r.json.schedulerStatus, "DISARMED_ON_CANCEL", `Expected DISARMED_ON_CANCEL, got ${r.json.schedulerStatus}`);
   });
 
   await check("OvercastPracticeGuardWorkflow resumes via SendTaskSuccess and seals audit (SUCCEEDED)", async () => {
@@ -143,7 +145,35 @@ async function main() {
     assert.equal(r.status, 403);
   });
 
-  console.log(`\nALL ${passed}/10 LIVE AWS SMOKE CHECKS PASSED against ${BASE}`);
+  await check("POST /api/nets/{id}/brief invokes live Amazon Bedrock Mantle with numeric grounding", async () => {
+    const r = await req(`/api/nets/${planId}/brief`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    assert.equal(r.status, 200);
+    assert.equal(r.json.engine, "AWS_BEDROCK_MANTLE_LIVE", `Got brief engine ${r.json.engine}`);
+    assert.equal(r.json.groundingVerified, true);
+    assert.ok((r.json.whatsappEn ?? "").length > 10);
+    assert.ok((r.json.whatsappHi ?? "").length > 5);
+  });
+
+  await check("GET /api/nets/commute invokes live Amazon Location Places v2 + Routes v2", async () => {
+    const r = await req("/api/nets/commute?origin=Rohini%20Sector%2014%20Delhi");
+    assert.equal(r.status, 200);
+    assert.equal(r.json.engine, "AWS_LOCATION_LIVE", `Got location engine ${r.json.engine}`);
+    assert.ok(r.json.distanceKm > 0);
+    assert.ok(r.json.durationMin > 0);
+    assert.ok(r.json.roundTripCommuteDoseUg > 0);
+  });
+
+  await check("Verified EventBridge Scheduler lifecycle (ARMED -> DISARMED_ON_CANCEL)", async () => {
+    const r = await req(`/api/nets/${planId}`);
+    assert.equal(r.status, 200);
+    assert.equal(r.json.schedulerStatus, "DISARMED_ON_CANCEL");
+  });
+
+  console.log(`\nALL ${passed}/13 LIVE AWS SMOKE CHECKS PASSED against ${BASE}`);
 }
 
 main().catch((err) => {

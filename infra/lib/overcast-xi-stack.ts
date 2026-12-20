@@ -985,6 +985,26 @@ export class OvercastXiStack extends cdk.Stack {
     const practiceGuardSfnArn = `arn:aws:states:${this.region}:${this.account}:stateMachine:${practiceGuardSfnName}`;
     const practiceGuardExecArnWildcard = `arn:aws:states:${this.region}:${this.account}:execution:${practiceGuardSfnName}:*`;
 
+    // Execution role assumed by Amazon EventBridge Scheduler (with confused-deputy protection)
+    const netsSchedulerRole = new iam.Role(this, "NetsSchedulerInvokeRole", {
+      assumedBy: new iam.ServicePrincipal("scheduler.amazonaws.com", {
+        conditions: {
+          StringEquals: {
+            "aws:SourceAccount": this.account,
+            "aws:SourceArn": `arn:aws:scheduler:${this.region}:${this.account}:schedule-group/default`,
+          },
+        },
+      }),
+      description: "Confused-deputy-safe role allowing EventBridge Scheduler to re-check live practice cards.",
+    });
+    netsSchedulerRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["lambda:InvokeFunction"],
+        resources: [`arn:aws:lambda:${this.region}:${this.account}:function:OvercastXiStack-SwarmHubLambda*`],
+      })
+    );
+
     const swarmLogGroup = new logs.LogGroup(this, "SwarmHubLogGroup", {
       retention: logs.RetentionDays.ONE_WEEK,
       removalPolicy: cdk.RemovalPolicy.DESTROY,
@@ -1059,6 +1079,50 @@ export class OvercastXiStack extends cdk.Stack {
         ],
       })
     );
+    // Amazon Bedrock Mantle (OpenAI-compatible SigV4 LLM endpoint in ap-southeast-2)
+    swarmRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: [
+          "bedrock-mantle:CreateInference",
+          "bedrock-mantle:Get*",
+          "bedrock-mantle:List*",
+        ],
+        resources: ["*"],
+      })
+    );
+    // Amazon Location Service (Places v2 + Routes v2 commute exposure calculator)
+    swarmRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["geo-places:SearchText", "geo-routes:CalculateRoutes"],
+        resources: ["*"],
+      })
+    );
+    // Amazon EventBridge Scheduler (per-card pre-practice auto-guard)
+    swarmRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: [
+          "scheduler:CreateSchedule",
+          "scheduler:DeleteSchedule",
+          "scheduler:GetSchedule",
+        ],
+        resources: [
+          `arn:aws:scheduler:${this.region}:${this.account}:schedule/default/overcast-nets-*`,
+        ],
+      })
+    );
+    swarmRole.addToPolicy(
+      new iam.PolicyStatement({
+        effect: iam.Effect.ALLOW,
+        actions: ["iam:PassRole"],
+        resources: [netsSchedulerRole.roleArn],
+        conditions: {
+          StringEquals: { "iam:PassedToService": "scheduler.amazonaws.com" },
+        },
+      })
+    );
 
     const swarmFn = new lambda.Function(this, "SwarmHubLambda", {
       runtime: lambda.Runtime.NODEJS_22_X,
@@ -1081,6 +1145,8 @@ export class OvercastXiStack extends cdk.Stack {
         SNS_TOPIC_ARN: squadAlertsTopic.topicArn,
         AVP_POLICY_STORE_ID: cedarPolicyStore.attrPolicyStoreId,
         AVP_POLICY_ID_MAP: avpPolicyIdMapJson,
+        BEDROCK_MANTLE_MODEL: "mistral.ministral-3-14b-instruct",
+        NETS_SCHEDULER_ROLE_ARN: netsSchedulerRole.roleArn,
         ALLOWED_ORIGINS: allowedOriginParam.valueAsString,
       },
     });
@@ -1159,6 +1225,25 @@ export class OvercastXiStack extends cdk.Stack {
       resultPath: "$.auditSeal",
     });
 
+    const sealTimeoutAudit = new tasks.LambdaInvoke(this, "SealTimeoutAudit", {
+      lambdaFunction: swarmFn,
+      payload: sfn.TaskInput.fromObject({
+        kind: "SFN_SEAL_AUDIT",
+        planId: sfn.JsonPath.stringAt("$.planId"),
+        outcome: "TIMEOUT_EXPIRED_SEALED",
+        executionArn: sfn.JsonPath.executionId,
+      }),
+      resultPath: "$.auditSeal",
+    });
+
+    awaitCaptainCallOff.addCatch(
+      sealTimeoutAudit.next(new sfn.Succeed(this, "PracticeTimeoutSealed")),
+      {
+        errors: ["States.Timeout"],
+        resultPath: "$.timeoutError",
+      }
+    );
+
     const practiceGuardSm = new sfn.StateMachine(this, "OvercastPracticeGuardWorkflow", {
       stateMachineName: practiceGuardSfnName,
       stateMachineType: sfn.StateMachineType.STANDARD,
@@ -1206,6 +1291,11 @@ export class OvercastXiStack extends cdk.Stack {
       integration: swarmIntegration,
     });
     httpApi.addRoutes({
+      path: "/api/nets/commute",
+      methods: [apigwv2.HttpMethod.GET],
+      integration: swarmIntegration,
+    });
+    httpApi.addRoutes({
       path: "/api/nets",
       methods: [apigwv2.HttpMethod.POST],
       integration: swarmIntegration,
@@ -1213,6 +1303,11 @@ export class OvercastXiStack extends cdk.Stack {
     httpApi.addRoutes({
       path: "/api/nets/{id}",
       methods: [apigwv2.HttpMethod.GET],
+      integration: swarmIntegration,
+    });
+    httpApi.addRoutes({
+      path: "/api/nets/{id}/brief",
+      methods: [apigwv2.HttpMethod.POST],
       integration: swarmIntegration,
     });
     httpApi.addRoutes({

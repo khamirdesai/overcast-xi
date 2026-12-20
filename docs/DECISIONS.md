@@ -19,3 +19,18 @@ Concise log of the engineering and AWS design decisions behind **Overcast XI** (
 | **ADR-13** | **Amazon Polly (`hi-IN` Kajal Neural + `en-IN`) instead of Bedrock SCP blockers** | Managed SCP `p-x2fpjjqp` denied Bedrock Converse/Translate/Comprehend on the Free Tier plan; Polly Neural Hindi/English worked natively in `ap-southeast-2` for spoken call-off alerts. |
 | **ADR-14** | **Honest holdout & grid resolution disclosures** | Report December 2024 Wazirpur swings (`552 → 298`, `202.25 → 247.75`), calibrated Model `D` holdout (`0` switches / `0` harmful / `27` missed changes), `~45 km` global CAMS grid resolution, and simulated community cohorts upfront. |
 | **ADR-15** | **3-suite GitHub Actions CI + live smoke script** | Every push runs Node 22 (`cdk synth` + `115+` backend & CDK assertion tests + Vite build) and Python 3.12 (`12` QA/physics invariant tests), complemented by `scripts/live_smoke.mjs` verifying live AWS end-to-end. |
+
+## ADR-16: Amazon Bedrock Mantle via Pure-Node SigV4 + Deterministic Numeric Grounding
+- **Context:** Classic `bedrock-runtime` Converse calls are blocked by managed Free Tier SCP `p-x2fpjjqp` in our project's selected Region (`ap-southeast-2`), whereas `bedrock-mantle.ap-southeast-2.api.aws` serves 38 live OpenAI-compatible models over SigV4.
+- **Decision:** Add a zero-dependency Node 22 `crypto` + `fetch` SigV4 client (`backend/src/awsSigV4.ts`) calling `bedrock-mantle` (`mistral.ministral-3-14b-instruct` with `qwen.qwen3-coder-30b-a3b-instruct` fallback), then verify every numeric claim >= 10 in the bilingual output against authoritative live card numbers before returning it (`verifyBriefGrounding`).
+- **Consequence:** Zero hallucinated PM2.5 numbers can reach WhatsApp copy; if a model hallucinates or times out, the handler falls back deterministically while reporting `rejectedHallucination: true`.
+
+## ADR-17: Amazon Location Service (Places v2 + Routes v2) Commute-Exposure Dose
+- **Context:** Knowing PM2.5 at the ground alone misses the scooter/car commute exposure on Delhi's arterial roads.
+- **Decision:** Wire `geo-places:SearchText` and `geo-routes:CalculateRoutes` via `awsSigV4.ts` on `GET /api/nets/commute?origin=...` to compute real road distance (`km`), drive duration (`min`), and round-trip inhaled PM2.5 dose (unmasked vs 90% N95 attenuation) using fixed ventilation `1.2 m³/hr`.
+- **Consequence:** Zero third-party mapping API keys required on the backend; every player can estimate round-trip commute dose before leaving home.
+
+## ADR-18: EventBridge Scheduler Auto-Guard + Step Functions `States.Timeout` Catch
+- **Context:** `OPEN` cards wait on a durable Step Functions Standard `waitForTaskToken` gate (24h timeout); a card should also schedule a one-time pre-practice Cedar re-check and handle timeout expiry cleanly without orphaned resources.
+- **Decision:** Arm a self-deleting one-time EventBridge Scheduler trigger (`ActionAfterCompletion: "DELETE"`) at card creation via a confused-deputy-safe `NetsSchedulerInvokeRole` (`aws:SourceAccount` + `aws:SourceArn`), disarm it on captain cancellation, and pass Lambda's own ARN at runtime (`context.invokedFunctionArn`) to avoid CDK circular dependencies. Add a `States.Timeout` catch branch (`SealTimeoutAudit` → `PracticeTimeoutSealed`) on `awaitCaptainCallOff`.
+- **Consequence:** Clean lifecycle from creation through cancellation or timeout expiry, with zero CloudFormation circular dependencies or orphaned schedules.

@@ -1435,3 +1435,123 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.nets-sched-chip {
+  margin-top: 9px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid #334155;
+  color: #cbd5e1;
+  word-break: break-word;
+}
+
+.nets-sched-chip--armed {
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #bbf7d0;
+}
+
+.nets-sched-chip--disarmed_on_cancel {
+  border-color: rgba(248, 113, 113, 0.45);
+  color: #fecaca;
+}
+
+.nets-sched-chip code {
+  color: #93c5fd;
+  font-size: 10px;
+}
+
+.nets-enrich-box {
+  margin-top: 10px;
+  display: grid;
+  gap: 8px;
+}
+
+.nets-brief-card {
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  padding: 10px 12px;
+  display: grid;
+  gap: 8px;
+}
+
+.nets-brief-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  color: #475569;
+}
+
+.nets-verify-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.nets-brief-msg {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+
+.nets-brief-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #334155;
+  margin-bottom: 4px;
+}
+
+.nets-brief-msg p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.42;
+  color: #0f172a;
+  word-break: break-word;
+}
+
+.nets-chips--compact {
+  margin-bottom: 8px;
+}
+
+.nets-commute-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.nets-input--full {
+  flex: 1;
+  min-width: 0;
+}
+
+.nets-commute-result {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 9px 10px;
+  display: grid;
+  gap: 8px;
+}
+
+.nets-stat-strip--compact {
+  margin: 0;
+}

@@ -134,14 +134,55 @@ describe("CDK CloudFormation Template Security & Architecture Assertions", () =>
     expect(JSON.stringify(targets)).toContain("REFRESH_NETS_FORECAST");
   });
 
-  it("registers /api/nets/audit and /api/nets/{id}/workflow HTTP API routes", () => {
+  it("registers all /api/nets/* HTTP API routes including brief and commute", () => {
     const routes = ofType("AWS::ApiGatewayV2::Route");
     const keys = routes.map(([, r]) => r.Properties?.RouteKey);
     expect(keys).toContain("GET /api/nets/audit");
+    expect(keys).toContain("GET /api/nets/commute");
     expect(keys).toContain("GET /api/nets/{id}/workflow");
     expect(keys).toContain("GET /api/nets/forecast");
     expect(keys).toContain("POST /api/nets");
+    expect(keys).toContain("POST /api/nets/{id}/brief");
     expect(keys).toContain("GET /api/nets/{id}");
     expect(keys).toContain("POST /api/nets/{id}/cancel");
+  });
+
+  it("grants SwarmHubLambdaRole Bedrock Mantle, Amazon Location, and EventBridge Scheduler permissions", () => {
+    const swarmPol = ofType("AWS::IAM::Policy").find(([id]) => id.includes("SwarmHubLambdaRole"));
+    const str = JSON.stringify(swarmPol?.[1].Properties?.PolicyDocument ?? {});
+    expect(str).toContain("bedrock-mantle:CreateInference");
+    expect(str).toContain("geo-places:SearchText");
+    expect(str).toContain("geo-routes:CalculateRoutes");
+    expect(str).toContain("scheduler:CreateSchedule");
+    expect(str).toContain("scheduler:DeleteSchedule");
+    expect(str).toContain("iam:PassRole");
+    expect(str).toContain("scheduler.amazonaws.com");
+  });
+
+  it("protects NetsSchedulerInvokeRole against confused-deputy attacks", () => {
+    const role = resources.find(([id]) => id.startsWith("NetsSchedulerInvokeRole"))?.[1];
+    expect(role).toBeDefined();
+    const trust = JSON.stringify(role?.Properties?.AssumeRolePolicyDocument ?? {});
+    expect(trust).toContain("scheduler.amazonaws.com");
+    expect(trust).toContain("aws:SourceAccount");
+    expect(trust).toContain("aws:SourceArn");
+    expect(trust).toContain("schedule-group/default");
+  });
+
+  it("wires States.Timeout catch branch to SealTimeoutAudit in OvercastPracticeGuardWorkflow", () => {
+    const sms = ofType("AWS::StepFunctions::StateMachine");
+    const guard = sms.find(([, r]) => r.Properties?.StateMachineName === "OvercastPracticeGuardWorkflow");
+    const defStr = JSON.stringify(guard?.[1].Properties?.DefinitionString ?? "");
+    expect(defStr).toContain("States.Timeout");
+    expect(defStr).toContain("SealTimeoutAudit");
+    expect(defStr).toContain("TIMEOUT_EXPIRED_SEALED");
+  });
+
+  it("matches exact 4 permit + 6 explicit forbid Cedar rule count in overcast-xi.cedar", () => {
+    const cedar = readFileSync(resolve(process.cwd(), "../policies/overcast-xi.cedar"), "utf-8");
+    const permits = cedar.match(/^permit\s*\(/gm) ?? [];
+    const forbids = cedar.match(/^forbid\s*\(/gm) ?? [];
+    expect(permits).toHaveLength(4);
+    expect(forbids).toHaveLength(6);
   });
 });

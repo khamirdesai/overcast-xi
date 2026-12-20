@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
-import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
+import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2, Context } from "aws-lambda";
 import {
   DynamoDBClient,
   GetItemCommand,
@@ -25,6 +25,12 @@ import {
   type NetsWorkflowStatusResponse,
   type NetsWorkflowStep,
 } from "@overcast-xi/shared";
+import {
+  armPracticeGuardSchedule,
+  computeCommuteExposure,
+  disarmPracticeGuardSchedule,
+  generateGroundedNetsBrief,
+} from "./netsEnrichment.js";
 import {
   CEDAR_POLICY_IDS,
   evaluateCancelPracticePlan,
@@ -55,6 +61,7 @@ const TABLE_NAME = process.env.SWARM_ACTIVITY_TABLE ?? "";
 const SECRET_ARN = process.env.AUDIT_SIGNING_SECRET_ARN ?? "";
 const PRACTICE_GUARD_SFN_ARN = process.env.PRACTICE_GUARD_SFN_ARN ?? "";
 const PRACTICE_GUARD_SFN_NAME = "OvercastPracticeGuardWorkflow";
+const NETS_SCHEDULER_ROLE_ARN = process.env.NETS_SCHEDULER_ROLE_ARN ?? "";
 const FORECAST_PK = "NETS_FORECAST#DELHI";
 const AUDIT_GLOBAL_PK = "NETS_AUDIT#GLOBAL";
 
@@ -95,6 +102,8 @@ export interface StoredNetsPlan {
   sfnExecutionArn?: string | null;
   sfnTaskToken?: string | null;
   sfnStatus?: WorkflowStatus | null;
+  schedulerName?: string | null;
+  schedulerStatus?: "ARMED" | "DISARMED_ON_CANCEL" | "SKIPPED" | "NONE" | null;
   auditSealedAtIso?: string | null;
   auditDigest?: string | null;
 }
@@ -130,6 +139,11 @@ export interface NetsStoreAdapter {
   ): Promise<StoredNetsPlan | "CONFLICT" | "NOT_FOUND">;
   getSigningSecret(): Promise<string>;
   attachWorkflow?(planId: string, executionArn: string, status: WorkflowStatus): Promise<void>;
+  attachScheduler?(
+    planId: string,
+    scheduleName: string | null,
+    schedulerStatus: "ARMED" | "DISARMED_ON_CANCEL" | "SKIPPED" | "NONE"
+  ): Promise<void>;
   saveTaskToken?(planId: string, taskToken: string, executionArn: string): Promise<void>;
   sealPlanAudit?(
     planId: string,
@@ -381,6 +395,9 @@ export function createDefaultNetsStore(): NetsStoreAdapter {
         sfnExecutionArn: res.Item.sfnExecutionArn?.S ?? null,
         sfnTaskToken: res.Item.sfnTaskToken?.S ?? null,
         sfnStatus: (res.Item.sfnStatus?.S as WorkflowStatus | undefined) ?? null,
+        schedulerName: res.Item.schedulerName?.S ?? null,
+        schedulerStatus:
+          (res.Item.schedulerStatus?.S as StoredNetsPlan["schedulerStatus"]) ?? null,
         auditSealedAtIso: res.Item.auditSealedAtIso?.S ?? null,
         auditDigest: res.Item.auditDigest?.S ?? null,
       };
@@ -450,6 +467,9 @@ export function createDefaultNetsStore(): NetsStoreAdapter {
           sfnExecutionArn: item.sfnExecutionArn?.S ?? null,
           sfnTaskToken: item.sfnTaskToken?.S ?? null,
           sfnStatus: (item.sfnStatus?.S as WorkflowStatus | undefined) ?? null,
+          schedulerName: item.schedulerName?.S ?? null,
+          schedulerStatus:
+            (item.schedulerStatus?.S as StoredNetsPlan["schedulerStatus"]) ?? null,
           auditSealedAtIso: item.auditSealedAtIso?.S ?? null,
           auditDigest: item.auditDigest?.S ?? null,
         };
@@ -472,6 +492,19 @@ export function createDefaultNetsStore(): NetsStoreAdapter {
           ExpressionAttributeValues: {
             ":arn": { S: executionArn },
             ":st": { S: status },
+          },
+        })
+      );
+    },
+    async attachScheduler(planId, scheduleName, schedulerStatus) {
+      await getDdb().send(
+        new UpdateItemCommand({
+          TableName: TABLE_NAME,
+          Key: { pk: { S: `NETS_PLAN#${planId}` } },
+          UpdateExpression: "SET schedulerName = :sn, schedulerStatus = :ss",
+          ExpressionAttributeValues: {
+            ":sn": { S: scheduleName ?? "" },
+            ":ss": { S: schedulerStatus },
           },
         })
       );
@@ -725,6 +758,8 @@ export async function evaluatePlanView(
     cedarLatencyMs: cedar.latencyMs,
     workflowExecutionArn: plan.sfnExecutionArn ?? null,
     workflowStatus: plan.sfnStatus ?? (PRACTICE_GUARD_SFN_ARN ? "NOT_STARTED" : "LOCAL_SIM"),
+    schedulerName: plan.schedulerName ?? null,
+    schedulerStatus: plan.schedulerStatus ?? "NONE",
     cancelledAtIso: plan.cancelledAtIso ?? null,
   };
 }
@@ -732,7 +767,8 @@ export async function evaluatePlanView(
 export type NetsSfnTaskEvent =
   | { kind: "SFN_EVALUATE_NETS_CEDAR"; planId: string; phase?: string }
   | { kind: "SFN_REGISTER_TASK_TOKEN"; planId: string; taskToken: string; executionArn: string }
-  | { kind: "SFN_SEAL_AUDIT"; planId: string; outcome: string; executionArn?: string };
+  | { kind: "SFN_SEAL_AUDIT"; planId: string; outcome: string; executionArn?: string }
+  | { kind: "EVENT_NETS_SCHEDULED_RECHECK"; planId: string };
 
 export async function handleNetsSfnTask(
   event: NetsSfnTaskEvent,
@@ -782,7 +818,25 @@ export async function handleNetsSfnTask(
     };
   }
 
-  // SFN_SEAL_AUDIT
+  if (event.kind === "EVENT_NETS_SCHEDULED_RECHECK") {
+    const plan = await store.getPlan(event.planId);
+    if (!plan) {
+      return { planId: event.planId, ok: false, reason: "PLAN_NOT_FOUND" };
+    }
+    const forecast = await store.getForecast();
+    const view = await evaluatePlanView(plan, forecast, nowMs, policyEvaluator);
+    await store.recordCedarAudit?.(view.cedarDecision).catch(() => undefined);
+    return {
+      planId: plan.planId,
+      ok: true,
+      trigger: "EVENTBRIDGE_SCHEDULER",
+      state: view.state,
+      cedarDecision: view.cedarDecision,
+      verifiedAtIso: view.verifiedAtIso,
+    };
+  }
+
+  // SFN_SEAL_AUDIT (supports CALLED_OFF_SEALED, HELD_BY_CEDAR, TIMEOUT_EXPIRED_SEALED)
   const plan = await store.getPlan(event.planId);
   const sealedAtIso = new Date(nowMs).toISOString();
   const digest = createHash("sha256")
@@ -889,6 +943,7 @@ export async function handleNetsEvent(
     policyEvaluator?: typeof evaluateDisplayPracticePlan;
     cancelPolicyEvaluator?: typeof evaluateCancelPracticePlan;
     workflowAdapter?: NetsWorkflowAdapter | null;
+    lambdaContext?: Context;
   }
 ): Promise<APIGatewayProxyResultV2> {
   const method = event.requestContext?.http?.method ?? "GET";
@@ -919,6 +974,45 @@ export async function handleNetsEvent(
       policiesCount: CEDAR_POLICY_IDS.length,
     };
     return respond(200, payload);
+  }
+
+  // GET /api/nets/commute?origin=<neighborhood> (Amazon Location Service Places v2 + Routes v2)
+  if (method === "GET" && (path === "/api/nets/commute" || path === "/nets/commute")) {
+    const rawOrigin = (event.queryStringParameters?.origin ?? "").trim();
+    if (rawOrigin.length < 2 || rawOrigin.length > 80) {
+      return respond(400, { error: "origin query parameter must be between 2 and 80 characters." });
+    }
+    let forecast = await store.getForecast();
+    const check = evaluateForecastFreshness(forecast?.fetchedAtEpoch ?? null, nowMs);
+    if (!forecast || !check.fresh) {
+      const refreshed = await refreshNetsForecast(store, deps?.fetcher);
+      if (refreshed.forecast) forecast = refreshed.forecast;
+    }
+    const slots = buildEligibleSlots(forecast?.slots ?? {}, nowMs);
+    const currentPm25 = slots.find((s) => s.forecastPm25 !== null)?.forecastPm25 ?? 120;
+    const commute = await computeCommuteExposure({
+      originQuery: rawOrigin,
+      venueLat: PITAMPURA_LAT,
+      venueLon: PITAMPURA_LON,
+      venueName: PITAMPURA_VENUE_NAME,
+      pm25Ugm3: currentPm25,
+    });
+    return respond(200, commute);
+  }
+
+  // POST /api/nets/{id}/brief (Amazon Bedrock Mantle SigV4 + deterministic numeric grounding)
+  const briefMatch = path.match(/^\/(?:api\/)?nets\/([a-f0-9]{16,40})\/brief$/);
+  if (method === "POST" && briefMatch) {
+    const planId = briefMatch[1];
+    const plan = await store.getPlan(planId);
+    if (!plan) {
+      return respond(404, { error: "Practice plan not found" });
+    }
+    const forecast = await store.getForecast();
+    const view = await evaluatePlanView(plan, forecast, nowMs, policyEvaluator);
+    await store.recordCedarAudit?.(view.cedarDecision).catch(() => undefined);
+    const brief = await generateGroundedNetsBrief(view);
+    return respond(200, brief);
   }
 
   // GET /api/nets/{id}/workflow
@@ -1062,6 +1156,24 @@ export async function handleNetsEvent(
       }
     }
 
+    if (writeResult === "CREATED" && NETS_SCHEDULER_ROLE_ARN) {
+      const selfArn = deps?.lambdaContext?.invokedFunctionArn ?? process.env.SWARM_LAMBDA_ARN ?? "";
+      if (selfArn) {
+        const sched = await armPracticeGuardSchedule({
+          planId: stored.planId,
+          scheduledAtUtcIso: new Date(slotStartEpochMs(stored.dateIst, stored.slotHour)).toISOString(),
+          targetLambdaArn: selfArn,
+          roleArn: NETS_SCHEDULER_ROLE_ARN,
+        });
+        stored = {
+          ...stored,
+          schedulerName: sched.scheduleName,
+          schedulerStatus: sched.status,
+        };
+        await store.attachScheduler?.(stored.planId, sched.scheduleName, sched.status).catch(() => undefined);
+      }
+    }
+
     const view = await evaluatePlanView(stored, forecast, nowMs, policyEvaluator);
     if (writeResult === "CREATED") {
       await store.recordCedarAudit?.(view.cedarDecision, "CREATE").catch(() => undefined);
@@ -1139,6 +1251,19 @@ export async function handleNetsEvent(
       } else {
         finalPlan = updated;
         await store.recordCedarAudit?.(null, "CANCEL").catch(() => undefined);
+      }
+
+      // Disarm per-card EventBridge Scheduler entry on live captain call-off
+      if (existing.schedulerName) {
+        const disarmed = await disarmPracticeGuardSchedule({
+          scheduleName: existing.schedulerName,
+        });
+        if (disarmed) {
+          finalPlan = { ...finalPlan, schedulerStatus: "DISARMED_ON_CANCEL" };
+          await store
+            .attachScheduler?.(finalPlan.planId, existing.schedulerName, "DISARMED_ON_CANCEL")
+            .catch(() => undefined);
+        }
       }
 
       // Resume paused Step Functions Standard waitForTaskToken execution!

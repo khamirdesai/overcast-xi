@@ -299,6 +299,8 @@ import type {
   CreateNetsPlanRequest,
   CreateNetsPlanResponse,
   NetsAuditSummaryResponse,
+  NetsBriefResponse,
+  NetsCommuteResponse,
   NetsForecastResponse,
   NetsPlanViewResponse,
   NetsWorkflowStatusResponse,
@@ -324,3 +326,9 @@ export const cancelNetsPlan = (
   body: CancelNetsPlanRequest
 ): Promise<NetsPlanViewResponse> =>
   request<NetsPlanViewResponse>(`/nets/${encodeURIComponent(planId)}/cancel`, "POST", undefined, body);
+
+export const generateNetsBrief = (planId: string): Promise<NetsBriefResponse> =>
+  request<NetsBriefResponse>(`/nets/${encodeURIComponent(planId)}/brief`, "POST", undefined, {});
+
+export const fetchNetsCommute = (origin: string): Promise<NetsCommuteResponse> =>
+  fetchJson<NetsCommuteResponse>(`${API_BASE}/nets/commute?origin=${encodeURIComponent(origin)}`);

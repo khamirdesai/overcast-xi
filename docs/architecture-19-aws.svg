@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 940" width="1600" height="940" role="img" aria-labelledby="title description">
+  <title id="title">Overcast XI — 19 Live AWS Services · ap-southeast-2 (Sydney)</title>
+  <desc id="description">Captain and player requests reach Lambda through API Gateway. Hourly events and per-card schedules also trigger Lambda. Verified Permissions checks Cedar policies. Standard and Express workflows coordinate AI, location, voice and data services. Shared controls provide encryption, secrets, configuration, tracing and monitoring.</desc>
+  <defs>
+    <linearGradient id="slate" x2="1" y2="1">
+      <stop stop-color="#102333"/>
+      <stop offset=".55" stop-color="#0a1623"/>
+      <stop offset="1" stop-color="#07121d"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#51e4b0"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; font-size: 20px; fill: #d2e0eb }
+      .title { font-size: 43px; font-weight: bold; letter-spacing: -1px; fill: #f7fbff }
+      .subtitle { font-size: 23px }
+      .number { fill: #56efbb; font-size: 20px; font-weight: bold; letter-spacing: 2px }
+      .lane { font-size: 25px; font-weight: bold; fill: #f2f8ff }
+      .card { fill: #142637; stroke: #365165; stroke-width: 1.5 }
+      .focus { fill: #10322f; stroke: #318572; stroke-width: 1.5 }
+      .name { font-weight: bold; font-size: 23px; fill: #f7fbff }
+      .mint { fill: #61f0bf }
+      .code { font-family: Menlo, Consolas, monospace; font-size: 18px; fill: #9cdaff }
+      .flow { stroke: #51e4b0; stroke-width: 2.5; fill: none; stroke-linejoin: round }
+      .tip { marker-end: url(#arrow) }
+      .icon { stroke: #61f0bf; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; fill: none }
+    </style>
+  </defs>
+  <rect width="1600" height="940" fill="url(#slate)"/>
+  <path stroke="#51e4b0" stroke-width="6" d="M0 3H1600"/>
+  <text class="title" x="38" y="61">Overcast XI — <tspan class="mint">19 Live AWS Services</tspan> · ap-southeast-2 (Sydney)</text>
+  <text class="subtitle" x="40" y="100">Before You Leave · Zero-Login · Fail-Closed Cedar · waitForTaskToken · Bedrock Mantle · Location · EventBridge Scheduler</text>
+
+  <!-- Each numbered lane reads left to right. Shared rails group related services. -->
+  <path d="M38 236H226M38 374H226M38 546H226M38 728H226" stroke="#395465" stroke-width="1.5"/>
+  <g id="edge">
+    <text class="number" x="38" y="163">01</text>
+    <text class="lane" x="38" y="196">Users &amp; Edge</text>
+    <rect class="card" x="252" y="134" width="668" height="82" rx="12"/>
+    <path stroke="#365165" stroke-width="2" d="M540 149V201"/>
+    <g class="icon">
+      <rect x="281" y="158" width="44" height="29" rx="3"/>
+      <path d="M303 187v7m-12 0h24"/>
+      <rect x="576" y="153" width="26" height="44" rx="5"/>
+      <path d="M586 191h6"/>
+    </g>
+    <text class="name" x="349" y="171">Captain</text>
+    <text class="code" x="349" y="197">/judge</text>
+    <text class="name" x="628" y="171">Player Mobile</text>
+    <text class="code" x="628" y="197">/nets/{id}</text>
+    <path class="flow tip" d="M920 175H965"/>
+    <rect class="focus" x="968" y="134" width="594" height="82" rx="12"/>
+    <path class="icon" d="M1011 162l-13 13 13 13m23-26 13 13-13 13m-6-32-11 38"/>
+    <text class="name" x="1075" y="171">API Gateway HTTP API v2</text>
+    <text class="mint" x="1075" y="197">Throttled HTTPS</text>
+  </g>
+
+  <g id="compute">
+    <text class="number" x="38" y="278">02</text>
+    <text class="lane" x="38" y="311">Compute &amp;</text>
+    <text class="lane" x="38" y="340">Scheduling</text>
+    <g class="flow tip">
+      <path d="M1120 216V253"/>
+      <path d="M384 256V236H1016V253"/>
+      <path d="M920 305H965"/>
+      <path d="M1316 305H1271"/>
+    </g>
+    <rect class="card" x="252" y="256" width="264" height="98" rx="12"/>
+    <rect class="card" x="530" y="256" width="390" height="98" rx="12"/>
+    <rect class="focus" x="968" y="256" width="300" height="98" rx="12"/>
+    <rect class="card" x="1316" y="256" width="246" height="98" rx="12"/>
+    <g text-anchor="middle">
+      <text class="name" x="384" y="298" style="font-size:21px">Amazon EventBridge</text>
+      <text x="384" y="328">Hourly</text>
+      <text class="name" x="725" y="285" style="font-size:21px">Amazon EventBridge Scheduler</text>
+      <text x="725" y="313">Per-card ARMED/DISARMED</text>
+      <text x="725" y="339">Confused-deputy-safe IAM</text>
+      <text class="name" x="1118" y="298">10 Isolated AWS Lambda</text>
+      <text class="mint" x="1118" y="328">Node.js 22</text>
+      <text class="name" x="1439" y="313">Amazon Cognito</text>
+    </g>
+  </g>
+
+  <g id="authorization">
+    <text class="number" x="38" y="434">03</text>
+    <text class="lane" x="38" y="467">Authorization &amp;</text>
+    <text class="lane" x="38" y="496">Orchestration</text>
+    <g class="flow">
+      <path d="M1118 354V374H500M1118 374H1410"/>
+      <path class="tip" d="M500 374V391"/>
+      <path class="tip" d="M1000 374V391"/>
+      <path class="tip" d="M1410 374V391"/>
+    </g>
+    <rect class="focus" x="252" y="394" width="496" height="132" rx="12"/>
+    <text class="name" x="272" y="425">Amazon Verified Permissions</text>
+    <text x="272" y="452">10 static AWS Cedar policies</text>
+    <text class="mint" x="272" y="480">4 permit + 6 explicit forbid</text>
+    <text class="code" x="272" y="508" style="font-size:17px">GYFcYUWDui9diiBGP2696R · AVP_POLICY_ID_MAP</text>
+    <rect class="card" x="762" y="394" width="482" height="132" rx="12"/>
+    <text class="name" x="782" y="425">AWS Step Functions Standard</text>
+    <text class="code" x="782" y="452">OvercastPracticeGuardWorkflow</text>
+    <text x="782" y="480">waitForTaskToken → SendTaskSuccess</text>
+    <text x="782" y="508">States.Timeout catch</text>
+    <rect class="card" x="1258" y="394" width="304" height="132" rx="12"/>
+    <text class="name" x="1278" y="435">Step Functions</text>
+    <text class="name" x="1278" y="463">Express</text>
+    <text class="code" x="1278" y="498">OvercastAgentWorkflow</text>
+  </g>
+
+  <g id="services">
+    <text class="number" x="38" y="613">04</text>
+    <text class="lane" x="38" y="646">AI, Location,</text>
+    <text class="lane" x="38" y="675">Voice &amp; Data</text>
+    <g class="flow">
+      <path d="M1000 526V546H410M1000 546H1410V526"/>
+      <path class="tip" d="M410 546V563"/>
+      <path class="tip" d="M730 546V563"/>
+      <path class="tip" d="M1000 546V563"/>
+      <path class="tip" d="M1330 546V563"/>
+    </g>
+    <rect class="card" x="252" y="566" width="318" height="142" rx="12"/>
+    <text class="name" x="270" y="599" style="font-size:22px">Amazon Bedrock Mantle</text>
+    <text x="270" y="630">SigV4 + deterministic</text>
+    <text x="270" y="657">numeric grounding</text>
+    <text x="270" y="684">verifier</text>
+    <rect class="card" x="584" y="566" width="290" height="142" rx="12"/>
+    <text class="name" x="602" y="599" style="font-size:21px">Amazon Location Service</text>
+    <text x="602" y="630">Places v2 + Routes v2</text>
+    <text x="602" y="657">Commute PM2.5 dose</text>
+    <rect class="card" x="888" y="566" width="200" height="142" rx="12"/>
+    <text class="name" x="906" y="599">Amazon Polly</text>
+    <text x="906" y="630">hi-IN Kajal /</text>
+    <text x="906" y="657">en-IN Neural</text>
+    <rect class="card" x="1102" y="566" width="460" height="142" rx="12"/>
+    <path d="M1334 583V691" stroke="#365165" stroke-width="2"/>
+    <text class="name" x="1118" y="599" style="font-size:21px">Amazon DynamoDB</text>
+    <text x="1118" y="630">4 tables · KMS SSE</text>
+    <text x="1118" y="657">Conditional writes</text>
+    <text x="1118" y="684">expiresAt TTL</text>
+    <text class="name" x="1348" y="594" style="font-size:21px">Amazon S3</text>
+    <text x="1348" y="618">2 private buckets</text>
+    <text x="1348" y="642">Explicit IAM DENY</text>
+    <text x="1348" y="669" style="font-size:18px;letter-spacing:-.25px"><tspan font-weight="bold">Amazon SQS</tspan> · 2 queues</text>
+    <text x="1348" y="694" font-weight="bold">Amazon SNS</text>
+  </g>
+
+  <g id="operations">
+    <text class="number" x="38" y="773">05</text>
+    <text class="lane" x="38" y="806">Security &amp;</text>
+    <text class="lane" x="38" y="835">Observability</text>
+    <path d="M410 708V728H1330V708M730 708V728M1000 708V728M900 728V748" fill="none" stroke="#7dc7eb" stroke-width="2" stroke-dasharray="6 4"/>
+    <rect class="card" x="252" y="748" width="1310" height="102" rx="12"/>
+    <path d="M450 765V833M720 765V833M920 765V833M1110 765V833" stroke="#365165" stroke-width="2"/>
+    <g text-anchor="middle">
+      <text class="name" x="351" y="792" style="font-size:21px">AWS KMS CMK</text>
+      <text x="351" y="821">Auto-rotating</text>
+      <text class="name" x="585" y="792" style="font-size:21px">AWS Secrets Manager</text>
+      <text x="585" y="821">HMAC-SHA256</text>
+      <text class="name" x="820" y="792" style="font-size:21px">AWS SSM</text>
+      <text x="820" y="821">Parameter Store</text>
+      <text class="name" x="1015" y="792" style="font-size:21px">AWS X-Ray</text>
+      <text x="1015" y="821">Active tracing</text>
+      <text class="name" x="1336" y="779">Amazon CloudWatch</text>
+      <text x="1336" y="806">EMF + Ops Dashboard</text>
+      <text x="1336" y="832">+ Composite SLO Alarm</text>
+    </g>
+  </g>
+
+  <rect x="38" y="872" width="1524" height="54" rx="12" fill="#103a33" stroke="#318572"/>
+  <text class="name mint" x="800" y="907" text-anchor="middle" style="font-size:24px">131/131 CI Tests (Node 22 + CDK + Python 3.12) · 13/13 Live AWS Smoke · 18 ADRs · Zero Login</text>
+</svg>

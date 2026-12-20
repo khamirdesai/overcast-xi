@@ -1259,6 +1259,10 @@ export const NetsPlanViewResponseSchema = z.object({
       "NOT_STARTED",
     ])
     .optional(),
+  schedulerName: z.string().nullable().optional(),
+  schedulerStatus: z
+    .enum(["ARMED", "DISARMED_ON_CANCEL", "SKIPPED", "NONE"])
+    .optional(),
   cancelledAtIso: z.string().nullable().optional(),
 });
 export type NetsPlanViewResponse = z.infer<typeof NetsPlanViewResponseSchema>;
@@ -1315,3 +1319,31 @@ export const NetsAuditSummaryResponseSchema = z.object({
   updatedAtIso: z.string(),
 });
 export type NetsAuditSummaryResponse = z.infer<typeof NetsAuditSummaryResponseSchema>;
+
+export const NetsBriefResponseSchema = z.object({
+  planId: z.string(),
+  engine: z.enum(["AWS_BEDROCK_MANTLE_LIVE", "DETERMINISTIC_GROUNDED_FALLBACK"]),
+  modelId: z.string(),
+  groundingVerified: z.boolean(),
+  rejectedHallucination: z.boolean(),
+  latencyMs: z.number().nonnegative(),
+  generatedAtIso: z.string(),
+  whatsappEn: z.string(),
+  whatsappHi: z.string(),
+  parentNoteEn: z.string(),
+});
+export type NetsBriefResponse = z.infer<typeof NetsBriefResponseSchema>;
+
+export const NetsCommuteResponseSchema = z.object({
+  engine: z.enum(["AWS_LOCATION_LIVE", "FALLBACK"]),
+  originQuery: z.string(),
+  originTitle: z.string(),
+  venueName: z.string(),
+  distanceKm: z.number().nonnegative(),
+  durationMin: z.number().positive(),
+  pm25Ugm3: z.number().nonnegative(),
+  roundTripCommuteDoseUg: z.number().nonnegative(),
+  n95CommuteDoseUg: z.number().nonnegative(),
+  latencyMs: z.number().nonnegative(),
+});
+export type NetsCommuteResponse = z.infer<typeof NetsCommuteResponseSchema>;
